@@ -29,7 +29,7 @@ export function validMetadata(value: unknown): value is ConfigurationMetadata {
   const installation = value.installation;
   return object(installation) && Object.keys(installation).sort().join(',') === 'compatibility,id,path,version' &&
     typeof installation.id === 'string' && installation.id.length <= 80 && configurationPath(installation.path) === installation.path &&
-    ['verified-0.85.1', 'unverified'].includes(String(installation.compatibility)) &&
+    ['verified-layout', 'verified-0.85.1', 'unverified'].includes(String(installation.compatibility)) &&
     (installation.version === null || (typeof installation.version === 'string' && installation.version.length <= 80));
 }
 function validRecords(value: unknown): value is ConfigurationMetadata[] {

@@ -97,7 +97,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       stateListeners.forEach(listener => listener(state)); return state;
     }, setLogin: async () => state,
     locations: { choose: async () => '/test/AgentPet/new', authorize: async path => path, inspect: async (path, provider) => provider === 'pi' ? { target: { path, source: 'chosen' }, findings: [] } : null },
-    piPreflight: { getState: async () => preflight, detect: async () => ({ ...preflight, installations: ['v22.22.3', 'v24.20.0'].map(version => ({ id: `pi-${version}`, path: `/test/AgentPet/.nvm/versions/node/${version}/bin/pi`, compatibility: 'verified-0.85.1' as const, version: '0.85.1' })) }), chooseInstallation: async () => preflight, chooseTarget: async () => preflight, selectInstallation: async () => preflight, useDefaultTarget: async () => preflight, inspect: async () => preflight },
+    piPreflight: { getState: async () => preflight, detect: async () => ({ ...preflight, installations: ['v22.22.3', 'v24.20.0'].map(version => ({ id: `pi-${version}`, path: `/test/AgentPet/.nvm/versions/node/${version}/bin/pi`, compatibility: 'verified-layout' as const, version: '0.85.1' })) }), chooseInstallation: async () => preflight, chooseTarget: async () => preflight, selectInstallation: async () => preflight, useDefaultTarget: async () => preflight, inspect: async () => preflight },
     piConnection: { getState: async () => base, preview: async () => base, cancel: async () => base, confirm: async () => base, resume: async () => base, disable: async () => base, remove: async () => base, subscribe: () => () => {} },
     configurations: {
       getState: async () => configs, subscribe: listener => subscribe(configListeners, listener),

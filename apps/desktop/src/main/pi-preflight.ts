@@ -19,7 +19,7 @@ export class PiPreflight {
   close(): void { this.closed = true; this.generation++; this.detected.clear(); this.controller?.abort(); }
   detectedConfiguration(id: string): { installation: InstallationCandidate; targetPath: string } | null {
     const installation = this.detected.get(id);
-    if (this.closed || this.reading || installation?.compatibility !== 'verified-0.85.1') return null;
+    if (this.closed || this.reading || installation?.compatibility !== 'verified-layout') return null;
     return { installation: structuredClone(installation), targetPath: join(this.options.home, '.pi/agent') };
   }
   private begin(): number {

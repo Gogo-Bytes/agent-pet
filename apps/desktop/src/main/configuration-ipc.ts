@@ -211,7 +211,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       const stopped = (): DetectedSetupResult => ({ state: configurations.snapshot(), configurationId: null, reason: 'cancelled' });
       const installation = await identifyInstallation(candidate.installation.path, candidateId, false, new ReadBudget(controller.signal));
       if (!active()) return stopped();
-      if (installation?.compatibility !== 'verified-0.85.1') throw new Error('pi 安装已变化，请重新扫描。');
+      if (installation?.compatibility !== 'verified-layout') throw new Error('pi 安装已变化，请重新扫描。');
       const targetPath = await canonicalLocation(candidate.targetPath);
       if (!active()) return stopped();
       const existing = configurations.snapshot().records.find(record => record.provider === 'pi' && record.targetPath === targetPath);

@@ -79,7 +79,7 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
   const removedFocus = useRef(false);
   const records = state?.records ?? [];
-  const detected = scan?.installations.filter(value => value.compatibility === 'verified-0.85.1') ?? [];
+  const detected = scan?.installations.filter(value => value.compatibility === 'verified-layout') ?? [];
   const automatic = detected.length ? scan?.automaticTarget : undefined;
   const existingDetected = automatic ? records.find(record => record.provider === 'pi' && record.targetPath === automatic.path) : undefined;
   const existingClaude = claudeScan ? records.find(record => record.provider === 'claude' && record.targetPath === claudeScan.targetPath) : undefined;

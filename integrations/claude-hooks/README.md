@@ -2,9 +2,7 @@
 
 Current path: normal-start hooks → OS-bound `native-presence.ts` → Main-private
 `observations.ts` → Configurations/Application → shared pet presentation. Supported
-installation scope is **macOS, npm Claude Code 2.1.301, native bin/claude.exe layout**.
-Other versions, official-install/Homebrew layouts and desktop/remote/background hosts
-are unverified, not enabled merely because discovery finds a path. Task priorities
+installation layout is **macOS, npm Claude Code with native bin/claude.exe**. The package and selected entry are checked again before confirmation. A paused registration can preview a replacement executable without rewriting Claude settings. Restore pins the confirmed program. An unverified sender cannot update a connection card or identify a session. Official-install/Homebrew layouts and desktop/remote/background hosts are not admitted merely because discovery finds a path. Task priorities
 and native checks are tracked through the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
 
 ## Setup, discovery and restart

@@ -1,9 +1,13 @@
 import * as fs from 'node:fs';
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 
-/** Explicit native selection only. No PATH scan, execution, settings or credential reads.
- * This slice supports the npm layout/version verified by the isolated native hook check.
- */
+// Layout admission is not evidence that a hook has delivered an event.
+export function supportedClaudeNpmManifest(record: Record<string, unknown>): boolean {
+  return record.name === '@anthropic-ai/claude-code' &&
+    !!record.bin && typeof record.bin === 'object' && (record.bin as Record<string, unknown>).claude === 'bin/claude.exe';
+}
+
+/** Explicit selection only. No execution, settings or credential reads. */
 export function inspectClaudeExecutable(selected: string): string | null {
   try {
     if (!isAbsolute(selected) || Buffer.byteLength(selected) > 4096 || /[\u0000-\u001f\u007f]/.test(selected)) return null;
@@ -30,7 +34,14 @@ export function inspectClaudeExecutable(selected: string): string | null {
     }
     const executable = fs.lstatSync(path);
     if (!executable.isFile() || !(executable.mode & 0o111) || !path.endsWith('/bin/claude.exe')) return null;
-    const manifestPath = join(dirname(dirname(path)), 'package.json');
+    const record = readInstallationManifest(join(dirname(dirname(path)), 'package.json'));
+    return record && supportedClaudeNpmManifest(record) ? path : null;
+  } catch { return null; }
+}
+
+/** Call only for a fixed manifest beneath an already checked installation directory. */
+export function readInstallationManifest(manifestPath: string): Record<string, unknown> | null {
+  try {
     const before = fs.lstatSync(manifestPath);
     if (!before.isFile() || before.isSymbolicLink() || before.size > 65536 || before.nlink !== 1 ||
         (before.uid !== 0 && before.uid !== process.getuid?.()) || (before.mode & 0o022)) return null;
@@ -43,12 +54,7 @@ export function inspectClaudeExecutable(selected: string): string | null {
       const count = fs.readSync(fd, buffer, 0, buffer.length, 0);
       if (count > 65536 || !same(fs.fstatSync(fd)) || !same(fs.lstatSync(manifestPath))) return null;
       const value: unknown = JSON.parse(buffer.subarray(0, count).toString('utf8'));
-      if (!value || typeof value !== 'object') return null;
-      const record = value as Record<string, unknown>;
-      const bin = record.bin;
-      if (record.name !== '@anthropic-ai/claude-code' || record.version !== '2.1.301' || !bin || typeof bin !== 'object' ||
-          (bin as Record<string, unknown>).claude !== 'bin/claude.exe') return null;
-      return path;
+      return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
     } finally { fs.closeSync(fd); }
   } catch { return null; }
 }

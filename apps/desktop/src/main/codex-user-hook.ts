@@ -8,7 +8,7 @@ import { exact, validDirectory, directoryPaths, identity, safeDirectory, readSou
 export type CodexHookOwnership = { schemaVersion: 1; directory: string; command: string;
   createdHooks: boolean; createdEvents: string[]; directories: [string, Identity][] };
 /** Main-only. Original hooks may contain private commands; never expose ownership/backup through IPC. */
-export type CodexHookPlan = Readonly<{ path: string; exists: boolean; canApply: boolean; addition: CodexHookAddition | null;
+export type CodexHookPlan = Readonly<{ path: string; exists: boolean; canApply: boolean; hooksDisabled?: boolean; addition: CodexHookAddition | null;
   original: string | null; ownership: CodexHookOwnership | null }>;
 const plans = new WeakMap<CodexHookPlan, { events: CodexHookEvents; context: Context; source: ReturnType<typeof readSource>; text: string }>();
 const prop = (node: Node, key: string) => node.members.find(member => member.key === key)?.value;
@@ -19,10 +19,11 @@ function groupMatches(node: Node, command: string): boolean {
     hook?.kind === 'object' && hook.members.length === 3 && prop(hook, 'type')?.value === 'command' &&
     prop(hook, 'command')?.value === command && prop(hook, 'timeout')?.value === 2;
 }
+class HooksDisabled extends Error {}
 function shape(root: Node, allowDisabled = false): Node | undefined {
   const disabled = prop(root, 'disableAllHooks');
   if (disabled && typeof disabled.value !== 'boolean') throw new Error('Invalid hook disable flag');
-  if (!allowDisabled && disabled?.value === true) throw new Error('Hooks disabled');
+  if (!allowDisabled && disabled?.value === true) throw new HooksDisabled();
   const hooks = prop(root, 'hooks');
   if (hooks && (hooks.kind !== 'object' || hooks.members.some(member => member.value.kind !== 'array' || member.value.items.some(group =>
     group.kind !== 'object' || prop(group, 'hooks')?.kind !== 'array' || prop(group, 'hooks')!.items.some(hook => hook.kind !== 'object'))))) throw new Error('Invalid hooks');
@@ -84,8 +85,8 @@ export function prepareCodexUserHook(directory: string, document: string, events
     const plan = Object.freeze(Object.defineProperties({ path: ctx.path, exists, canApply: true, addition }, {
       original: { value: original }, ownership: { value: ownership } })) as CodexHookPlan;
     plans.set(plan, { events, context: ctx, source, text }); return plan;
-  } catch {
-    return Object.freeze(Object.defineProperties({ path: join(directory, 'hooks.json'), exists, canApply: false, addition: null }, {
+  } catch (error) {
+    return Object.freeze(Object.defineProperties({ path: join(directory, 'hooks.json'), exists, canApply: false, hooksDisabled: error instanceof HooksDisabled, addition: null }, {
       original: { value: null }, ownership: { value: null } })) as CodexHookPlan;
   }
 }
@@ -106,13 +107,14 @@ export function revalidateCodexUserHook(plan: CodexHookPlan): 'current' | 'stale
     return 'current';
   } catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'stale' : 'failed'; }
 }
-export function inspectCodexUserHook(own: CodexHookOwnership, events: CodexHookEvents = codexHookEvents): boolean {
-  try { if (!validCodexHookOwnership(own)) return false; const source = readSource(context(own.directory, own));
-    return source.text !== null && matches(scan(source.text), own, events); } catch { return false; }
+export function inspectCodexUserHook(own: CodexHookOwnership, events: CodexHookEvents = codexHookEvents): 'current' | 'hooks-disabled' | 'saved-invalid' {
+  try { if (!validCodexHookOwnership(own)) return 'saved-invalid'; const source = readSource(context(own.directory, own));
+    return source.text !== null && matches(scan(source.text), own, events) ? 'current' : 'saved-invalid'; }
+  catch (error) { return error instanceof HooksDisabled ? 'hooks-disabled' : 'saved-invalid'; }
 }
 export function applyCodexUserHook(plan: CodexHookPlan): boolean {
   const prepared = plans.get(plan); plans.delete(plan);
-  return !!prepared && !!plan.ownership && write(prepared.context, prepared.source, prepared.text) && inspectCodexUserHook(plan.ownership, prepared.events);
+  return !!prepared && !!plan.ownership && write(prepared.context, prepared.source, prepared.text) && inspectCodexUserHook(plan.ownership, prepared.events) === 'current';
 }
 export function withdrawCodexUserHook(own: CodexHookOwnership, events: CodexHookEvents = codexHookEvents): boolean {
   try {

@@ -153,9 +153,7 @@ export async function identifyInstallation(path: string, id: string, directory =
     if (!entry?.isFile() || entry.isSymbolicLink() || entry.nlink !== 1 || (entry.mode & 0o022) ||
       (process.getuid && entry.uid !== process.getuid() && entry.uid !== 0)) return candidate;
     if (typeof metadata.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$/.test(metadata.version) && metadata.version.length <= 64) candidate.version = metadata.version;
-    // Admit stable patches on the two observed TUI lines to preview, not to connected status.
-    const stable = /^(0\.85|1\.5)\.(0|[1-9]\d*)$/.exec(candidate.version ?? '');
-    if (stable && Number(stable[2]) >= (stable[1] === '0.85' ? 1 : 2)) candidate.compatibility = 'verified-layout';
+    if (entry.mode & 0o111) candidate.compatibility = 'verified-layout';
     return candidate;
   } catch (error) { if (finding(error) === 'budget') throw error; return candidate; }
 }

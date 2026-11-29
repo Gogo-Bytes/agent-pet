@@ -1,7 +1,6 @@
 # Agent Pet pi extension
 
-Self-contained, opt-in passive extension for the local legacy bridge. The supported
-surface is **pi0.85.1 TUI**, not SDK/RPC or all forks/versions. Main and this extension
+Self-contained, opt-in passive extension for the local TUI bridge. Discovery checks the package identity, declared entry point and `.pi` configuration layout, not a release line. An installation preview is not evidence of a session or optional event. Observations below are version-specific, not SDK/RPC guarantees. Main and this extension
 never start/resume/control pi, read Session JSONL, register production tools/commands or
 modify Agent messages. Current priorities: [MVP](../../docs/MVP-EXECUTION-PLAN.md).
 

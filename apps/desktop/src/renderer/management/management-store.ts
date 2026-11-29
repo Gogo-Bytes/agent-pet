@@ -14,6 +14,11 @@ export function createManagementStore(bridge: ManagementBridge) {
   let disconnect: (() => void) | undefined;
   let revisions = { state: 0, configurations: 0, petAssets: 0, sessions: 0 };
   function publish(patch: Partial<ManagementSnapshot>) { snapshot = { ...snapshot, ...patch }; listeners.forEach(listener => listener()); }
+  function acceptConfigurations(configurations: ConfigurationsState) {
+    if (snapshot.configurations && configurations.revision <= snapshot.configurations.revision) return;
+    revisions.configurations++;
+    publish({ configurations });
+  }
   async function request(current: number) {
     const before = { ...revisions };
     const requests = bridge.petAssets ? [bridge.getState(), bridge.configurations.getState(), petAssets.getState(), bridge.getSessions()] : [bridge.getState(), bridge.configurations.getState(), bridge.getSessions()];
@@ -31,6 +36,7 @@ export function createManagementStore(bridge: ManagementBridge) {
   }
   return {
     getSnapshot: () => snapshot,
+    acceptConfigurations,
     retry: () => request(generation),
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -38,7 +44,7 @@ export function createManagementStore(bridge: ManagementBridge) {
         const current = ++generation;
         revisions = { state: 0, configurations: 0, petAssets: 0, sessions: 0 };
         const offState = bridge.subscribe(state => { if (current === generation) { revisions.state++; publish({ state }); } });
-        const offConfigs = bridge.configurations.subscribe(configurations => { if (current === generation) { revisions.configurations++; publish({ configurations }); } });
+        const offConfigs = bridge.configurations.subscribe(configurations => { if (current === generation) acceptConfigurations(configurations); });
         const offPetAssets = petAssets.subscribe(value => { if (current === generation) { revisions.petAssets++; publish({ petAssets: value }); } });
         const offSessions = bridge.subscribeSessions(sessions => { if (current === generation) { revisions.sessions++; publish({ sessions }); } });
         disconnect = () => { offState(); offConfigs(); offPetAssets(); offSessions(); };

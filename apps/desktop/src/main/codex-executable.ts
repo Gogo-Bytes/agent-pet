@@ -1,4 +1,5 @@
 import { desktopExecutable } from '../../../../integrations/codex-hooks/desktop-signature.js';
+import { readInstallationManifest } from './claude-executable.js';
 import * as fs from 'node:fs';
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 
@@ -9,9 +10,7 @@ export function codexRelease(path: string): CodexRelease | null {
   const match = /\/packages\/(standalone|app-server-daemon)\/releases\/v?(\d+\.\d+\.\d+)(?:-(?:aarch64|x86_64)-apple-darwin)?\/(?:bin\/)?codex$/.exec(path);
   if (!match) return null;
   const [, kind, version] = match;
-  if (kind === 'standalone' && (version === '0.163.0' || version === '0.171.0')) return { kind, version };
-  if (kind === 'app-server-daemon' && (version === '0.163.0' || version === '0.172.0')) return { kind, version };
-  return null;
+  return version && (kind === 'standalone' || kind === 'app-server-daemon') ? { kind, version } : null;
 }
 
 /** Revalidate a Main-owned program path. No PATH scan, execution, settings or credential reads. */
@@ -60,47 +59,34 @@ function inspectCodexPath(selected: string, allowDaemon: boolean): string | null
     if (!layout || (layout === 'app-server-daemon' && !allowDaemon)) return null;
     const metadata = fs.lstatSync(release);
     if (!metadata.isDirectory() || (metadata.mode & 0o022)) return null;
+    if (path.endsWith('/bin/codex')) {
+      const pkg = readInstallationManifest(join(dirname(release), 'codex-package.json'));
+      if (pkg?.variant !== 'codex' || pkg.entrypoint !== 'bin/codex') return null;
+    }
     return path;
   } catch { return null; }
 }
 
-/** The 0.171 TUI can run its own hooks even when the managed 0.172 daemon is online.
- * Derive only the matching canonical sibling of the registered daemon, including architecture.
- * Preview and confirmation must have selected exactly this standalone executable. */
-export function pairedStandaloneExecutable(host: string): string | undefined {
-  const daemonRelease = /\/packages\/app-server-daemon\/releases\/(v?)0\.172\.0((?:-(?:aarch64|x86_64)-apple-darwin)?\/(?:bin\/)?codex)$/;
-  if (!daemonRelease.test(host)) return undefined;
-  const sibling = host.replace(daemonRelease, (_, prefix, suffix) => `/packages/standalone/releases/${prefix}0.171.0${suffix}`);
-  return inspectCodexExecutable(sibling) === sibling ? sibling : undefined;
-}
+type HostResult = { executable: string } | { reason: 'host-missing' | 'host-unverified' };
 
-/** Managed host selection for supported CLI and daemon pairs, fixed metadata only. No server connection or transcript reads. */
-export function resolveCodexHostExecutable(cli: string, configurationDirectory: string,
-  inspectHost: (path: string) => string | null = inspectCodexHostExecutable): string | null {
+/** Only consult the selected configuration's managed host when shared delivery is requested. */
+export function resolveCodexHostExecutable(cli: string, configurationDirectory: string, shared: boolean,
+  inspectHost: (path: string) => string | null = inspectCodexHostExecutable): HostResult {
   const exists = (path: string): boolean => { try { fs.lstatSync(path); return true; }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error; } };
   try {
-    if (cli === desktopExecutable) return inspectHost(cli);
-    const cliVersion = codexRelease(cli)?.version;
-    const dedicated = join(configurationDirectory, 'packages/app-server-daemon/current');
-    if (exists(dedicated)) {
-      const daemonPath = join(dedicated, exists(join(dedicated, 'codex')) && !exists(join(dedicated, 'bin/codex')) ? 'codex' : 'bin/codex');
-      const host = inspectHost(daemonPath);
-      const release = host && codexRelease(host);
-      if (!release) return null;
-      if (cliVersion === '0.171.0') return host && pairedStandaloneExecutable(host) === cli ? host : null;
-      return release.version === '0.163.0' ? host : null;
+    if (!shared || cli === desktopExecutable) return { executable: cli };
+    let kind: CodexRelease['kind'] = 'app-server-daemon';
+    let root = join(configurationDirectory, 'packages', kind, 'current');
+    if (!exists(root)) {
+      const state = join(configurationDirectory, 'app-server-daemon');
+      if (!['app-server.pid', 'app-server.stderr.log', 'app-server-updater.pid', 'app-server-updater.stderr.log'].some(name => exists(join(state, name)))) return { reason: 'host-missing' };
+      kind = 'standalone'; root = join(configurationDirectory, 'packages', kind, 'current');
     }
-    // The newer CLI is supported with its dedicated 0.172.0 hook host.
-    if (cliVersion === '0.171.0') return null;
-    const state = join(configurationDirectory, 'app-server-daemon');
-    if (['app-server.pid', 'app-server.stderr.log', 'app-server-updater.pid', 'app-server-updater.stderr.log'].some(name => exists(join(state, name)))) {
-      const root = join(configurationDirectory, 'packages/standalone/current');
-      const host = inspectHost(join(root, 'bin/codex')) ?? inspectHost(join(root, 'codex'));
-      const release = host && codexRelease(host);
-      return release && release.kind === 'standalone' && release.version === '0.163.0' ? host : null;
-    }
-    // Fresh no-daemon installation remains bindable; a future different daemon binary is never guessed.
-    return cli;
-  } catch { return null; }
+    const entry = [join(root, 'bin/codex'), join(root, 'codex')].find(exists);
+    if (!entry) return { reason: 'host-missing' };
+    const host = inspectHost(entry);
+    const packages = cli.slice(0, cli.lastIndexOf('/packages/standalone/releases/'));
+    return host && host.startsWith(`${packages}/packages/${kind}/releases/`) && codexRelease(host)?.kind === kind ? { executable: host } : { reason: 'host-unverified' };
+  } catch { return { reason: 'host-unverified' }; }
 }

@@ -20,19 +20,6 @@ const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', code
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }
 const labels = { available: '位置可用', unchecked: '未检查', attention: '需要处理', unsupported: '暂不支持' };
 
-/** The configuration owns the action; expanding installations never moves that action. */
-function DetectedPiResult({ path, existing, busy, onSelect }: {
-  path: string; existing: boolean; busy: boolean; onSelect: () => void;
-}) {
-  return <article className="cfg-detected" aria-label="pi 默认配置">
-    <div className="cfg-detected-header">
-      <AgentMark record={{ provider: 'pi' }} />
-      <div className="cfg-detected-identity"><h2>pi 默认配置</h2><code>{path}</code></div>
-      <button className="cfg-primary" disabled={busy} onClick={onSelect}>{existing ? '查看连接' : '设置连接'}<Icon name={existing ? 'right' : 'plus'} /></button>
-    </div>
-  </article>;
-}
-
 function Identity({ record, onRename, busy, statusRef }: { record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null> }) {
   const [editing, setEditing] = useState(false);
   const summary = record.provider === 'codex' ? codexConnectionSummary(record.codex) : record.provider === 'claude' ? claudeConnectionSummary(record.claude) : connectionSummary(record.connection);
@@ -72,7 +59,7 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState('');
   const [scanConfigurationId, setScanConfigurationId] = useState<string | null>(null);
-  const [setupConsent, setSetupConsent] = useState<{ installationId: string; targetPath: string; configurationId?: string; provider?: 'pi' | 'claude' | 'codex' } | null>(null);
+  const [setupConsent, setSetupConsent] = useState<{ installationId: string; targetPath: string; configurationId?: string; standalone?: boolean; provider?: 'pi' | 'claude' | 'codex' } | null>(null);
   const generation = useRef(0);
   const scanRequest = useRef<string | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -86,6 +73,7 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
   const claudeToView = existingClaude?.claude?.mode === 'normal-start' && existingClaude.claude.canConfigure ? undefined : existingClaude;
   const existingCodex = records.find(record => record.provider === 'codex' &&
     (scanConfigurationId ? record.id === scanConfigurationId : record.targetPath === codexScan?.targetPath));
+  const viewExistingCodex = !!existingCodex && !existingCodex.codex?.canConfigure;
   const codexTarget = scanConfigurationId ? existingCodex?.targetPath : codexScan?.targetPath;
   const removing = records.find(record => record.id === removalId);
   const current = records.find(record => record.id === selected) ?? (page === 'library' ? records[0] : undefined);
@@ -117,10 +105,6 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
     if (id) void Promise.allSettled([bridge.configurations.cancelClaudeScan(id), bridge.configurations.cancelCodexScan(id)]).then(results => { if (results.some(value => value.status === 'rejected')) setScanError('取消扫描未确认，可以重新扫描。'); });
   }
   function cancelScan() { cancelCliScan(); generation.current++; setScanning(false); setPage('library'); }
-  async function prepareDetected() {
-    if (!detected[0] || busy || !state) return;
-    if (automatic) setSetupConsent({ installationId: detected[0].id, targetPath: automatic.path });
-  }
   const browsing = page === 'library' || page === 'agent';
   return <section hidden={!visible} className="cfg-page co-embedded" aria-label="Agent 配置管理" data-page={page}>
     <article ref={main} className="cfg-menu">
@@ -135,7 +119,7 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
               <summary>更多操作<Icon name="down" /></summary>
               <div className="cfg-options-body">
                 {current.codex?.configured && !current.codex.canResume && current.codex.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.codex.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button></div>}
-                {current.provider === 'claude' && current.claude?.configured && !current.claude.canResume && current.claude.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.claude.busy} onClick={() => { void run(() => bridge.configurations.disable(current.id)).then(saved => { if (saved) requestAnimationFrame(() => statusHeadingRef.current?.focus({ preventScroll: true })); }); }}>暂停连接</button></div>}
+                {current.provider === 'claude' && current.claude?.configured && (!current.claude.canResume || current.claude.mode === 'normal-start') && current.claude.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.claude.busy} onClick={() => { void run(() => bridge.configurations.disable(current.id)).then(saved => { if (saved) requestAnimationFrame(() => statusHeadingRef.current?.focus({ preventScroll: true })); }); }}>暂停连接</button></div>}
                 {current.connection?.canRemove && current.connection.receiving !== 'stopped' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button></div>}
                 {current.provider !== 'claude' && current.provider !== 'codex' && <section className="cfg-position-check" aria-label="配置检查"><div className="cfg-option-row"><div><span className={`cfg-position-result cfg-result-${current.availability}`}>{labels[current.availability]}</span></div><button className="cfg-secondary" disabled={busy || current.provider !== 'pi'} onClick={() => void run(() => bridge.configurations.inspect(current.id))}>检查位置</button></div>
                   {current.inspection?.findings.length ? <div className="cfg-position-findings">{current.inspection.findings.map(finding => <p key={finding}>{findingSummary[finding]}</p>)}</div> : null}
@@ -150,8 +134,8 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
         <header className="cfg-subpage-head"><button className="cfg-text-button" onClick={cancelScan}><Icon name="left" />我的连接</button></header>
         <div className="cfg-content-scroll"><section className="cfg-discovery">{!scanning && <div className="cfg-discovery-heading"><div><h1 tabIndex={-1}>自动扫描</h1></div><button className="cfg-secondary" disabled={scanning || busy} onClick={() => void detect(scanConfigurationId)}><Icon name="replay" />重新扫描</button></div>}
           {scanning ? <div className="cfg-scan-stage" role="status"><div className="cfg-radar" aria-hidden="true"><span className="cfg-radar-sweep" /><span className="cfg-radar-dot dot-one" /><span className="cfg-radar-dot dot-two" /><span className="cfg-radar-core"><Icon name="scan" /></span></div><h1 tabIndex={-1}>正在查找安装</h1><button className="cfg-secondary" onClick={cancelScan}>取消扫描</button></div> : <>
-            <div className="cfg-results">{codexScan && codexTarget && codexScan.installations.length > 0 && <DetectedCliResult provider="codex" state={{ ...codexScan, targetPath: codexTarget }} existing={!!existingCodex && !existingCodex.codex?.canConfigure} busy={busy} onSelect={installationId => existingCodex && !existingCodex.codex?.canConfigure ? (setSelected(existingCodex.id), setPage('agent')) : setSetupConsent({ provider: 'codex', installationId, targetPath: codexTarget, ...(existingCodex ? { configurationId: existingCodex.id } : {}) })} />}{claudeScan && claudeScan.installations.length > 0 && <DetectedCliResult provider="claude" state={claudeScan} existing={!!claudeToView} busy={busy} onSelect={installationId => claudeToView ? (setSelected(claudeToView.id), setPage('agent')) : setSetupConsent({ provider: 'claude', installationId, targetPath: claudeScan.targetPath })} />}{automatic && <DetectedPiResult path={automatic.path} existing={!!existingDetected} busy={busy} onSelect={() => existingDetected ? (setSelected(existingDetected.id), setPage('agent')) : void prepareDetected()} />}
-              {scan?.installations.filter(installation => installation.compatibility === 'unverified').map(installation => <div className="cfg-result" key={installation.id}><AgentMark record={{ provider: 'pi' }} /><div><strong>pi <span>{installation.version ?? '版本未确认'}</span></strong><code>{installation.path}</code><small>此版本兼容性尚未验证。</small></div></div>)}</div>
+            <div className="cfg-results">{codexScan && codexTarget && codexScan.installations.length > 0 && <DetectedCliResult provider="codex" state={{ ...codexScan, targetPath: codexTarget }} existing={viewExistingCodex} busy={busy} onSelect={installationId => viewExistingCodex ? (setSelected(existingCodex.id), setPage('agent')) : setSetupConsent({ provider: 'codex', installationId, standalone: codexScan.installations.some(i => i.id === installationId && i.kind === 'standalone'), targetPath: codexTarget, ...(existingCodex ? { configurationId: existingCodex.id } : {}) })} />}{claudeScan && claudeScan.installations.length > 0 && <DetectedCliResult provider="claude" state={claudeScan} existing={!!claudeToView} busy={busy} onSelect={installationId => claudeToView ? (setSelected(claudeToView.id), setPage('agent')) : setSetupConsent({ provider: 'claude', installationId, targetPath: claudeScan.targetPath })} />}{automatic && <DetectedCliResult provider="pi" state={{ targetPath: automatic.path, installations: detected }} existing={!!existingDetected} busy={busy} onSelect={installationId => existingDetected ? (setSelected(existingDetected.id), setPage('agent')) : setSetupConsent({ installationId, targetPath: automatic.path })} />}
+              {scan?.installations.filter(installation => installation.compatibility === 'unverified').map(installation => <div className="cfg-result" key={installation.id}><AgentMark record={{ provider: 'pi' }} /><div><strong>pi <span>{installation.version ?? '版本未确认'}</span></strong><code>{installation.path}</code><small>无法核实 pi 程序入口或包身份，请检查安装和读取权限后重新扫描。</small></div></div>)}</div>
             {!scan?.installations.length && !claudeScan?.installations.length && !codexScan?.installations.length && <div className="cfg-empty"><Icon name="scan" /><h2>未找到安装</h2></div>}
             {scanConfigurationId && !existingCodex && <p role="alert">原配置已移除，请返回连接列表。</p>}
             {(scan?.scan === 'limited' || claudeScan?.scan === 'limited' || codexScan?.scan === 'limited') && <p className="cfg-notice" role="status">扫描范围受限</p>}

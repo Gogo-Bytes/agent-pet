@@ -9,6 +9,6 @@ export interface CodexConnectionState {
   observedSessions: number;
   canConfigure: boolean;
   canResume: boolean;
-  notice: 'none' | 'rescan-required' | 'unsupported-installation' | 'preview-failed' | 'stale-preview' | 'save-failed' | 'saved-invalid' | 'retained';
-  preview: { id: string; executable: string; path: string; canApply: boolean; exists: boolean; events: readonly string[]; addition: CodexHookAddition | null } | null;
+  notice: 'none' | 'rescan-required' | 'unsupported-installation' | 'host-missing' | 'host-unverified' | 'hooks-disabled' | 'preview-failed' | 'stale-preview' | 'save-failed' | 'saved-invalid' | 'retained';
+  preview: { id: string; cli?: string; hooksDisabled?: boolean; executable: string; path: string; canApply: boolean; exists: boolean; events: readonly string[]; addition: CodexHookAddition | null } | null;
 }

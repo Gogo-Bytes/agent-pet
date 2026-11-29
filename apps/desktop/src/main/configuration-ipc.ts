@@ -122,9 +122,9 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
   });
   ipcMain.handle(`management:configurations-prepare-detected-${provider}`, async (event, ...args: unknown[]) => {
     assert(event);
-    if ((args.length !== 2 && !(provider === 'codex' && args.length === 3)) || typeof args[1] !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(args[1])) throw new TypeError('Invalid detected configuration');
+    if ((provider === 'codex' ? args.length !== 4 || typeof args[3] !== 'boolean' : args.length !== 2) || typeof args[1] !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(args[1])) throw new TypeError('Invalid detected configuration');
     const candidateId = id(args[0]), requestId = args[1];
-    const configurationId = args.length === 3 ? id(args[2]) : undefined;
+    const configurationId = provider === 'codex' && args[2] !== null ? id(args[2]) : undefined;
     const selectedRecord = configurationId ? configurations.snapshot().records.find(record => record.id === configurationId) : undefined;
     if (configurationId && (!selectedRecord || selectedRecord.provider !== 'codex' || !selectedRecord.codex?.canConfigure ||
         scannedTargets.get(configurationId) !== selectedRecord.targetPath)) throw new Error('Codex 配置已变化，请重新扫描。');
@@ -151,7 +151,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       const stopped = (): DetectedSetupResult => ({ state: configurations.snapshot(), configurationId: null, reason: 'cancelled' });
       const checked = await inspect(candidate.entryPath, dirname(target), new ReadBudget(controller.signal));
       if (!active()) return stopped();
-      if (checked?.compatibility !== 'verified' || checked.executable !== candidate.executable) throw new Error(`${label} 安装已变化，请重新扫描。`);
+      if (checked?.compatibility !== 'verified' || checked.executable !== candidate.executable || checked.version !== candidate.version) throw new Error(`${label} 安装已变化，请重新扫描。`);
       const targetPath = await canonicalLocation(target);
       if (!active()) return stopped();
       const existing = configurations.snapshot().records.find(record => record.provider === provider && record.targetPath === targetPath);
@@ -167,7 +167,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
             configurations.snapshot().records.find(value => value.id === record.id)?.targetPath === targetPath ? candidate.executable : null;
         } catch { return null; }
       };
-      const state = record[provider]?.canConfigure ? await (provider === 'claude' ? configurations.previewDetectedClaude(record.id, candidate.executable) : configurations.previewDetectedCodex(record.id, discoverCodex)) : created;
+      const state = record[provider]?.canConfigure ? await (provider === 'claude' ? configurations.previewDetectedClaude(record.id, candidate.entryPath) : configurations.previewDetectedCodex(record.id, discoverCodex, args[3] === true && candidate.kind === 'standalone')) : created;
       const planId = state.records.find(value => value.id === record.id)?.[provider]?.preview?.id;
       if (!active()) {
         if (planId && configurations.snapshot().records.find(value => value.id === record.id)?.[provider]?.preview?.id === planId) await configurations.cancel(record.id);
@@ -211,7 +211,8 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       const stopped = (): DetectedSetupResult => ({ state: configurations.snapshot(), configurationId: null, reason: 'cancelled' });
       const installation = await identifyInstallation(candidate.installation.path, candidateId, false, new ReadBudget(controller.signal));
       if (!active()) return stopped();
-      if (installation?.compatibility !== 'verified-layout') throw new Error('pi 安装已变化，请重新扫描。');
+      if (installation?.compatibility !== 'verified-layout' || installation.version !== candidate.installation.version)
+        return { state: configurations.snapshot(), configurationId: null, reason: 'installation-changed' };
       const targetPath = await canonicalLocation(candidate.targetPath);
       if (!active()) return stopped();
       const existing = configurations.snapshot().records.find(record => record.provider === 'pi' && record.targetPath === targetPath);

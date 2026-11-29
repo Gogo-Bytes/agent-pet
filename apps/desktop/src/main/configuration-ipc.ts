@@ -24,12 +24,17 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
   let setup: { requestId: string; cancel(reason?: 'cancelled' | 'timeout'): void } | undefined;
   let prepared: { requestId: string; configurationId: string; planId: string } | undefined;
   let generation = 0;
+  class NotDirectory extends Error {}
+  function detectedLocationFailure(error: unknown): DetectedSetupResult {
+    if (!(error instanceof NotDirectory)) throw error;
+    return { state: configurations.snapshot(), configurationId: null, reason: 'not-directory' };
+  }
   async function canonicalLocation(value: string): Promise<string> {
     // Read only an explicitly selected/approved path. Preserve the no-symlink contract before canonicalizing case.
     let current = '/';
     for (const part of value.split('/').filter(Boolean)) {
       current = join(current, part);
-      try { const stat = await lstat(current); if (!stat.isDirectory()) throw new Error('请选择普通配置目录，不使用符号链接。'); }
+      try { const stat = await lstat(current); if (!stat.isDirectory()) throw new NotDirectory('请选择普通配置目录，不使用符号链接。'); }
       catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return value; throw error; }
     }
     return realpath(value);
@@ -175,7 +180,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       }
       prepared = planId ? { requestId, configurationId: record.id, planId } : undefined;
       return { state, configurationId: record.id };
-    })().finally(() => { setupWorkPending = false; });
+    })().catch(detectedLocationFailure).finally(() => { setupWorkPending = false; });
     const timer = setTimeout(() => job.cancel('timeout'), limits.milliseconds);
     try { return await Promise.race([work, cancellation]); }
     finally { clearTimeout(timer); if (setup === job) setup = undefined; }
@@ -229,7 +234,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       }
       prepared = planId ? { requestId, configurationId: record.id, planId } : undefined;
       return { state, configurationId: record.id };
-    })().finally(() => { setupWorkPending = false; });
+    })().catch(detectedLocationFailure).finally(() => { setupWorkPending = false; });
     const timer = setTimeout(() => job.cancel('timeout'), limits.milliseconds);
     try { return await Promise.race([work, cancellation]); }
     finally { clearTimeout(timer); if (setup === job) setup = undefined; }

@@ -70,4 +70,4 @@ export interface ConfigurationsApi {
   remove(id: string): Promise<ConfigurationsState>;
   subscribe(listener: (state: ConfigurationsState) => void): () => void;
 }
-export interface DetectedSetupResult { state: ConfigurationsState; configurationId: string | null; reason?: 'cancelled' | 'timeout' | 'installation-changed' }
+export interface DetectedSetupResult { state: ConfigurationsState; configurationId: string | null; reason?: 'cancelled' | 'timeout' | 'installation-changed' | 'not-directory' }

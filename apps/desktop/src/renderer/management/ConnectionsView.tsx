@@ -73,7 +73,7 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
   const claudeToView = existingClaude?.claude?.mode === 'normal-start' && existingClaude.claude.canConfigure ? undefined : existingClaude;
   const existingCodex = records.find(record => record.provider === 'codex' &&
     (scanConfigurationId ? record.id === scanConfigurationId : record.targetPath === codexScan?.targetPath));
-  const viewExistingCodex = !!existingCodex && !existingCodex.codex?.canConfigure;
+  const viewExistingCodex = !!existingCodex && !existingCodex.codex?.canConfigure && !existingCodex.codex?.canRebind;
   const codexTarget = scanConfigurationId ? existingCodex?.targetPath : codexScan?.targetPath;
   const removing = records.find(record => record.id === removalId);
   const current = records.find(record => record.id === selected) ?? (page === 'library' ? records[0] : undefined);
@@ -118,7 +118,7 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
             <details className="cfg-more-options" open={current.availability === 'attention' || current.connection?.status === 'failed' || current.claude?.status === 'failed' || current.codex?.status === 'failed'}>
               <summary>更多操作<Icon name="down" /></summary>
               <div className="cfg-options-body">
-                {current.codex?.configured && !current.codex.canResume && current.codex.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.codex.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button></div>}
+                {current.codex?.configured && current.codex.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.codex.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button></div>}
                 {current.provider === 'claude' && current.claude?.configured && (!current.claude.canResume || current.claude.mode === 'normal-start') && current.claude.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.claude.busy} onClick={() => { void run(() => bridge.configurations.disable(current.id)).then(saved => { if (saved) requestAnimationFrame(() => statusHeadingRef.current?.focus({ preventScroll: true })); }); }}>暂停连接</button></div>}
                 {current.connection?.canRemove && current.connection.receiving !== 'stopped' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button></div>}
                 {current.provider !== 'claude' && current.provider !== 'codex' && <section className="cfg-position-check" aria-label="配置检查"><div className="cfg-option-row"><div><span className={`cfg-position-result cfg-result-${current.availability}`}>{labels[current.availability]}</span></div><button className="cfg-secondary" disabled={busy || current.provider !== 'pi'} onClick={() => void run(() => bridge.configurations.inspect(current.id))}>检查位置</button></div>

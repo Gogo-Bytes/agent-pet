@@ -22,6 +22,12 @@ Main binds it to the scan's captured target and rejects wrong-provider/removed/c
 It never substitutes the default target. Configured records restore validated saved
 executable evidence without mandatory rescan or duplicate installation.
 
+After a CLI upgrade, pause the connection and scan for the replacement. The preview shows
+both the old and proposed programs. Cancellation keeps the old binding paused. Confirmation
+rechecks the selected entry, host and owned hooks before replacing private binding and
+activation records. It does not edit `hooks.json`. If the replacement needs different
+hook registrations, remove the old connection and preview a fresh setup instead.
+
 The selected target is actual CODEX_HOME (normally `~/.codex`, not a project's `.codex`).
 Read consent permits only bounded target hooks.json (64KiB) and ancestor/program metadata;
 separate confirmation appends only the previewed event groups. The read-only preview lists the exact

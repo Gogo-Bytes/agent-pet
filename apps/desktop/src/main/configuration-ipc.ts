@@ -108,7 +108,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       if (!job.cancelled && revision === generation) {
         completedScanId = requestId;
         if (provider === 'codex') scannedTargets = new Map(configurations.snapshot().records
-          .filter(record => record.provider === 'codex' && record.codex?.canConfigure).map(record => [record.id, record.targetPath]));
+          .filter(record => record.provider === 'codex' && (record.codex?.canConfigure || record.codex?.canRebind)).map(record => [record.id, record.targetPath]));
       }
       return result;
     } finally { scanPending = false; if (scanJob === job) scanJob = undefined; }
@@ -126,7 +126,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     const candidateId = id(args[0]), requestId = args[1];
     const configurationId = provider === 'codex' && args[2] !== null ? id(args[2]) : undefined;
     const selectedRecord = configurationId ? configurations.snapshot().records.find(record => record.id === configurationId) : undefined;
-    if (configurationId && (!selectedRecord || selectedRecord.provider !== 'codex' || !selectedRecord.codex?.canConfigure ||
+    if (configurationId && (!selectedRecord || selectedRecord.provider !== 'codex' || !(selectedRecord.codex?.canConfigure || selectedRecord.codex?.canRebind) ||
         scannedTargets.get(configurationId) !== selectedRecord.targetPath)) throw new Error('Codex 配置已变化，请重新扫描。');
     const candidate = discovery?.candidate(candidateId);
     if (!candidate) throw new Error(`${label} 安装已变化，请重新扫描。`);
@@ -167,7 +167,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
             configurations.snapshot().records.find(value => value.id === record.id)?.targetPath === targetPath ? candidate.executable : null;
         } catch { return null; }
       };
-      const state = record[provider]?.canConfigure ? await (provider === 'claude' ? configurations.previewDetectedClaude(record.id, candidate.entryPath) : configurations.previewDetectedCodex(record.id, discoverCodex, args[3] === true && candidate.kind === 'standalone')) : created;
+      const state = record[provider]?.canConfigure || (provider === 'codex' && record.codex?.canRebind) ? await (provider === 'claude' ? configurations.previewDetectedClaude(record.id, candidate.entryPath) : configurations.previewDetectedCodex(record.id, discoverCodex, args[3] === true && candidate.kind === 'standalone')) : created;
       const planId = state.records.find(value => value.id === record.id)?.[provider]?.preview?.id;
       if (!active()) {
         if (planId && configurations.snapshot().records.find(value => value.id === record.id)?.[provider]?.preview?.id === planId) await configurations.cancel(record.id);

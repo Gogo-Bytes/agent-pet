@@ -40,10 +40,10 @@ export class CodexRegistrationStore {
     try { verifyPrivateDirectory(dirname(this.directory)); fs.mkdirSync(this.directory, { mode: 0o700 });
       this.commit(value, false); return !!this.read(); } catch { this.error = true; return false; }
   }
-  update(disabled: boolean, removed = false): boolean {
+  update(disabled: boolean, removed = false, binding?: Pick<CodexRegistration, 'executable' | 'cli'>): boolean {
     if (this.error) return false;
     const saved = this.read(); if (!saved) return false;
-    try { this.commit({ ...saved, disabled, removed }, true, this.sources.get(saved)); return !!this.read(); }
+    try { this.commit({ ...saved, ...binding, disabled, removed }, true, this.sources.get(saved)); return !!this.read(); }
     catch { this.error = true; return false; }
   }
   private commit(value: CodexRegistration, replacing: boolean, validatedSource?: Buffer) {

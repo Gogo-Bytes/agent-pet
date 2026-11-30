@@ -9,7 +9,7 @@ import { dirname } from 'node:path';
 import { inspectCodexInstallation, type CodexDiscovery } from './codex-discovery.js';
 import { configurationName, configurationPath } from './configurations-store.js';
 import { assertWindowSender } from './window-trust.js';
-import { identifyInstallation, inspectTarget, limits, ReadBudget } from './pi-preflight-files.js';
+import { recheckPiInstallation, inspectTarget, limits, ReadBudget } from './pi-preflight-files.js';
 import { configurationProviders, type CreateConfiguration, type DetectedSetupResult, type PetBinding } from '../shared/configurations.js';
 
 export function registerConfigurationIpc({ window, configurations, sessions, quitting, preflight, claudeDiscovery, codexDiscovery }: {
@@ -134,7 +134,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     if (configurationId && (!selectedRecord || selectedRecord.provider !== 'codex' || !(selectedRecord.codex?.canConfigure || selectedRecord.codex?.canRebind) ||
         scannedTargets.get(configurationId) !== selectedRecord.targetPath)) throw new Error('Codex 配置已变化，请重新扫描。');
     const candidate = discovery?.candidate(candidateId);
-    if (!candidate) throw new Error(`${label} 安装已变化，请重新扫描。`);
+    if (!candidate) return { state: configurations.snapshot(), configurationId: null, reason: 'scan-expired' } satisfies DetectedSetupResult;
     if (setupWorkPending) throw new Error('配置检查正在结束，请稍候重试。');
     setupWorkPending = true;
     const current = window()!, revision = generation, target = selectedRecord?.targetPath ?? discovery!.targetPath;
@@ -154,9 +154,10 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     // The trusted Renderer presents this Main-owned target's read scope first. Writes still require confirm.
     const work = (async (): Promise<DetectedSetupResult> => {
       const stopped = (): DetectedSetupResult => ({ state: configurations.snapshot(), configurationId: null, reason: 'cancelled' });
-      const checked = await inspect(candidate.entryPath, dirname(target), new ReadBudget(controller.signal));
+      const checked = await inspect(candidate.entryPath, dirname(target), new ReadBudget(controller.signal)).catch(() => null);
       if (!active()) return stopped();
-      if (checked?.compatibility !== 'verified' || checked.executable !== candidate.executable || checked.version !== candidate.version) throw new Error(`${label} 安装已变化，请重新扫描。`);
+      if (checked?.compatibility !== 'verified') return { state: configurations.snapshot(), configurationId: null, reason: 'installation-unverified' };
+      if (checked.executable !== candidate.executable || checked.version !== candidate.version) return { state: configurations.snapshot(), configurationId: null, reason: 'installation-changed' };
       const targetPath = await canonicalLocation(target);
       if (!active()) return stopped();
       const existing = configurations.snapshot().records.find(record => record.provider === provider && record.targetPath === targetPath);
@@ -172,7 +173,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
             configurations.snapshot().records.find(value => value.id === record.id)?.targetPath === targetPath ? candidate.executable : null;
         } catch { return null; }
       };
-      const state = record[provider]?.canConfigure || (provider === 'codex' && record.codex?.canRebind) ? await (provider === 'claude' ? configurations.previewDetectedClaude(record.id, candidate.entryPath) : configurations.previewDetectedCodex(record.id, discoverCodex, args[3] === true && candidate.kind === 'standalone')) : created;
+      const state = record[provider]?.canConfigure || (provider === 'codex' && record.codex?.canRebind) ? await (provider === 'claude' ? configurations.previewDetectedClaude(record.id, candidate.entryPath, candidate.executable) : configurations.previewDetectedCodex(record.id, discoverCodex, args[3] === true && candidate.kind === 'standalone')) : created;
       const planId = state.records.find(value => value.id === record.id)?.[provider]?.preview?.id;
       if (!active()) {
         if (planId && configurations.snapshot().records.find(value => value.id === record.id)?.[provider]?.preview?.id === planId) await configurations.cancel(record.id);
@@ -191,7 +192,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     if (args.length !== 2 || typeof args[1] !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(args[1])) throw new TypeError('Invalid detected configuration');
     const candidateId = id(args[0]), requestId = args[1];
     const candidate = preflight?.detectedConfiguration(candidateId);
-    if (!candidate) throw new Error('请重新扫描支持的 pi 安装。');
+    if (!candidate) return { state: configurations.snapshot(), configurationId: null, reason: 'scan-expired' } satisfies DetectedSetupResult;
     if (setupWorkPending) throw new Error('配置检查正在结束，请稍候重试。');
     setupWorkPending = true;
     const current = window()!; const revision = generation;
@@ -214,18 +215,17 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     // IO is single-flight until it settles, even when cancellation releases the IPC reply.
     const work = (async (): Promise<DetectedSetupResult> => {
       const stopped = (): DetectedSetupResult => ({ state: configurations.snapshot(), configurationId: null, reason: 'cancelled' });
-      const installation = await identifyInstallation(candidate.installation.path, candidateId, false, new ReadBudget(controller.signal));
+      const checked = await recheckPiInstallation(candidate, new ReadBudget(controller.signal));
       if (!active()) return stopped();
-      if (installation?.compatibility !== 'verified-layout' || installation.version !== candidate.installation.version)
-        return { state: configurations.snapshot(), configurationId: null, reason: 'installation-changed' };
+      if (checked !== 'current') return { state: configurations.snapshot(), configurationId: null, reason: checked };
       const targetPath = await canonicalLocation(candidate.targetPath);
       if (!active()) return stopped();
       const existing = configurations.snapshot().records.find(record => record.provider === 'pi' && record.targetPath === targetPath);
-      const created = existing ? configurations.snapshot() : await configurations.create({ name: 'pi 默认配置', provider: 'pi', targetPath, installation });
+      const created = existing ? configurations.snapshot() : await configurations.create({ name: 'pi 默认配置', provider: 'pi', targetPath, installation: candidate.installation });
       if (created.notice !== 'none') return { state: created, configurationId: null };
       const record = created.records.find(value => value.provider === 'pi' && value.targetPath === targetPath);
       if (!record || !active()) return stopped();
-      const state = record.connection?.canConfigure ? await configurations.preview(record.id) : created;
+      const state = record.connection?.canConfigure ? await configurations.previewDetectedPi(record.id, candidate) : created;
       const planId = state.records.find(value => value.id === record.id)?.connection?.preview?.id;
       if (!active()) {
         const currentPlan = configurations.snapshot().records.find(value => value.id === record.id)?.connection?.preview?.id;

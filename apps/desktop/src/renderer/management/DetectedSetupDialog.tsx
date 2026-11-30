@@ -43,7 +43,9 @@ export function DetectedSetupDialog({ installationId, targetPath, configurationI
     if (pending.current === job) pending.current = null;
     if (cancelled) return;
     setChecking(false);
-    if (reason === 'installation-changed') setError('扫描时的 pi 安装或版本已改变。请取消并重新扫描。');
+    if (reason === 'installation-changed') setError(`扫描时的 ${label} 安装或版本已改变。请取消并重新扫描。`);
+    else if (reason === 'installation-unverified') setError(`无法再核验扫描时的 ${label} 程序。请检查安装后重新扫描。`);
+    else if (reason === 'scan-expired') setError('扫描结果已失效。请取消并重新扫描。');
     else if (reason === 'not-directory') setError('配置路径经过符号链接或非目录。请取消后手动选择实际配置文件夹。');
     else if (reason === 'timeout') setError('检查花的时间太长了，还没有添加文件。可以取消或稍后重试。');
     else if (saved && configurationId) onPrepared(configurationId);

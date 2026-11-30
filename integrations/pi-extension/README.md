@@ -52,7 +52,9 @@ Old artifacts without durable ownership are never adopted.
 Default `~/.pi/agent` is only a candidate. `PI_CODING_AGENT_DIR` selects the actual
 config root; session/package directories are not equivalent. GUI environment/installation
 metadata cannot prove the user's active root. Multiple installations can share one target;
-multiple targets remain independent configurations.
+multiple targets remain independent configurations. For scan-initiated setup, the preview
+shows the resolved CLI and confirmation rechecks it, even if a replacement has the same
+version. This check belongs to that preview, not to manual deployment or listener restore.
 
 0.85.1 automatically discovers user extensions, but a root extensions/index or manifest
 entry can suppress sibling discovery; ignore/exclusion rules, --no-extensions and project

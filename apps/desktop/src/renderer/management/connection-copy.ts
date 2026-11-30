@@ -2,6 +2,8 @@ import type { Finding } from '../../shared/pi-preflight.js';
 import type { PiConnectionState } from '../../shared/pi-connection.js';
 export const connectionNoticeText: Record<PiConnectionState['notice'], string> = {
   none: '', 'choose-target': '请先选择 pi 使用的配置文件夹。', busy: '还有一项操作正在进行，请稍候。',
+  'installation-changed': '预览中的 pi 程序已变化。请重新扫描并核对程序。',
+  'installation-unverified': '无法再核验预览中的 pi 程序。请检查安装后重新扫描。',
   'invalid-plan': '这份设置预览已过期，请重新查看。',
   'preview-failed': '暂时无法查看设置，请重试。',
   'stale-plan': '文件夹中的内容发生了变化。',

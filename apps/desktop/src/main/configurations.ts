@@ -10,7 +10,7 @@ import { PET_ASSET_ID } from '../shared/pet-assets.js';
 import { ConfigurationsStore, configurationName, configurationPath, MAX_CONFIGURATIONS, validMetadata } from './configurations-store.js';
 import { PiConnection } from './pi-connection.js';
 import { PiConnectionStore } from './pi-connection-store.js';
-import { inspectTarget, limits, ReadBudget } from './pi-preflight-files.js';
+import { inspectTarget, limits, ReadBudget, type DetectedPiInstallation } from './pi-preflight-files.js';
 import { ClaudePresence, type ClaudePresenceOptions } from './claude-presence.js';
 import { CodexConnection, type CodexConnectionOptions } from './codex-connection.js';
 import { ClaudeNormalPresence } from './claude-normal-presence.js';
@@ -264,8 +264,11 @@ export class Configurations {
   }
   preview(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.preview()); }
   /** Main-owned discovery only. IPC never accepts an executable path from Renderer. */
-  previewDetectedClaude(id: string, executable: string): Promise<ConfigurationsState> {
-    return this.operation(id, connection => connection instanceof ClaudeNormalPresence ? connection.preview(executable) : undefined);
+  previewDetectedPi(id: string, installation: DetectedPiInstallation): Promise<ConfigurationsState> {
+    return this.operation(id, connection => connection instanceof PiConnection ? connection.preview(installation) : undefined);
+  }
+  previewDetectedClaude(id: string, entryPath: string, executable: string): Promise<ConfigurationsState> {
+    return this.operation(id, connection => connection instanceof ClaudeNormalPresence ? connection.preview(entryPath, executable) : undefined);
   }
   previewDetectedCodex(id: string, discover: () => Promise<string | null>, shared: boolean): Promise<ConfigurationsState> {
     return this.operation(id, connection => connection instanceof CodexConnection ? connection.preview(discover, shared) : undefined);

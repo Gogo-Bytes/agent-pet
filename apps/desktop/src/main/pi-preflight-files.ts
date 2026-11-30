@@ -119,8 +119,11 @@ export async function inspectTarget(target: TargetCandidate, budget = new ReadBu
   return { target, findings: [...findings] };
 }
 
+type InspectedInstallation = InstallationCandidate & { executable?: string };
+export type DetectedPiInstallation = { installation: InstallationCandidate; executable: string };
+
 /** A package metadata identity, not a signature or evidence of an active pi process. */
-export async function identifyInstallation(path: string, id: string, directory = false, budget = new ReadBudget()): Promise<InstallationCandidate | null> {
+export async function identifyInstallation(path: string, id: string, directory = false, budget = new ReadBudget()): Promise<InspectedInstallation | null> {
   const candidate: InstallationCandidate = { id, path, compatibility: 'unverified', version: null };
   if (process.platform === 'win32') return candidate;
   try {
@@ -153,9 +156,16 @@ export async function identifyInstallation(path: string, id: string, directory =
     if (!entry?.isFile() || entry.isSymbolicLink() || entry.nlink !== 1 || (entry.mode & 0o022) ||
       (process.getuid && entry.uid !== process.getuid() && entry.uid !== 0)) return candidate;
     if (typeof metadata.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$/.test(metadata.version) && metadata.version.length <= 64) candidate.version = metadata.version;
-    if (entry.mode & 0o111) candidate.compatibility = 'verified-layout';
+    if (entry.mode & 0o111) return { ...candidate, compatibility: 'verified-layout', executable: cli };
     return candidate;
   } catch (error) { if (finding(error) === 'budget') throw error; return candidate; }
+}
+
+export async function recheckPiInstallation(pin: DetectedPiInstallation, budget = new ReadBudget()) {
+  const { path, id, version } = pin.installation;
+  const checked = await identifyInstallation(path, id, false, budget).catch(() => null);
+  if (!checked?.executable) return 'installation-unverified';
+  return checked.executable === pin.executable && checked.version === version ? 'current' : 'installation-changed';
 }
 
 export function scanPaths(home: string, guiPath: string, command: 'pi' | 'claude' | 'codex' = 'pi'): string[] {
@@ -197,8 +207,8 @@ export async function discoverScanPaths(home: string, guiPath: string, budget = 
   } catch { return { paths: base, limited: true }; }
 }
 
-export async function detectInstallations(paths: string[], budget = new ReadBudget()): Promise<{ installations: InstallationCandidate[]; scan: 'complete' | 'limited' }> {
-  const installations: InstallationCandidate[] = [];
+export async function detectInstallations(paths: string[], budget = new ReadBudget()): Promise<{ installations: InspectedInstallation[]; scan: 'complete' | 'limited' }> {
+  const installations: InspectedInstallation[] = [];
   if (process.platform === 'win32') return { installations, scan: 'limited' };
   try {
     for (const [index, path] of paths.slice(0, limits.pathEntries + 3 + limits.nodeVersions).entries()) {

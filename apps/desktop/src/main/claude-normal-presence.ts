@@ -72,7 +72,7 @@ export class ClaudeNormalPresence {
   subscribe(listener: (state: ClaudeConnectionState) => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private emit(): ClaudeConnectionState { this.revision++; const state = this.snapshot(); for (const listener of this.listeners) listener(state); return state; }
   invalidate(): ClaudeConnectionState { this.generation++; this.plan = undefined; return this.emit(); }
-  async preview(detectedExecutable?: string): Promise<ClaudeConnectionState> {
+  async preview(detectedExecutable?: string, scannedExecutable?: string): Promise<ClaudeConnectionState> {
     const current = this.snapshot(), upgrading = current.canUpgrade === true;
     const rebind = current.canResume && current.status === 'disabled';
     if (!current.canConfigure && !upgrading && !rebind) return current;
@@ -83,6 +83,7 @@ export class ClaudeNormalPresence {
       if (!selected) { this.notice = 'none'; return this.snapshot(); }
       const executable = (this.options.inspectExecutable ?? inspectClaudeExecutable)(selected);
       if (!executable) { this.notice = 'unsupported-installation'; return this.snapshot(); }
+      if (scannedExecutable && executable !== scannedExecutable) { this.notice = 'changed-executable'; return this.snapshot(); }
       if (rebind) {
         const saved = this.store.read();
         if (!saved?.disabled) throw new Error();

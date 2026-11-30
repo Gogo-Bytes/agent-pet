@@ -62,6 +62,7 @@ export function ClaudeConnectionControls({ record, api, run, busy, visible, stat
   const notice = state && notices[state.notice];
   const blocked = normal && preview && (!preview.settings || !preview.settings.canApply);
   const previewFiles = [...new Set(preview?.files ?? [])].filter(path => path !== preview?.settings?.path);
+  const appFiles = preview && previewFiles.length > 0 ? <FileChanges root={preview.directory} paths={previewFiles} /> : null;
   async function copy() {
     if (!state?.launchCommand) return;
     try { await navigator.clipboard.writeText(state.launchCommand); setCopyStatus('命令已复制'); }
@@ -84,8 +85,8 @@ export function ClaudeConnectionControls({ record, api, run, busy, visible, stat
     {preview && visible && <Dialog label={upgrading ? '确认 Claude Code 任务反馈设置' : '确认 Claude Code 连接设置'} initialFocusRef={cancel} className="cfg-page cfg-dialog cfg-compact-dialog cfg-claude-preview" onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
       <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name="flower" /></span><h2>{upgrading ? '启用任务反馈' : '连接 Claude Code'}</h2></div><button className="cfg-dialog-close" aria-label="取消连接设置" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
         <section className="cfg-dialog-body">
-          {normal && preview.settings && <><span className="cfg-section-label">{preview.settings.exists ? '更新配置' : '新建配置'}</span><code className="cfg-file-path" title={preview.settings.path}>{preview.settings.path}</code></>}
-          <FileChanges root={preview.directory} paths={previewFiles} />
+          {normal && preview.settings && <><span className="cfg-section-label">{blocked ? '目标文件' : preview.settings.exists ? '向现有配置添加会话观察规则' : '新建会话观察配置'}</span><code className="cfg-file-path cfg-write-target" title={preview.settings.path}>{preview.settings.path}</code></>}
+          {normal && preview.settings && appFiles ? <details className="cfg-operation-help"><summary>Agent Pet 连接文件</summary>{appFiles}</details> : appFiles}
           {blocked && <p role="alert">{preview.settings?.reason || '无法安全更新配置文件。'}</p>}
           {(error || notice) && <p role="alert">{error || notice}</p>}
         </section><footer className="cfg-dialog-footer"><div><button ref={cancel} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>取消</button><button className="cfg-primary" disabled={disabled || !!blocked} onClick={() => void run(() => api.confirm(record.id, preview.id))}>{disabled ? '正在保存…' : upgrading ? '启用任务反馈' : normal ? '连接' : '准备连接'}</button></div></footer>

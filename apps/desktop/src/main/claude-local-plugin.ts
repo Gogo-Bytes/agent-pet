@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import { samePersistedIdentity, withVolumeIdentity } from './durable-file-identity.js';
+import { readInstallationManifest, supportedClaudeNpmManifest } from './claude-executable.js';
 import { CLAUDE_USER_HOOK_EVENTS, eventEntry, hooksDisabledNotice } from './claude-user-hook.js';
 import { absent, commandValid, directoryPaths, identity, readSource, safeDirectory, sameFile, sameIdentity, scan, uid, validDirectory, type Identity, type Node } from './protected-json-file.js';
 
@@ -26,6 +27,19 @@ function checkSettings(target: string, directories: [string, Identity][]) {
     if (key === 'hooks' && (value.kind !== 'object' || referencesObserver(value))) throw new Error('Existing observer');
   }
   return source;
+}
+
+/** Only for the skills-directory loader introduced in Claude Code 2.1.157. The caller has checked the native program path. */
+export function skillsPluginVersionNotice(executable: string): 'skills-plugin-too-old' | 'skills-plugin-unverified' | null {
+  const pkg = readInstallationManifest(join(dirname(dirname(executable)), 'package.json'));
+  if (!pkg || !supportedClaudeNpmManifest(pkg) || typeof pkg.version !== 'string' || pkg.version.length > 64) return 'skills-plugin-unverified';
+  const release = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(pkg.version);
+  if (!release || release[4]?.split('.').some(part => /^0\d+$/.test(part))) return 'skills-plugin-unverified';
+  const major = Number(release[1]), minor = Number(release[2]), patch = Number(release[3]);
+  if (major !== 2) return major > 2 ? null : 'skills-plugin-too-old';
+  if (minor !== 1) return minor > 1 ? null : 'skills-plugin-too-old';
+  if (patch === 157 && release[4]) return 'skills-plugin-unverified';
+  return patch >= 157 ? null : 'skills-plugin-too-old';
 }
 
 export function localPluginSettingsStatus(target: string): 'current' | 'hooks-disabled' | 'saved-invalid' {

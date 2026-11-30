@@ -20,7 +20,8 @@ local `skills/agent-pet-observer/.claude-plugin/plugin.json` with the 12 observe
 It neither edits `settings.json` nor runs a marketplace command. A pre-existing plugin
 at that location is not adopted or replaced. Restore and removal check the saved file
 and directory identities and exact manifest; incomplete or edited trees are preserved.
-Claude Code [introduced skills-directory plugins in 2.1.157](https://github.com/anthropics/claude-code/releases/tag/v2.1.157).
+Claude Code [introduced automatic loading of skills-directory plugins in 2.1.157](https://github.com/anthropics/claude-code/releases/tag/v2.1.157).
+Only connections using this plugin require that loader. Agent Pet checks the selected npm package before offering or applying the setup, and before rebinding or restoring a plugin registration. An older or unreadable version cannot authorize a plugin write or replace the saved binding. Discovery and `settings.json` hook registrations do not use this version floor, including existing settings-based connections in the default directory.
 [Managed settings can block this source](https://code.claude.com/docs/en/plugins/loading);
 installation is not proof of event delivery. This route has not been exercised in a live session.
 

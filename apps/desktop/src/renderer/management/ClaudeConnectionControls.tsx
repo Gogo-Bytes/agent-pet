@@ -23,6 +23,8 @@ const notices: Record<ClaudeConnectionState['notice'], string> = {
   'unsupported-installation': '无法核验程序身份或入口。请选择以 bin/claude.exe 为入口的 Claude Code npm 安装。',
   'hooks-disabled': 'Hooks 已禁用。若要接收会话事件，请在所选配置中启用 Hooks 后重试。',
   'changed-executable': '程序入口已改指其他安装。请重新选择 Claude 程序。',
+  'skills-plugin-too-old': '此版本不支持自动加载 skills 目录中的插件。请选择 Claude Code 2.1.157 或更高版本。',
+  'skills-plugin-unverified': '无法核实此安装是否支持自动加载 skills 目录中的插件。请检查 Claude Code 的 npm 安装后重试。',
   'preview-failed': '无法准备设置预览，请重新选择程序后重试。',
   'stale-preview': '这份预览已失效，请重新查看设置后再确认。',
   'save-failed': '未能确认保存成功。',

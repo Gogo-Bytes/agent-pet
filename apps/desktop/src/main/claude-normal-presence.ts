@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { prepareLocalPlugin, checkLocalPlugin, localPluginSettingsStatus, type LocalPluginPlan } from './claude-local-plugin.js';
+import { prepareLocalPlugin, checkLocalPlugin, localPluginSettingsStatus, skillsPluginVersionNotice, type LocalPluginPlan } from './claude-local-plugin.js';
 import type { ClaudeConnectionState } from '../shared/claude-connection.js';
 import { startClaudeNativePresenceServer } from '../../../../integrations/claude-hooks/native-presence.js';
 import type { ClaudeHookFact } from '../../../../integrations/claude-hooks/normalize.js';
@@ -72,6 +72,14 @@ export class ClaudeNormalPresence {
   subscribe(listener: (state: ClaudeConnectionState) => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private emit(): ClaudeConnectionState { this.revision++; const state = this.snapshot(); for (const listener of this.listeners) listener(state); return state; }
   invalidate(): ClaudeConnectionState { this.generation++; this.plan = undefined; return this.emit(); }
+  private checkProgram(selected: string, expected: string | undefined, usesSkillsPlugin: boolean): string | null {
+    const executable = (this.options.inspectExecutable ?? inspectClaudeExecutable)(selected);
+    if (!executable) { this.notice = 'unsupported-installation'; return null; }
+    if (expected && executable !== expected) { this.notice = 'changed-executable'; return null; }
+    const notice = usesSkillsPlugin && skillsPluginVersionNotice(executable);
+    if (notice) { this.notice = notice; return null; }
+    return executable;
+  }
   async preview(detectedExecutable?: string, scannedExecutable?: string): Promise<ClaudeConnectionState> {
     const current = this.snapshot(), upgrading = current.canUpgrade === true;
     const rebind = current.canResume && current.status === 'disabled';
@@ -81,9 +89,14 @@ export class ClaudeNormalPresence {
       const selected = upgrading ? this.store.read()?.executable : detectedExecutable ?? await this.options.chooseExecutable();
       if (this.closed || generation !== this.generation) return this.snapshot();
       if (!selected) { this.notice = 'none'; return this.snapshot(); }
-      const executable = (this.options.inspectExecutable ?? inspectClaudeExecutable)(selected);
-      if (!executable) { this.notice = 'unsupported-installation'; return this.snapshot(); }
-      if (scannedExecutable && executable !== scannedExecutable) { this.notice = 'changed-executable'; return this.snapshot(); }
+      const ownership = upgrading || rebind ? this.ownership() : null;
+      if ((upgrading && !ownership) || (rebind && !ownership && !checkLocalPlugin(this.options.targetDirectory, this.command(), this.registration()))) {
+        this.notice = 'saved-invalid'; return this.snapshot();
+      }
+      // Existing connections keep their registered delivery method, even in the default directory.
+      const usesSkillsPlugin = !ownership && (rebind || this.options.targetDirectory === join(homedir(), '.claude'));
+      const executable = this.checkProgram(selected, scannedExecutable, usesSkillsPlugin);
+      if (!executable) return this.snapshot();
       if (rebind) {
         const saved = this.store.read();
         if (!saved?.disabled) throw new Error();
@@ -92,9 +105,7 @@ export class ClaudeNormalPresence {
         const assets = await this.options.runtimeAssets();
         if (this.closed || generation !== this.generation) return this.snapshot();
         if (!assets.nativeHook || Buffer.byteLength(assets.nativeHook) > 512 * 1024) throw new Error();
-        const ownership = upgrading ? this.ownership() : null;
-        if (upgrading && !ownership) throw new Error();
-        const hook = ownership ? prepareClaudeUserHookUpgrade(ownership) : this.options.targetDirectory === join(homedir(), '.claude') ?
+        const hook = ownership ? prepareClaudeUserHookUpgrade(ownership) : usesSkillsPlugin ?
           prepareLocalPlugin(this.options.targetDirectory, this.command()) : prepareClaudeUserHook({
           directory: this.options.targetDirectory, command: this.command(), events: CLAUDE_USER_HOOK_EVENTS });
         this.plan = { id: randomUUID(), selected, executable, source: assets.nativeHook, hook, operation: upgrading ? 'upgrade' : 'configure' };
@@ -152,12 +163,12 @@ export class ClaudeNormalPresence {
     if (plan.operation === 'rebind') return this.resumeWith(plan);
     this.busy = true; const generation = ++this.generation; this.emit();
     try {
-      const checked = (this.options.inspectExecutable ?? inspectClaudeExecutable)(plan.selected);
-      if (checked !== plan.executable) { this.notice = checked ? 'changed-executable' : 'unsupported-installation'; return this.snapshot(); }
+      const checkProgram = () => this.checkProgram(plan.selected, plan.executable, 'stage' in plan.hook);
+      if (!checkProgram()) return this.snapshot();
       if (plan.operation === 'upgrade') await this.closeServer();
       const activation = await this.open(plan.executable, true);
       if (this.closed || generation !== this.generation) { await this.closeServer(); return this.snapshot(); }
-      if ((this.options.inspectExecutable ?? inspectClaudeExecutable)(plan.selected) !== plan.executable) { await this.closeServer(); this.notice = 'changed-executable'; return this.snapshot(); }
+      if (!checkProgram()) { await this.closeServer(); return this.snapshot(); }
       const staged = 'stage' in plan.hook ? plan.hook.stage() : null;
       const ownership = staged?.ownership ?? ('ownership' in plan.hook ? plan.hook.ownership : null);
       if (!ownership) throw new Error();
@@ -187,18 +198,18 @@ export class ClaudeNormalPresence {
       if (!saved) { this.status = 'failed'; this.notice = 'saved-invalid'; return this.snapshot(); }
       if (rebind && (!saved.disabled || saved.executable !== rebind.previousExecutable)) { this.notice = 'stale-preview'; return this.snapshot(); }
       const executable = rebind?.executable ?? saved.executable;
-      const checked = (this.options.inspectExecutable ?? inspectClaudeExecutable)(rebind?.selected ?? executable);
-      if (checked !== executable) { this.notice = rebind && checked ? 'changed-executable' : 'unsupported-installation'; return this.snapshot(); }
       const ownership = this.ownership();
       const hook = ownership ? claudeHookStatus(ownership) : checkLocalPlugin(this.options.targetDirectory, this.command(), this.registration()) ? localPluginSettingsStatus(this.options.targetDirectory) : 'saved-invalid';
       if (hook !== 'current') {
         this.status = saved.disabled && !this.store.error ? 'disabled' : 'failed'; this.notice = hook; return this.snapshot();
       }
+      const checkProgram = () => this.checkProgram(rebind?.selected ?? executable, executable, !ownership);
+      if (!checkProgram()) return this.snapshot();
       const version = ownership?.schemaVersion ?? 2;
       const activation = await this.open(executable, version === 2);
       // Window navigation revokes a rebind preview, not an enabled receipt's listener.
       if (this.closed || (rebind && generation !== this.generation)) { await this.closeServer(); return this.snapshot(); }
-      if (rebind && (this.options.inspectExecutable ?? inspectClaudeExecutable)(rebind.selected) !== executable) { await this.closeServer(); this.notice = 'changed-executable'; return this.snapshot(); }
+      if ((rebind || !ownership) && !checkProgram()) { await this.closeServer(); return this.snapshot(); }
       if (!this.store.replaceActivation(activation, false, executable)) throw new Error();
       this.registrationVersion = version; this.taskEvents = version === 2;
       this.status = 'waiting'; this.notice = 'none';

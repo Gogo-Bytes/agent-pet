@@ -23,6 +23,6 @@ export interface ClaudeConnectionState {
   canConfigure: boolean;
   canResume: boolean;
   canUpgrade?: boolean;
-  notice: 'none' | 'choose-executable' | 'unsupported-installation' | 'hooks-disabled' | 'changed-executable' | 'preview-failed' | 'stale-preview' |
+  notice: 'none' | 'choose-executable' | 'unsupported-installation' | 'skills-plugin-too-old' | 'skills-plugin-unverified' | 'hooks-disabled' | 'changed-executable' | 'preview-failed' | 'stale-preview' |
     'save-failed' | 'start-failed' | 'resume-required' | 'retained' | 'disabled' | 'disconnected' | 'saved-invalid';
 }

@@ -2,7 +2,14 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { CodexConnectionState } from '../../shared/codex-connection.js';
 import { Dialog } from './components/Dialog.js';
+import { ConnectionConsent } from './components/ConnectionConsent.js';
 import { Icon } from './components/icons.js';
+const triggerNames: Readonly<Record<string, string>> = {
+  SessionStart: '会话开始', SessionEnd: '会话结束', UserPromptSubmit: '提交消息',
+  PreToolUse: '调用工具前', PostToolUse: '调用工具后', PermissionRequest: '请求权限',
+  Stop: '本轮准备结束', Interrupt: '本轮中断', PreCompact: '压缩上下文前', PostCompact: '压缩上下文后',
+};
+
 export function codexConnectionSummary(state: CodexConnectionState | undefined): { title: string; tone: 'online' | 'waiting' | 'quiet' | 'error' } {
   switch (state?.status) {
     case 'observing': return { title: '已连接', tone: 'online' };
@@ -66,12 +73,20 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
     {state?.status === 'waiting' && <p>在 Codex 中审核 <code>/hooks</code></p>}
     {visible && preview && <Dialog label={`连接 ${record.name}`} className="cfg-page cfg-dialog cfg-compact-dialog" initialFocusRef={cancelButton} onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
       <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name="command" /></span><h2>连接「{record.name}」</h2></div><button className="cfg-dialog-close" aria-label="关闭连接预览" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
-        <section className="cfg-dialog-body">{preview.previous && <><span>原程序</span>{preview.previous.map(path => <code key={path} className="cfg-file-path">{path}</code>)}<span>新程序</span></>}{preview.cli && preview.cli !== preview.executable && <code className="cfg-file-path">{preview.cli}</code>}<code className="cfg-file-path">{preview.executable}</code><code className="cfg-file-path" title={preview.path}>{preview.path}</code><p>{preview.previous ? '仅更新连接回执和激活文件，不改动 Hooks。' : preview.canApply ? `追加 ${preview.events.length} 条通知` : preview.hooksDisabled ? notices['hooks-disabled'] : '无法安全追加 Hooks。请检查文件格式、权限或已有条目。'}</p>
-          {preview.canApply && preview.addition && <>
-            <details className="cfg-operation-help"><summary>通知内容</summary><p>{preview.events.join('、')}</p>
-              <pre className="cfg-hook-addition">{JSON.stringify(preview.addition, null, 2)}</pre>
-            </details>
-          </>}
+        <section className="cfg-dialog-body">
+          <dl className="cfg-write-target">
+            {preview.previous && <><dt>原程序</dt>{preview.previous.map(path => <dd key={path}>{path}</dd>)}</>}
+            <dt>{preview.previous ? '新程序' : '程序'}</dt><dd>{preview.cli ?? preview.executable}</dd>
+            {preview.cli && preview.cli !== preview.executable && <><dt>共享 app-server</dt><dd>{preview.executable}</dd></>}
+            {preview.previous && <><dt>不改动的 Hooks 配置</dt><dd>{preview.path}</dd></>}
+          </dl>
+          {!preview.previous && <ConnectionConsent target={preview}>
+            {preview.addition && <>
+              <p>新增 {preview.events.length} 条观察规则：{preview.events.map(event => triggerNames[event] ?? event).join('、')}。</p>
+              {preview.addition.hooks.map((hook, index) => <p key={index}>每条规则运行本地观察命令（超时 {hook.timeout} 秒）：{hook.command}</p>)}
+            </>}
+          </ConnectionConsent>}
+          {!preview.canApply && <p role="alert">{preview.hooksDisabled ? notices['hooks-disabled'] : '无法安全添加规则。请检查 Hooks 配置和文件权限。'}</p>}
           {error && <p role="alert">{error}</p>}
         </section><footer className="cfg-dialog-footer"><div><button ref={cancelButton} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>取消</button><button className="cfg-primary" disabled={disabled || !preview.canApply} onClick={() => void run(() => api.confirm(record.id, preview.id))}>{disabled ? '正在保存…' : preview.previous ? '更换并重连' : '连接'}</button></div></footer>
       </div>

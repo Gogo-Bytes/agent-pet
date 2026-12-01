@@ -30,9 +30,9 @@ hook registrations, remove the old connection and preview a fresh setup instead.
 
 The selected target is actual CODEX_HOME (normally `~/.codex`, not a project's `.codex`).
 Read consent permits only bounded target hooks.json (64KiB) and ancestor/program metadata;
-separate confirmation appends only the previewed event groups. The read-only preview lists the exact
-target and events plus the actual append-group shape (command type, timeout2), with only
-the private command replaced by an explicitly non-executable redaction. Neither existing
+separate confirmation appends only the planned event groups. The preview names the file to create or
+append to, and shows each planned trigger in Chinese. The command type, non-executable redaction and
+timeout are shown once for the identical group added to each event, without printing JSON. Neither existing
 private hooks nor activation/token paths are sent to Renderer. Existing JSON values/unrelated bytes,
 config.toml, login and shell remain unchanged. Codex's native `/hooks` trust review is
 independent: Agent Pet does not write trust, run Codex or approve tasks.

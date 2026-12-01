@@ -6,10 +6,18 @@ import { Icon } from './components/icons.js';
 import './pet-import.css';
 
 const failures: Record<string, string> = {
-  duplicate: '这个宠物已在收藏中。', limit: '宠物收藏已达到数量上限。',
-  busy: '文件选择尚未结束，请稍后重试。', 'saved-invalid': '收藏记录无法读取，已停止导入。',
+  duplicate: '收藏中已有相同 id 的宠物。', limit: '宠物收藏已达到数量上限。',
+  busy: '暂时无法选择文件夹，请稍后重试。', 'saved-invalid': '收藏记录无法读取，已停止导入。',
   'not-supported': '当前环境不支持宠物导入。',
+  'not-directory': '无法使用所选位置，请重新选择宠物文件夹。',
+  'missing-manifest': '请确认所选文件夹中有可读取的 pet.json（不超过 64 KiB）。',
+  'invalid-manifest': '请检查 pet.json 的格式和必填项。',
+  'invalid-asset-id': 'pet.json 的 id 限 1–64 个小写英文字母、数字或连字符，不能以连字符开头。',
+  'missing-model': '请确认所选文件夹中有可读取的 pet.glb（不超过 64 MiB）。',
+  'invalid-model': '请将 pet.json 的 model 设为 pet.glb，并使用不依赖外部文件的 GLB 模型。',
+  'inspection-failed': '未能检查宠物文件夹，请重新选择。',
 };
+const previewFailed = '未能预览这个宠物，请重新选择文件夹。';
 
 export function PetImportControl({ api, disabled, onImported, onClose }: {
   api: PetAssetsApi; disabled: boolean; onImported: (id: string) => void; onClose: () => void;
@@ -57,8 +65,8 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
         return;
       }
       if (result.ok) { pending.current = result.preview; setPreview(result.preview); }
-      else if (result.reason !== 'cancelled') setError(failures[result.reason] ?? '无法导入：请检查 pet.json、pet.glb 和文件大小，仅支持自包含模型。');
-    } catch { if (mounted.current) setError('无法读取宠物文件夹，请重试。'); }
+      else if (result.reason !== 'cancelled') setError(failures[result.reason] ?? previewFailed);
+    } catch { if (mounted.current) setError(previewFailed); }
     finally { working.current = null; if (mounted.current) setBusy(null); }
   }
   async function confirm() {

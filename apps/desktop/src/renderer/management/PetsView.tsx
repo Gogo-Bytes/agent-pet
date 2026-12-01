@@ -67,7 +67,7 @@ export function PetsView({ visible, records, assets, importApi, avatarUrls, sele
         onClick={() => { setDraft(name); setNotice(''); setEditing(true); }}>{name}</button></h1>}
       <div className={`pet-binding-tags${boundRecords.length > 5 ? ' is-collapsed' : ''}`} aria-label="使用这个宠物的 Agent">
         {boundRecords.map(record => <GlassSurface as="span" className="pet-binding-tag" key={record.id} title={`${record.name} · ${providerLabels[record.provider]}`}>
-          <i><Icon name={providerIcon(record.provider)} size={16} /></i><span>{record.name}</span><button disabled={busy} aria-label={`解除 ${record.name} 连接`} onClick={() => onBind(record.id, null)}><Icon name="close" /></button>
+          <i><Icon name={providerIcon(record.provider)} size={16} /></i><span>{record.name}</span><button disabled={busy} aria-label={`解除「${record.name}」与此宠物的绑定`} onClick={() => onBind(record.id, null)}><Icon name="close" /></button>
         </GlassSurface>)}
         <button className="pet-tag-add flat-icon-button" aria-label="选择使用此宠物的连接" onClick={() => openPanel('agents')}><Icon name="plus" /></button>
       </div>

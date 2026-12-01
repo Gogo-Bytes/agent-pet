@@ -2,7 +2,7 @@
 
 Current path: native command hooks → protected activation → independently verified
 macOS host identity → private mapper → Configurations/Application/Home/desktop.
-The standalone 0.163.0 layout retains its ten-event profile. For the observed macOS desktop bundle layout, setup instead offers only `SessionStart` and `SessionEnd`. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Real desktop delivery has not been confirmed. Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
+Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Requesting ten hook events does not establish that any optional event will arrive. For the observed macOS desktop bundle layout, setup instead offers only `SessionStart` and `SessionEnd`. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Real desktop delivery has not been confirmed. Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
 
 ## Connection setup: scan once, never pick a program file
 
@@ -21,6 +21,12 @@ An existing unconfigured record continues read consent and exact hook preview, n
 Main binds it to the scan's captured target and rejects wrong-provider/removed/changed IDs.
 It never substitutes the default target. Configured records restore validated saved
 executable evidence without mandatory rescan or duplicate installation.
+
+After a CLI upgrade, pause the connection and scan for the replacement. The preview shows
+both the old and proposed programs. Cancellation keeps the old binding paused. Confirmation
+rechecks the selected entry, host and owned hooks before replacing private binding and
+activation records. It does not edit `hooks.json`. If the replacement needs different
+hook registrations, remove the old connection and preview a fresh setup instead.
 
 The selected target is actual CODEX_HOME (normally `~/.codex`, not a project's `.codex`).
 Read consent permits only bounded target hooks.json (64KiB) and ancestor/program metadata;

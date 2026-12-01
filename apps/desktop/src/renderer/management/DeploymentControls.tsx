@@ -42,6 +42,7 @@ export function DeploymentControls({ record, api, run, busy, visible = true, sta
       <div className="cfg-dialog-shell">
         <header className="cfg-dialog-header"><h2>{preview.action === 'create' ? `连接「${record.name}」` : preview.findings[0] ? findingSummary[preview.findings[0]] : '暂时无法连接'}</h2><button className="cfg-dialog-close" aria-label="取消连接设置" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
         <section className="cfg-dialog-body">
+          {preview.executable && <><span className="cfg-section-label">程序</span><code className="cfg-file-path">{preview.executable}</code></>}
           <FileChanges root={preview.target.path} paths={[...preview.createDirectories.map(path => `${path}/`), preview.path]} />
           {(error || (state && !routineNotice)) && <p role="alert">{error || (state && connectionNoticeText[state.notice])}</p>}
         </section>

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { absent, exact, commandValid, validDirectory, directoryPaths, identity, safeDirectory, readSource, scan, append, remove, write,
   type Identity, type Node, type Context, type Source } from './protected-json-file.js';
 
+export const hooksDisabledNotice = 'Hooks 已禁用。若要接收会话事件，请在所选配置中启用 Hooks 后重试。';
 const MAX_BYTES = 64 * 1024, MATCHER = 'startup|resume|clear|compact';
 export const CLAUDE_USER_HOOK_EVENTS = Object.freeze(['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse',
   'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PreCompact', 'PostCompact'] as const);
@@ -164,7 +165,8 @@ export function prepareClaudeUserHook(options: { directory: string; command: str
     const context: Context = { directory: options.directory, path, pending: join(options.directory, 'settings.agent-pet.pending.json'),
       directories: directoryPaths(options.directory).map(directory => [directory, identity(safeDirectory(directory))]) };
     exists = !absent(path); const source = readSource(context), text = source.text ?? '{}', root = scan(text), shape = structure(root);
-    if (shape.disabled || referenceCount(shape.hooks, options.command) !== 0) throw new Error();
+    if (shape.disabled) return makePlan({ path, exists, canApply: false, notice: hooksDisabledNotice }, null, null);
+    if (referenceCount(shape.hooks, options.command) !== 0) throw new Error();
     const patched = appendEvents(text, options.events === undefined ? ['SessionStart'] : CLAUDE_USER_HOOK_EVENTS, options.command);
     const base: HookOwnershipBase = { directory: options.directory, path, command: options.command, entry: entry(options.command),
       createdFields: { hooks: !shape.hooks, sessionStart: !shape.session }, directories: context.directories.map(([path, stat]) => [path, withVolumeIdentity(path, stat)]) };
@@ -189,7 +191,8 @@ export function prepareClaudeUserHookUpgrade(ownership: HookOwnership): HookPlan
     const source = readSource(context); exists = source.text !== null;
     if (source.text === null) throw new Error();
     const shape = structure(scan(source.text));
-    if (shape.disabled || !matchesOwned(shape.hooks, ownership)) throw new Error();
+    if (shape.disabled) return makePlan({ path, exists, canApply: false, notice: hooksDisabledNotice }, null, null);
+    if (!matchesOwned(shape.hooks, ownership)) throw new Error();
     const patched = appendEvents(source.text, CLAUDE_USER_HOOK_EVENTS.slice(1), ownership.command);
     const upgraded: HookOwnership = { ...structuredClone(ownership), schemaVersion: 2, events: [...CLAUDE_USER_HOOK_EVENTS],
       createdEvents: [...(ownership.createdFields.sessionStart ? ['SessionStart' as const] : []), ...patched.createdEvents] };
@@ -206,11 +209,14 @@ export function applyClaudeUserHook(plan: HookPlan): HookOwnership | null {
   return structuredClone(prepared.ownership);
 }
 export function inspectClaudeUserHook(ownership: HookOwnership): boolean {
+  return claudeHookStatus(ownership) === 'current';
+}
+export function claudeHookStatus(ownership: HookOwnership): 'current' | 'hooks-disabled' | 'saved-invalid' {
   try {
-    const source = readSource(contextFromOwnership(ownership)); if (source.text === null) return false;
+    const source = readSource(contextFromOwnership(ownership)); if (source.text === null) return 'saved-invalid';
     const shape = structure(scan(source.text));
-    return !shape.disabled && matchesOwned(shape.hooks, ownership);
-  } catch { return false; }
+    return shape.disabled ? 'hooks-disabled' : matchesOwned(shape.hooks, ownership) ? 'current' : 'saved-invalid';
+  } catch { return 'saved-invalid'; }
 }
 /** Remove only the unambiguous, unchanged owned registration. User edits elsewhere and a global
  * disabled flag are retained. Empty newly-created fields are removed; files are retained.

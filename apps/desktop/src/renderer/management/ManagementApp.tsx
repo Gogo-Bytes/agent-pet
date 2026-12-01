@@ -103,6 +103,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
     pending.current = true; setBusy(true); setError('');
     try {
       const value = await work();
+      if (mounted.current && 'records' in value) store.acceptConfigurations(value);
       const failure = 'notice' in value ? notices[value.notice] : value.preferenceError || (login ? value.login.error : '') || '';
       if (mounted.current) setError(failure);
       return !failure;

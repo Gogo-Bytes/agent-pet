@@ -32,7 +32,7 @@ export class CodexNormalObserver {
   }
   snapshot() { return { status: this.status, busy: this.opening, observedSessions: this.sessions }; }
   private material(name: string) { return readPrivateFile(join(this.options.directory, name), name === 'observer.cjs' ? 512 * 1024 : name === 'hook.json' ? 256 * 1024 : 16384); }
-  private read(): Receipt {
+  private read(executable = this.options.executable): Receipt {
     verifyPrivateDirectory(this.options.directory);
     const names: string[] = [], folder = fs.opendirSync(this.options.directory);
     try { let next: fs.Dirent | null; while ((next = folder.readSync()) !== null) { names.push(next.name); if (names.length > 4) break; } }
@@ -44,7 +44,7 @@ export class CodexNormalObserver {
     const v = value as Receipt;
     if (Object.keys(v).sort().join(',') !== 'configurationId,executable,files,observerExecutable,schemaVersion' ||
         v.schemaVersion !== 1 || v.configurationId !== this.options.configurationId ||
-        v.executable !== this.options.executable || v.observerExecutable !== this.options.observerExecutable ||
+        v.executable !== executable || v.observerExecutable !== this.options.observerExecutable ||
         !v.files || typeof v.files !== 'object' || Array.isArray(v.files) || Object.keys(v.files).sort().join(',') !== [...files].sort().join(',') ||
         files.some(name => v.files[name] !== hash(this.material(name)))) throw new Error('Changed Codex runtime');
     const expected = createCodexNormalHookDocument(this.options.nodeExecutable, join(this.options.directory, 'observer.cjs'), join(this.options.directory, 'activation.json'), this.options.runAsNode, eventsForCodexHost(this.options.executable));
@@ -85,16 +85,17 @@ export class CodexNormalObserver {
     } catch { await this.fail(); return false; }
     finally { this.opening = false; }
   }
-  async restore(): Promise<boolean> {
+  async restore(rebind?: { previous: string; revalidate(): Promise<void> }): Promise<boolean> {
     if (this.opening || this.bridge || this.closed) return false;
     this.opening = true; ++this.generation;
     try {
-      const receipt = this.read(), before = this.material('receipt.json');
+      const receipt = this.read(rebind?.previous), before = this.material('receipt.json');
       const bridge = await this.open();
-      this.read();
+      if (rebind) await rebind.revalidate();
+      this.read(rebind?.previous);
       if (!before.equals(this.material('receipt.json'))) throw new Error('Runtime changed during restore');
       const activation = bridge.activation;
-      const next = { ...receipt, files: { ...receipt.files, 'activation.json': hash(activation) } };
+      const next = { ...receipt, executable: this.options.executable, files: { ...receipt.files, 'activation.json': hash(activation) } };
       // Pending marker makes interrupted multi-file commits unadoptable. Never auto-repair it.
       const pending = join(this.options.directory, '.pending');
       fs.writeFileSync(pending, '', { flag: 'wx', mode: 0o600 });

@@ -20,7 +20,11 @@ export function claudeConnectionSummary(state: ClaudeConnectionState | undefined
 
 const notices: Record<ClaudeConnectionState['notice'], string> = {
   none: '', 'choose-executable': '请选择 Claude Code 程序。',
-  'unsupported-installation': '请选择 npm 安装的 Claude Code 2.1.301；',
+  'unsupported-installation': '无法核验程序身份或入口。请选择以 bin/claude.exe 为入口的 Claude Code npm 安装。',
+  'hooks-disabled': 'Hooks 已禁用。若要接收会话事件，请在所选配置中启用 Hooks 后重试。',
+  'changed-executable': '程序入口已改指其他安装。请重新选择 Claude 程序。',
+  'skills-plugin-too-old': '此版本不支持自动加载 skills 目录中的插件。请选择 Claude Code 2.1.157 或更高版本。',
+  'skills-plugin-unverified': '无法核实此安装是否支持自动加载 skills 目录中的插件。请检查 Claude Code 的 npm 安装后重试。',
   'preview-failed': '无法准备设置预览，请重新选择程序后重试。',
   'stale-preview': '这份预览已失效，请重新查看设置后再确认。',
   'save-failed': '未能确认保存成功。',
@@ -29,7 +33,7 @@ const notices: Record<ClaudeConnectionState['notice'], string> = {
   retained: '连接材料已保留，正在运行的 Claude Code 不受影响。',
   disabled: '',
   disconnected: '',
-  'saved-invalid': '',
+  'saved-invalid': '无法核实连接记录或已登记的 Hooks。请检查所选配置后重连。',
 };
 
 export function ClaudeConnectionControls({ record, api, run, busy, visible, statusHeadingRef, error }: {
@@ -47,6 +51,7 @@ export function ClaudeConnectionControls({ record, api, run, busy, visible, stat
   const [copyStatus, setCopyStatus] = useState('');
   const preview = state?.preview;
   const upgrading = preview?.operation === 'upgrade';
+  const rebinding = preview?.operation === 'rebind';
   useEffect(() => {
     if ((preview?.id ?? null) !== previousPreview.current) pendingFocus.current = preview ? 'preview' : previousPreview.current ? 'return' : null;
     previousPreview.current = preview?.id ?? null;
@@ -60,7 +65,7 @@ export function ClaudeConnectionControls({ record, api, run, busy, visible, stat
   }, [preview, disabled, visible, statusHeadingRef]);
   useEffect(() => { setCopyStatus(''); }, [state?.launchCommand]);
   const notice = state && notices[state.notice];
-  const blocked = normal && preview && (!preview.settings || !preview.settings.canApply);
+  const blocked = normal && !rebinding && preview && (!preview.settings || !preview.settings.canApply);
   async function copy() {
     if (!state?.launchCommand) return;
     try { await navigator.clipboard.writeText(state.launchCommand); setCopyStatus('命令已复制'); }
@@ -72,6 +77,7 @@ export function ClaudeConnectionControls({ record, api, run, busy, visible, stat
   return <div className="cfg-deployment cfg-claude">
     <div className={`cfg-connection-status cfg-connection-${summary.tone}`}>
       {state?.canResume && <button className="cfg-primary" disabled={disabled} onClick={() => void resume()}>{state.status === 'disabled' ? '继续连接' : '重新连接'}</button>}
+      {normal && state?.canResume && state.status === 'disabled' && <button ref={configure} hidden={!!preview} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>更换 Claude 程序</button>}
       {state?.canConfigure && <button ref={configure} hidden={!!preview} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>设置连接</button>}
       {normal && state?.canUpgrade && <button ref={configure} hidden={!!preview} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>启用任务反馈</button>}
     </div>
@@ -81,15 +87,20 @@ export function ClaudeConnectionControls({ record, api, run, busy, visible, stat
       {copyStatus && <p role="status">{copyStatus}</p>}
     </div>}
     {preview && visible && <Dialog label={upgrading ? '确认 Claude Code 任务反馈设置' : '确认 Claude Code 连接设置'} initialFocusRef={cancel} className="cfg-page cfg-dialog cfg-compact-dialog cfg-claude-preview" onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
-      <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name="flower" /></span><h2>{upgrading ? '启用任务反馈' : '连接 Claude Code'}</h2></div><button className="cfg-dialog-close" aria-label="取消连接设置" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
+      <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name="flower" /></span><h2>{rebinding ? '更换 Claude 程序' : upgrading ? '启用任务反馈' : '连接 Claude Code'}</h2></div><button className="cfg-dialog-close" aria-label="取消连接设置" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
         <section className="cfg-dialog-body">
+          {normal && <dl className="cfg-write-target">
+            {rebinding && <><dt>原程序</dt><dd>{preview.previousExecutable}</dd></>}
+            <dt>{rebinding ? '新程序' : '程序'}</dt><dd>{preview.executable}</dd>
+          </dl>}
           {normal && preview.settings && <ConnectionConsent target={preview.settings}>
             <p>{upgrading ? '允许 Agent Pet 观察任务状态。' : '允许 Agent Pet 观察会话和任务状态。'}</p>
           </ConnectionConsent>}
+          {rebinding && <p>不改动 Claude Code 配置。</p>}
           {!normal && <p>仅通过启动命令观察 Claude Code 是否在线，不改动其配置。</p>}
           {blocked && <p role="alert">{preview.settings?.reason || '无法安全更新配置文件。'}</p>}
           {(error || notice) && <p role="alert">{error || notice}</p>}
-        </section><footer className="cfg-dialog-footer"><div><button ref={cancel} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>取消</button><button className="cfg-primary" disabled={disabled || !!blocked} onClick={() => void run(() => api.confirm(record.id, preview.id))}>{disabled ? '正在保存…' : upgrading ? '启用任务反馈' : normal ? '连接' : '生成启动命令'}</button></div></footer>
+        </section><footer className="cfg-dialog-footer"><div><button ref={cancel} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>取消</button><button className="cfg-primary" disabled={disabled || !!blocked} onClick={() => void run(() => api.confirm(record.id, preview.id))}>{disabled ? '正在保存…' : rebinding ? '更换并重连' : upgrading ? '启用任务反馈' : normal ? '连接' : '生成启动命令'}</button></div></footer>
       </div>
     </Dialog>}
   </div>;

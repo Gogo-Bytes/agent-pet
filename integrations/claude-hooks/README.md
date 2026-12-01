@@ -2,9 +2,7 @@
 
 Current path: normal-start hooks → OS-bound `native-presence.ts` → Main-private
 `observations.ts` → Configurations/Application → shared pet presentation. Supported
-installation scope is **macOS, npm Claude Code 2.1.301, native bin/claude.exe layout**.
-Other versions, official-install/Homebrew layouts and desktop/remote/background hosts
-are unverified, not enabled merely because discovery finds a path. Task priorities
+installation layout is **macOS, npm Claude Code with native bin/claude.exe**. The package and selected entry are checked again before confirmation. A paused registration can preview a replacement executable without rewriting Claude settings. Restore pins the confirmed program. An unverified sender cannot update a connection card or identify a session. Official-install/Homebrew layouts and desktop/remote/background hosts are not admitted merely because discovery finds a path. Task priorities
 and native checks are tracked through the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
 
 ## Setup, discovery and restart
@@ -22,7 +20,8 @@ local `skills/agent-pet-observer/.claude-plugin/plugin.json` with the 12 observe
 It neither edits `settings.json` nor runs a marketplace command. A pre-existing plugin
 at that location is not adopted or replaced. Restore and removal check the saved file
 and directory identities and exact manifest; incomplete or edited trees are preserved.
-Claude Code [introduced skills-directory plugins in 2.1.157](https://github.com/anthropics/claude-code/releases/tag/v2.1.157).
+Claude Code [introduced automatic loading of skills-directory plugins in 2.1.157](https://github.com/anthropics/claude-code/releases/tag/v2.1.157).
+Only connections using this plugin require that loader. Agent Pet checks the selected npm package before offering or applying the setup, and before rebinding or restoring a plugin registration. An older or unreadable version cannot authorize a plugin write or replace the saved binding. Discovery and `settings.json` hook registrations do not use this version floor, including existing settings-based connections in the default directory.
 [Managed settings can block this source](https://code.claude.com/docs/en/plugins/loading);
 installation is not proof of event delivery. This route has not been exercised in a live session.
 

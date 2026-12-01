@@ -247,7 +247,8 @@ export function createManagement(options: {
   ipcMain.handle('management:pet-assets-avatar', (event, id: unknown) => { assertWindowSender(window, event); return readPetAssetFile(id, 'avatar'); });
   ipcMain.handle('management:pet-assets-remove', (event, id: unknown) => {
     assertWindowSender(window, event);
-    if (typeof id !== 'string' || configurations.snapshot().records.some(record => record.pet?.assetId === id)) throw new Error('请先解除所有 Agent 的宠物绑定。');
+    if (typeof id !== 'string') throw new TypeError('Invalid pet id');
+    if (configurations.snapshot().records.some(record => record.pet?.assetId === id)) return { reason: 'in-use' };
     if (!petAssets.removeImported(id)) throw new Error('宠物资产不存在或删除失败。');
     const next = petAssets.snapshot(); if (window && !window.isDestroyed()) window.webContents.send('management:pet-assets-state', next); return next;
   });
@@ -278,11 +279,12 @@ export function createManagement(options: {
   });
   ipcMain.handle('management:pet-assets-confirm', (event, token: unknown) => {
     assertWindowSender(window, event);
-    if (quitting || typeof token !== 'string' || !petImport || petImport.token !== token) throw new Error('导入预览已失效，请重新选择文件夹。');
+    if (typeof token !== 'string') throw new TypeError('Invalid pet import token');
+    if (quitting || !petImport || petImport.token !== token) return { reason: 'expired' };
     const preview = petImport.preview;
     petImport = undefined;
     const asset = installPetFolder(preview, petAssets);
-    if (!asset) throw new Error('导入未完成。已有文件或本次残留已保留，未覆盖或自动删除；请检查应用数据目录后重新选择。');
+    if (!asset) return { reason: 'install-failed' };
     const next = petAssets.snapshot();
     window!.webContents.send('management:pet-assets-state', next);
     return next;

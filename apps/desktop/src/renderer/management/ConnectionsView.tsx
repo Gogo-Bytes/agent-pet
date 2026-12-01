@@ -14,15 +14,11 @@ import { CodexConnectionControls, codexConnectionSummary } from './CodexConnecti
 import { ClaudeConnectionControls, claudeConnectionSummary } from './ClaudeConnectionControls.js';
 import { DetectedSetupDialog } from './DetectedSetupDialog.js';
 import { RemoveConnectionDialog } from './RemoveConnectionDialog.js';
-import { providerLabels } from './home-projection.js';
+import { providerSubtitle } from './home-projection.js';
 import './connections.css';
 const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', codex: 'command', claude: 'flower', opencode: 'code', gemini: 'sparkles', cursor: 'diagonal' };
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }
 const labels = { available: '位置可用', unchecked: '未检查', attention: '需要处理', unsupported: '暂不支持' };
-function providerSubtitle({ name, provider }: AgentConfiguration): string | null {
-  const label = providerLabels[provider], normalized = name.trim().replace(/\s+/g, ' ').toLowerCase();
-  return normalized === label.toLowerCase() || (provider === 'codex' && normalized === 'codex cli') ? null : label;
-}
 
 function Identity({ record, onRename, busy, statusRef }: { record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null> }) {
   const [editing, setEditing] = useState(false);

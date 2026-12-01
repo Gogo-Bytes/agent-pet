@@ -1,8 +1,12 @@
 import { projectPetPresentation, petActionCatalog } from '@agent-pet/pet-runtime';
 import type { SessionState } from '@agent-pet/domain';
-import { configurationOnline, type ConfigurationsState } from '../../shared/configurations.js';
+import { configurationOnline, type AgentConfiguration, type ConfigurationsState } from '../../shared/configurations.js';
 import type { HomePet } from './CompanionScene.js';
 export const providerLabels = { pi: 'pi', codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode', gemini: 'Gemini CLI', cursor: 'Cursor' };
+export function providerSubtitle({ name, provider }: Pick<AgentConfiguration, 'name' | 'provider'>): string | null {
+  const label = providerLabels[provider], normalized = name.trim().replace(/\s+/g, ' ').toLowerCase();
+  return normalized === label.toLowerCase() || (provider === 'codex' && normalized === 'codex cli') ? null : label;
+}
 export function projectHomePets(configurations: ConfigurationsState, sessions: SessionState, defaultName: string): HomePet[] {
   return configurations.records.filter(record => configurationOnline(record) && record.pet).map(record => {
     if (record.provider === 'claude' && record.claude?.scope !== 'task-events') return { connectionCue: record.connectionCue, id: record.id, assetId: record.pet?.assetId ?? 'starter', agent: providerLabels.claude, name: record.pet?.name ?? defaultName, configuration: record.name, action: 'presence', restAction: 'presence', status: '陪伴中 · 任务状态暂不可用' };

@@ -8,12 +8,12 @@ import { Dialog } from './components/Dialog.js';
 import { GlassDrawer } from './components/GlassDrawer.js';
 import { petActions } from './ScenePet.js';
 import { normalizePetAction } from '@agent-pet/pet-runtime';
-import { providerLabels } from './home-projection.js';
+import { providerSubtitle } from './home-projection.js';
 
-export function PetsView({ visible, records, assets, importApi, avatarUrls, selectedAssetId, onSelectAsset, name, clips, action, busy, onName, onBind, onAction, onRemoveAsset, error, reduced }: {
+export function PetsView({ visible, records, assets, importApi, avatarUrls, selectedAssetId, onSelectAsset, name, clips, action, busy, onName, onBind, onAction, onRemoveAsset, onOpenConnections, error, reduced }: {
   visible: boolean; records: AgentConfiguration[]; assets: PetAssetsState; importApi: PetAssetsApi; avatarUrls: Record<string, string>; selectedAssetId: string; onSelectAsset: (id: string) => void; name: string; clips: string[]; action: string; busy: boolean;
   onName: (value: string) => Promise<boolean>; onBind: (id: string, pet: PetBinding | null) => void;
-  onAction: (value: string) => void; onRemoveAsset: (id: string) => Promise<boolean>;
+  onAction: (value: string) => void; onRemoveAsset: (id: string) => Promise<boolean>; onOpenConnections: () => void;
   error: string; reduced: boolean;
 }) {
   const [panel, setPanel] = useState<'pets' | 'agents' | null>(null);
@@ -61,15 +61,17 @@ export function PetsView({ visible, records, assets, importApi, avatarUrls, sele
   return <>
     <div className="pet-identity">
       {editing ? <form className="pet-rename" onSubmit={event => { event.preventDefault(); if (!busy) void saveName(); }}>
-        <input autoFocus aria-label="宠物名称" value={draft} disabled={busy} maxLength={40} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); endNameEdit(); } }} />
+        <label htmlFor="default-pet-name">默认宠物名</label>
+        <input autoFocus id="default-pet-name" value={draft} disabled={busy} maxLength={40} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); endNameEdit(); } }} />
         <button disabled={busy || !draft.trim()}>保存</button><button type="button" onClick={endNameEdit}>取消</button>
-      </form> : <h1 aria-label={name}><button ref={nameTrigger} className="pet-name-edit" aria-label="修改宠物名称" disabled={busy}
-        onClick={() => { setDraft(name); setNotice(''); setEditing(true); }}>{name}</button></h1>}
+      </form> : <><h1 className="pet-asset-name">{selectedAssetId === 'starter' ? name : selectedAssetId}</h1>
+        <button ref={nameTrigger} className="pet-name-edit" disabled={busy}
+          onClick={() => { setDraft(name); setNotice(''); setEditing(true); }}>修改默认宠物名</button></>}
       <div className={`pet-binding-tags${boundRecords.length > 5 ? ' is-collapsed' : ''}`} aria-label="使用这个宠物的 Agent">
-        {boundRecords.map(record => <GlassSurface as="span" className="pet-binding-tag" key={record.id} title={`${record.name} · ${providerLabels[record.provider]}`}>
+        {boundRecords.map(record => <GlassSurface as="span" className="pet-binding-tag" key={record.id} title={[record.name, providerSubtitle(record)].filter(Boolean).join(' · ')}>
           <i><Icon name={providerIcon(record.provider)} size={16} /></i><span>{record.name}</span><button disabled={busy} aria-label={`解除「${record.name}」与此宠物的绑定`} onClick={() => onBind(record.id, null)}><Icon name="close" /></button>
         </GlassSurface>)}
-        <button className="pet-tag-add flat-icon-button" aria-label="选择使用此宠物的连接" onClick={() => openPanel('agents')}><Icon name="plus" /></button>
+        <button className="pet-tag-add flat-icon-button" onClick={() => records.length ? openPanel('agents') : onOpenConnections()}><Icon name="plus" />{records.length ? '选 Agent' : '去添加连接'}</button>
       </div>
     </div>
     <GlassToolbar className="pet-cycle" aria-label="宠物切换"><GlassAction iconOnly aria-label="上一个宠物" disabled={assets.records.length < 2} onClick={() => cycleAsset(-1)}><Icon name="left" /></GlassAction>
@@ -97,9 +99,13 @@ export function PetsView({ visible, records, assets, importApi, avatarUrls, sele
     </GlassDrawer>}
     {visible && panel === 'pets' && importOpen && <PetImportControl api={importApi} disabled={busy} onClose={() => setImportOpen(false)}
       onImported={onSelectAsset} />}
-    {panel === 'agents' && <Dialog label="选择连接" className="pet-dialog" onClose={() => setPanel(null)}>
-      <header><h2>选择连接</h2><button type="button" aria-label="关闭弹窗" onClick={() => setPanel(null)}><Icon name="close" /></button></header>
-      <div className="pet-agent-options">{records.map(record => <button key={record.id} disabled={busy} aria-pressed={record.pet?.assetId === selectedAssetId} onClick={() => onBind(record.id, record.pet?.assetId === selectedAssetId ? null : { assetId: selectedAssetId, name })}><Icon name="link" /><span>{record.name}<br /><small>{providerLabels[record.provider]}</small></span>{record.pet && <small>{record.pet.assetId === selectedAssetId ? '使用中 ✓' : '使用其他宠物'}</small>}</button>)}</div>
+    {panel === 'agents' && <Dialog label="谁用这只宠物？" className="pet-dialog" onClose={() => setPanel(null)}>
+      <header><h2>谁用这只宠物？</h2><button type="button" aria-label="关闭" onClick={() => setPanel(null)}><Icon name="close" /></button></header>
+      <div className="pet-agent-options">{records.map(record => {
+        const selected = record.pet?.assetId === selectedAssetId, subtitle = providerSubtitle(record);
+        return <button key={record.id} disabled={busy} aria-pressed={selected} onClick={() => onBind(record.id, selected ? null : { assetId: selectedAssetId, name })}>
+          <Icon name="link" /><span>{record.name}{subtitle && <><br /><small>{subtitle}</small></>}</span>{record.pet && <small>{selected ? '已选 ✓' : '已选其他宠物'}</small>}</button>;
+      })}</div>
       {!records.length && <p className="collection-empty">还没有连接</p>}
       <button className="dialog-done" onClick={() => setPanel(null)}>完成</button>{error && <p role="alert">{error}</p>}
     </Dialog>}

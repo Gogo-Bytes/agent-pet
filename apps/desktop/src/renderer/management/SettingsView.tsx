@@ -4,7 +4,7 @@ import { Icon, type IconName } from './components/icons.js';
 import './settings.css';
 
 const sections = [
-  { id: 'render', label: '渲染', title: '场景渲染', icon: 'monitor' },
+  { id: 'render', label: '画面', title: '画面设置', icon: 'monitor' },
   { id: 'app', label: '软件', title: '软件行为', icon: 'software' },
   { id: 'pet', label: '宠物', title: '桌面宠物', icon: 'pet' },
   { id: 'reminders', label: '提醒', title: '任务提醒', icon: 'bell' },
@@ -24,7 +24,7 @@ type SettingsProps = {
   busy: boolean;
   onChange: (patch: PreferencePatch) => void;
   onLogin: (enabled: boolean) => void;
-  onReset: () => Promise<void>;
+  onReset: (turnOffLogin: boolean) => Promise<void>;
   error?: string;
   onOpenProject?: () => void;
 };
@@ -53,6 +53,7 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReset,
     update({ petSize: sizeDraft });
   }
   const failure = error || state?.preferenceError || state?.login.error;
+  const turnOffLogin = !!state?.login.supported && (state.login.enabled || !!state.login.error);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
@@ -92,11 +93,11 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReset,
     setResetPending(true);
     setResetError('');
     try {
-      await onReset();
+      await onReset(turnOffLogin);
       if (!mounted.current) return;
       endReset();
-    } catch {
-      if (mounted.current) setResetError('恢复默认失败，未确认更改。请重试。');
+    } catch (cause) {
+      if (mounted.current) setResetError(cause instanceof Error ? cause.message : '未能确认设置是否已恢复。');
     } finally {
       if (mounted.current) setResetPending(false);
     }
@@ -149,17 +150,16 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReset,
                 <span className="render-preset-selected">{preset === item && <Icon name="check" size={14} />}</span>
               </span>
               <strong>{item.name}</strong>
-              <span className="render-preset-stats"><b>{item.fps}</b> FPS <span>· {item.resolution}%</span></span>
             </button>)}
           </div>
-          <details className="render-advanced"><summary>精细调整<Icon name="right" size={16} /></summary><div>
-            <MenuChoice label="帧率上限" values={[30, 60, 120]} value={values.fps} suffix="FPS" disabled={disabled}
+          <details className="render-advanced"><summary>自定义画质<Icon name="right" size={16} /></summary><div>
+            <MenuChoice label="每秒最多显示" values={[30, 60, 120]} value={values.fps} suffix="帧" disabled={disabled}
               onChange={value => update({ fps: value as Preferences['fps'] })} />
-            <MenuChoice label="渲染清晰度" values={[75, 100, 150]} value={values.resolution} suffix="%" disabled={disabled}
+            <MenuChoice label="画面清晰度" values={[75, 100, 150]} value={values.resolution} suffix="%" disabled={disabled}
               onChange={value => update({ resolution: value as Preferences['resolution'] })} />
           </div></details>
           <MenuGroup title="资源使用" icon="leaf">
-            {toggle('pauseHidden', '隐藏时暂停渲染')}
+            {toggle('pauseHidden', '隐藏窗口时暂停画面')}
           </MenuGroup>
         </>}
         {section === 'app' && <>
@@ -210,17 +210,17 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReset,
         </>}
       </div>}
       {busy && <p className="preferences-notice" role="status">正在保存偏好…</p>}
-      {failure && <p className="preferences-notice is-error" role="alert">{failure} 请重试。</p>}
+      {failure && <p className="preferences-notice is-error" role="alert">{failure}</p>}
     </div>
     {resetting && <dialog ref={dialog} className="preferences-reset-dialog" aria-labelledby="preferences-reset-title"
-      onKeyDown={trapDialogFocus} onCancel={event => { event.preventDefault(); endReset(); }}>
+      onKeyDown={trapDialogFocus} onCancel={event => { event.preventDefault(); if (!resetPending) endReset(); }}>
       <div className="preferences-reset-art"><Icon name="replay" size={24} /></div>
-      <h2 id="preferences-reset-title">恢复默认偏好？</h2>
-      {resetError && <p className="is-error" role="alert">{resetError}</p>}
-      <div><button autoFocus onClick={endReset}>取消</button>
-        <button className="preferences-reset-confirm" disabled={resetPending} onClick={() => { void confirmReset(); }}>
-          {resetPending ? '正在恢复…' : '确认恢复'}<Icon name="check" size={16} />
-        </button>
+      <h2 id="preferences-reset-title">{resetError ? '恢复结果' : '恢复默认设置？'}</h2>
+      {resetError ? <p className="is-error" role="alert">{resetError}</p> : turnOffLogin && <p>也会关闭「登录时启动」。</p>}
+      <div><button autoFocus disabled={resetPending} onClick={endReset}>{resetError ? '关闭' : '取消'}</button>
+        {!resetError && <button className="preferences-reset-confirm" disabled={resetPending} onClick={() => { void confirmReset(); }}>
+          {resetPending ? '正在恢复…' : '恢复默认'}<Icon name="check" size={16} />
+        </button>}
       </div>
     </dialog>}
   </section>;

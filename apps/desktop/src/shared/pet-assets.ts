@@ -29,8 +29,8 @@ export interface PetAssetsApi {
   getModel(id: string): Promise<Uint8Array | null>;
   getAvatar(id: string): Promise<Uint8Array | null>;
   choose(): Promise<PetImportInspection>;
-  confirm(token: string): Promise<PetAssetsState>;
-  remove(id: string): Promise<PetAssetsState>;
+  confirm(token: string): Promise<PetAssetsState | { reason: 'expired' | 'install-failed' }>;
+  remove(id: string): Promise<PetAssetsState | { reason: 'in-use' }>;
   cancel(token: string): Promise<void>;
   subscribe(listener: (state: PetAssetsState) => void): () => void;
 }

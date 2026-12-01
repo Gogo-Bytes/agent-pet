@@ -30,7 +30,7 @@ export function createManagementStore(bridge: ManagementBridge) {
       const key = keys[index]!;
       if (response.status === 'fulfilled') {
         if (before[key] === revisions[key]) Object.assign(patch, { [key]: response.value });
-      } else if (before[key] === revisions[key]) patch.error = '无法读取应用状态，请重新读取。';
+      } else if (before[key] === revisions[key]) patch.error = '无法读取应用状态。';
     });
     publish(patch);
   }

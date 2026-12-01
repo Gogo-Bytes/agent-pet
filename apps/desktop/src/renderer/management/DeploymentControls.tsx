@@ -36,7 +36,7 @@ export function DeploymentControls({ record, api, run, busy, visible = true, sta
       {state?.canResume && <button className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.resume(record.id))}>{disabled ? '请稍候…' : resumeLabel}</button>}
       {state?.canConfigure && !preview && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>设置连接</button>}
     </div>
-    {state?.receiving === 'active' && state.status !== 'connected' && <code>/reload</code>}
+    {state?.receiving === 'active' && state.status !== 'connected' && <p>如未启动 pi，照常启动即可；如已启动，请在 pi 会话空闲时输入 <code>/reload</code>。</p>}
     {state && !preview && !routineNotice && <div className="cfg-connection-notice" role={summary.tone === 'error' ? 'alert' : 'status'}><p>{connectionNoticeText[state.notice]}</p></div>}
     {preview && visible && <Dialog label={`连接 ${record.name}`} className="cfg-page cfg-dialog cfg-compact-dialog" initialFocusRef={cancelButton} onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
       <div className="cfg-dialog-shell">

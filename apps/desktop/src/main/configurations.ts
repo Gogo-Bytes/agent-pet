@@ -117,13 +117,22 @@ export class Configurations {
   }
   private receiverDirectory(id: string): string { return join(this.options.directory, `configuration-${id}`); }
   snapshot(): ConfigurationsState {
-    const records: AgentConfiguration[] = [...this.entries.values()].map(entry => ({ ...structuredClone(entry.metadata),
-      ...(entry.connectionCue ? { connectionCue: entry.connectionCue } : {}),
-      inspection: structuredClone(entry.inspection), connection: entry.connection?.snapshot() ?? null,
-      ...(entry.claude ? { claude: entry.claude.snapshot() } : {}),
-      ...(entry.codex ? { codex: entry.codex.snapshot() } : {}),
-      availability: entry.codex ? entry.codex.snapshot().status === 'failed' || entry.codex.snapshot().preview?.canApply === false ? 'attention' : entry.codex.snapshot().configured || entry.codex.snapshot().preview?.canApply ? 'available' : 'unchecked' : entry.claude ? entry.claude.snapshot().status === 'failed' ? 'attention' : 'available' : entry.metadata.provider !== 'pi' ? 'unsupported' : entry.connection?.snapshot().saved === 'invalid' ? 'attention' : !entry.inspection ? 'unchecked' :
-        entry.inspection.findings.length ? 'attention' : 'available' }));
+    const records: AgentConfiguration[] = [...this.entries.values()].map(entry => {
+      const connection = entry.connection?.snapshot() ?? null, claude = entry.claude?.snapshot(), codex = entry.codex?.snapshot();
+      let availability: AgentConfiguration['availability'] = 'unchecked';
+      if (codex) {
+        if (codex.status === 'failed' || codex.preview?.canApply === false) availability = 'attention';
+        else if (codex.configured || codex.preview?.canApply) availability = 'available';
+      } else if (claude) {
+        const checked = claude.preview?.settings?.canApply;
+        if (claude.status === 'failed' || checked === false || claude.notice === 'hooks-disabled' || claude.notice === 'saved-invalid') availability = 'attention';
+        else if (checked || (claude.mode === 'normal-start' && (claude.status === 'waiting' || claude.status === 'observing'))) availability = 'available';
+      } else if (entry.metadata.provider !== 'pi') availability = 'unsupported';
+      else if (connection?.saved === 'invalid' || entry.inspection?.findings.length) availability = 'attention';
+      else if (entry.inspection) availability = 'available';
+      return { ...structuredClone(entry.metadata), ...(entry.connectionCue ? { connectionCue: entry.connectionCue } : {}),
+        inspection: structuredClone(entry.inspection), connection, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}), availability };
+    });
     return { revision: this.revision, records, notice: this.notice, busy: this.busy,
       sessionConfigurations: { ...this.sessionConfigurations } };
   }
@@ -192,6 +201,10 @@ export class Configurations {
   }
   async rename(id: string, value: string): Promise<ConfigurationsState> {
     return this.update(id, record => { const name = configurationName(value); return name ? { ...record, name } : 'invalid'; });
+  }
+  petRemovalBlock(assetId: string): 'bindings-unavailable' | 'in-use' | null {
+    if (this.store.error) return 'bindings-unavailable';
+    return this.metadata().some(record => record.pet?.assetId === assetId) ? 'in-use' : null;
   }
   async bindPet(id: string, pet: PetBinding | null): Promise<ConfigurationsState> {
     return this.update(id, record => {
@@ -289,13 +302,16 @@ export class Configurations {
       if (before?.deployedPath || before?.canRemove) {
         const removed = await entry.connection!.remove();
         if (removed.deployedPath || !['removed', 'already-absent'].includes(removed.notice) || removed.saved === 'uncertain') {
-          this.notice = 'retained'; return this.snapshotAfterRemoval();
+          this.notice = removed.notice === 'removed-save-failed' ? removed.notice : 'retained'; return this.snapshotAfterRemoval();
         }
       } else if (before && (before.receiving !== 'stopped' || before.saved === 'invalid' || before.saved === 'uncertain' ||
           before.mode === 'development-env' || !before.canConfigure)) {
         this.notice = 'retained'; return this.snapshotAfterRemoval();
       }
-      if (!this.persist(this.metadata().filter(record => record.id !== id))) return this.snapshotAfterRemoval();
+      if (!this.persist(this.metadata().filter(record => record.id !== id))) {
+        if (before?.deployedPath || before?.canRemove) this.notice = 'removed-save-failed';
+        return this.snapshotAfterRemoval();
+      }
       entry.controller?.abort(); entry.unsubscribe?.(); await entry.connection?.stop(); await entry.claude?.stop(); await entry.codex?.stop(); entry.claudeObservations?.stop(); this.entries.delete(id);
       for (const session of Object.keys(this.sessionConfigurations)) if (this.sessionConfigurations[session] === id) delete this.sessionConfigurations[session];
       this.notice = 'none'; return this.snapshotAfterRemoval();

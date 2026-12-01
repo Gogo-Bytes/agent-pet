@@ -24,8 +24,8 @@ export function DetectedCliResult({ existing, busy, onSelect, ...result }: {
       <button className="cfg-primary" disabled={busy || (!existing && !selected)} onClick={() => onSelect(selected?.id ?? '')}>{existing ? '查看连接' : '设置连接'}<Icon name={existing ? 'right' : 'plus'} /></button>
     </div>
     {!existing && verified.length === 1 && <code className="cfg-file-path">{verified[0]?.text}</code>}
-    {!existing && verified.length > 1 && <label className="cfg-installation-choice">连接哪个安装？<select aria-label={`${shortLabel} 程序安装`} value={selected?.id} onChange={event => setSelectedId(event.target.value)}>{verified.map(value => <option key={value.id} value={value.id}>{value.text}</option>)}</select></label>}
-    {result.provider === 'claude' && !existing && result.state.installations.filter(v => v.compatibility !== 'verified').map(v => <p key={v.id} className="cfg-discovery-note"><code>{v.entryPath}</code> · {v.version && `${v.version} · `}{v.kind === 'npm' && v.executable.endsWith('/cli.js') ? '此入口为 JavaScript，不能用作 Hooks 发送进程的原生身份。请选择 bin/claude.exe 安装。' : v.kind === 'npm' ? '无法核验包入口，请选择以 bin/claude.exe 为入口的 npm 安装。' : '仅支持已核实的 npm 安装。'}</p>)}
-    {result.provider === 'codex' && !existing && result.state.installations.filter(v => v.compatibility !== 'verified').map(v => <p key={v.id} className="cfg-discovery-note"><code>{v.entryPath}</code> · 无法核验原生 Codex 程序，请选择独立安装或已签名的官方入口。</p>)}
+    {!existing && verified.length > 1 && <label className="cfg-installation-choice">选择要连接的程序<select aria-label={`${shortLabel} 程序安装`} value={selected?.id} onChange={event => setSelectedId(event.target.value)}>{verified.map(value => <option key={value.id} value={value.id}>{value.text}</option>)}</select></label>}
+    {result.provider === 'claude' && !existing && result.state.installations.filter(v => v.compatibility !== 'verified').map(v => <p key={v.id} className="cfg-discovery-note"><code>{v.entryPath}</code> · {v.version && `${v.version} · `}{v.kind === 'npm' && v.executable.endsWith('/cli.js') ? '不能用 cli.js 连接。' : '无法确认这个 Claude 程序。'}请选择 npm 安装里的 bin/claude.exe。</p>)}
+    {result.provider === 'codex' && !existing && result.state.installations.filter(v => v.compatibility !== 'verified').map(v => <p key={v.id} className="cfg-discovery-note"><code>{v.entryPath}</code> · 无法确认这个 Codex 程序。请选择独立安装或已签名的官方程序。</p>)}
   </article>;
 }

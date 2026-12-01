@@ -33,7 +33,7 @@ export type PreferencePatch = Partial<Omit<Preferences, 'schemaVersion'>>;
 export type ManagementState = {
   preferences: Preferences;
   preferenceError: string | null;
-  login: { supported: boolean; enabled: boolean; error: string | null };
+  login: { status: 'on' | 'off' | 'unknown' | 'unsupported'; error: string | null };
 };
 const booleanKeys = ['petVisible', 'pauseHidden', 'tray', 'dock', 'startConsole', 'background',
   'offline', 'names', 'topmost', 'bubbles', 'reduced', 'completed', 'error'] as const;

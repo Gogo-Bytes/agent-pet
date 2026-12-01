@@ -91,20 +91,17 @@ export function createManagement(options: {
   let entryRevision = 0;
   let quitting = false;
   let stopped = false;
-  let loginError: string | null = null;
   const loginSupported = process.platform === 'darwin' && app.isPackaged;
   function state(): ManagementState {
-    let enabled = false;
-    let readError: string | null = null;
+    let status: ManagementState['login']['status'] = 'unsupported';
+    let error: string | null = null;
     if (loginSupported) {
-      try { enabled = app.getLoginItemSettings().openAtLogin; }
-      catch { readError = '无法读取系统登录项状态。'; }
+      try { status = app.getLoginItemSettings().openAtLogin ? 'on' : 'off'; }
+      catch { status = 'unknown'; error = '无法读取「登录时启动」的状态。'; }
     }
-    return { preferences: preferences.snapshot(), preferenceError: preferences.error ?? runtimeError,
-      login: { supported: loginSupported, enabled, error: readError ?? loginError } };
+    return { preferences: preferences.snapshot(), preferenceError: preferences.error ?? runtimeError, login: { status, error } };
   }
-  function publish(): ManagementState {
-    const snapshot = state();
+  function publish(snapshot = state()): ManagementState {
     if (window && !window.isDestroyed()) window.webContents.send('management:state', snapshot);
     return snapshot;
   }
@@ -247,7 +244,9 @@ export function createManagement(options: {
   ipcMain.handle('management:pet-assets-avatar', (event, id: unknown) => { assertWindowSender(window, event); return readPetAssetFile(id, 'avatar'); });
   ipcMain.handle('management:pet-assets-remove', (event, id: unknown) => {
     assertWindowSender(window, event);
-    if (typeof id !== 'string' || configurations.snapshot().records.some(record => record.pet?.assetId === id)) throw new Error('请先解除所有 Agent 的宠物绑定。');
+    if (typeof id !== 'string') throw new TypeError('Invalid pet id');
+    const reason = configurations.petRemovalBlock(id);
+    if (reason) return { reason };
     if (!petAssets.removeImported(id)) throw new Error('宠物资产不存在或删除失败。');
     const next = petAssets.snapshot(); if (window && !window.isDestroyed()) window.webContents.send('management:pet-assets-state', next); return next;
   });
@@ -278,11 +277,12 @@ export function createManagement(options: {
   });
   ipcMain.handle('management:pet-assets-confirm', (event, token: unknown) => {
     assertWindowSender(window, event);
-    if (quitting || typeof token !== 'string' || !petImport || petImport.token !== token) throw new Error('导入预览已失效，请重新选择文件夹。');
+    if (typeof token !== 'string') throw new TypeError('Invalid pet import token');
+    if (quitting || !petImport || petImport.token !== token) return { reason: 'expired' };
     const preview = petImport.preview;
     petImport = undefined;
     const asset = installPetFolder(preview, petAssets);
-    if (!asset) throw new Error('导入未完成。已有文件或本次残留已保留，未覆盖或自动删除；请检查应用数据目录后重新选择。');
+    if (!asset) return { reason: 'install-failed' };
     const next = petAssets.snapshot();
     window!.webContents.send('management:pet-assets-state', next);
     return next;
@@ -300,15 +300,19 @@ export function createManagement(options: {
     assertWindowSender(window, event);
     if (typeof enabled !== 'boolean') throw new TypeError('Invalid login preference');
     if (quitting) throw new Error('Application is quitting');
-    loginError = null;
-    if (!loginSupported) loginError = '仅打包后的 macOS 应用支持登录自启；开发模式不会注册 Electron。';
-    else {
-      try {
-        app.setLoginItemSettings({ openAtLogin: enabled });
-        if (app.getLoginItemSettings().openAtLogin !== enabled) loginError = '系统未应用登录项更改，请检查系统设置。';
-      } catch { loginError = '登录项更改失败，请检查系统设置。'; }
+    const requested = enabled ? 'on' : 'off';
+    const before = state();
+    if (before.login.status === requested) return publish(before);
+    if (before.login.status === 'unsupported' || before.login.status === 'unknown') {
+      before.login.error = before.login.status === 'unsupported' ? '此版本不支持「登录时启动」。' : '无法读取「登录时启动」，没有更改它。';
+      return publish(before);
     }
-    return publish();
+    try { app.setLoginItemSettings({ openAtLogin: enabled }); }
+    catch { /* Only the system read-back establishes whether the requested state was reached. */ }
+    const next = state();
+    if (next.login.status === 'unknown') next.login.error = '未能确认「登录时启动」是否已更改。';
+    else if (next.login.status !== requested) next.login.error = '系统没有应用这项更改，请查看系统设置中的登录项。';
+    return publish(next);
   });
   let preflightPending = 0;
   const preflightHandlers = {

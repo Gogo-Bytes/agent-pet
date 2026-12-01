@@ -6,10 +6,18 @@ import { Icon } from './components/icons.js';
 import './pet-import.css';
 
 const failures: Record<string, string> = {
-  duplicate: '这个宠物已在收藏中。', limit: '宠物收藏已达到数量上限。',
-  busy: '文件选择尚未结束，请稍后重试。', 'saved-invalid': '收藏记录无法读取，已停止导入。',
+  duplicate: '收藏中已有相同 id 的宠物。', limit: '宠物收藏已达到数量上限。',
+  busy: '暂时无法选择文件夹，请稍后重试。', 'saved-invalid': '收藏记录无法读取，已停止导入。',
   'not-supported': '当前环境不支持宠物导入。',
+  'not-directory': '无法使用所选位置，请重新选择宠物文件夹。',
+  'missing-manifest': '请确认所选文件夹中有可读取的 pet.json（不超过 64 KiB）。',
+  'invalid-manifest': '请检查 pet.json 的格式和必填项。',
+  'invalid-asset-id': 'pet.json 的 id 限 1–64 个小写英文字母、数字或连字符，不能以连字符开头。',
+  'missing-model': '请确认所选文件夹中有可读取的 pet.glb（不超过 64 MiB）。',
+  'invalid-model': '请将 pet.json 的 model 设为 pet.glb，并使用不依赖外部文件的 GLB 模型。',
+  'inspection-failed': '未能检查宠物文件夹，请重新选择。',
 };
+const previewFailed = '未能预览这个宠物，请重新选择文件夹。';
 
 export function PetImportControl({ api, disabled, onImported, onClose }: {
   api: PetAssetsApi; disabled: boolean; onImported: (id: string) => void; onClose: () => void;
@@ -39,7 +47,7 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
     if (pending.current) {
       working.current = 'cancelling'; setBusy('cancelling');
       try { await api.cancel(pending.current.token); pending.current = null; }
-      catch { if (mounted.current) setError('取消未确认，请重试或关闭管理窗口以释放预览。'); return; }
+      catch { if (mounted.current) setError('没能取消预览。也可以关闭管理窗口。'); return; }
       finally { working.current = null; if (mounted.current) setBusy(null); }
     }
     if (mounted.current) { mounted.current = false; onClose(); }
@@ -57,8 +65,8 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
         return;
       }
       if (result.ok) { pending.current = result.preview; setPreview(result.preview); }
-      else if (result.reason !== 'cancelled') setError(failures[result.reason] ?? '无法导入：请检查 pet.json、pet.glb 和文件大小，仅支持自包含模型。');
-    } catch { if (mounted.current) setError('无法读取宠物文件夹，请重试。'); }
+      else if (result.reason !== 'cancelled') setError(failures[result.reason] ?? previewFailed);
+    } catch { if (mounted.current) setError(previewFailed); }
     finally { working.current = null; if (mounted.current) setBusy(null); }
   }
   async function confirm() {
@@ -66,11 +74,15 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
     if (!value || working.current || disabled) return;
     working.current = 'confirming'; setBusy('confirming'); setError('');
     try {
-      const state = await api.confirm(value.token);
-      if (!state.records.some(asset => asset.id === value.manifest.id)) throw new Error('收藏中未找到导入结果，请重新读取状态。');
-      if (mounted.current) { onImported(value.manifest.id); onClose(); }
-    } catch (cause) {
-      if (mounted.current) setError(cause instanceof Error ? cause.message : '导入未完成，文件可能已保留，请重新读取状态。');
+      const result = await api.confirm(value.token);
+      if (!mounted.current) return;
+      if ('reason' in result) {
+        setError(result.reason === 'expired' ? '预览已过期，请重新选择文件夹。' : '导入未完成。原有文件没有被覆盖，新写入的文件可能还在。');
+      } else if (result.records.some(asset => asset.id === value.manifest.id)) {
+        onImported(value.manifest.id); onClose();
+      } else setError('收藏中没有找到这只宠物。');
+    } catch {
+      if (mounted.current) setError('未能确认导入结果，请先查看收藏。');
     } finally {
       pending.current = null; working.current = null;
       if (mounted.current) { setBusy(null); setPreview(null); }
@@ -87,7 +99,7 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
         <dl><dt>许可</dt><dd>{preview.manifest.license}</dd></dl>
         <button type="button" ref={chooseButton} className="pet-import-reselect" disabled={disabled || !!busy} onClick={() => void choose()}>重新选择</button>
       </section> : <div className="pet-import-choose">
-        <button type="button" ref={chooseButton} className="pet-import-primary" disabled={disabled || !!busy} onClick={() => void choose()}>{busy === 'choosing' ? '正在读取…' : '选择文件夹'}</button>
+        <button type="button" ref={chooseButton} className="pet-import-primary" disabled={disabled || !!busy} onClick={() => void choose()}>{busy === 'choosing' ? '正在读取…' : '选择宠物文件夹'}</button>
       </div>}
       {error && <p className="pet-import-error" role="alert">{error}</p>}
       <footer><GlassAction className="pet-import-secondary" disabled={locked} onClick={() => void close()}>取消</GlassAction>

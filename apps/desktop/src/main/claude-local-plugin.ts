@@ -83,7 +83,7 @@ export function prepareLocalPlugin(target: string, command: string): LocalPlugin
         if (!checkLocalPlugin(target, command, ownership)) throw new Error('Plugin installation changed');
       } };
     } };
-  } catch (error) { return { path, exists: true, canApply: false, notice: error instanceof Error && error.message === hooksDisabledNotice ? hooksDisabledNotice : '插件位置、权限或已有连接配置冲突。', stage() { throw new Error('Blocked plugin'); } }; }
+  } catch (error) { return { path, exists: true, canApply: false, notice: error instanceof Error && error.message === hooksDisabledNotice ? hooksDisabledNotice : '无法在这个位置添加连接插件，原文件未改动。', stage() { throw new Error('Blocked plugin'); } }; }
 }
 
 /** Rebuild paths from the selected configuration, never from receipt-provided paths. */

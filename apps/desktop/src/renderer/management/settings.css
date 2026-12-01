@@ -242,21 +242,6 @@
   letter-spacing: .02em;
 }
 
-.render-preset-stats {
-  display: block;
-  font-size: 10px;
-  margin-top: 14px;
-  white-space: nowrap;
-}
-.render-preset-stats b {
-  font-size: 21px;
-  font-weight: 600;
-  letter-spacing: -.6px;
-  margin-right: 3px;
-}
-.render-preset-stats>span {
-  margin-left: 3px;
-}
 .render-advanced {
   border: 1px solid var(--preferences-line);
   border-radius: 11px;
@@ -894,16 +879,6 @@
     font-size: 15px;
   }
 
-  .render-preset-stats {
-    font-size: 8px;
-    margin-top: 12px;
-  }
-  .render-preset-stats b {
-    font-size: 19px;
-  }
-  .render-preset-stats>span {
-    margin-left: 0;
-  }
   .preference-group {
     grid-template-columns: 1fr;
     gap: 8px;

@@ -2,6 +2,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron';
 import type { SessionState } from '@agent-pet/domain';
+import type { LocationSelection } from '../shared/configuration-locations.js';
 import type { Configurations } from './configurations.js';
 import type { PiPreflight } from './pi-preflight.js';
 import { inspectClaudeInstallation, type ClaudeDiscovery } from './claude-discovery.js';
@@ -39,6 +40,16 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     }
     return realpath(value);
   }
+  async function approveLocation(selected: string): Promise<LocationSelection> {
+    try {
+      const canonical = await canonicalLocation(selected);
+      chosen.add(canonical);
+      return canonical;
+    } catch (error) {
+      if (error instanceof NotDirectory) return { reason: 'not-directory' };
+      throw error;
+    }
+  }
   function assert(event: Electron.IpcMainInvokeEvent) { assertWindowSender(window(), event); if (quitting()) throw new Error('Application is quitting'); }
   function id(value: unknown): string { if (typeof value !== 'string' || !value || value.length > 80) throw new TypeError('Invalid configuration id'); return value; }
   function path(value: unknown): string { const valid = configurationPath(value); if (!valid || !chosen.has(valid)) throw new TypeError('Location must be approved in Main'); return valid; }
@@ -49,7 +60,8 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     assert(event); const current = window()!;
     const result = await dialog.showOpenDialog(current, { title: '选择 Agent 配置文件夹', properties: ['openDirectory', 'dontAddToRecent'] });
     if (quitting() || window() !== current || result.canceled) return null;
-    const selected = configurationPath(result.filePaths[0]); if (!selected) return null; const canonical = await canonicalLocation(selected); chosen.add(canonical); return canonical;
+    const selected = configurationPath(result.filePaths[0]);
+    return selected ? approveLocation(selected) : null;
   });
   ipcMain.handle('management:location-authorize', async (event, value: unknown) => {
     assert(event); const valid = configurationPath(value); if (!valid) throw new TypeError('请输入完整绝对路径。');
@@ -58,7 +70,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       message: valid, detail: '检查此文件夹、上级文件夹和 Agent 程序信息，读取 settings.json、hooks.json、extensions/package.json 并检查扩展入口及忽略规则。',
       buttons: ['取消', '允许检查'], defaultId: 0, cancelId: 0 });
     if (quitting() || window() !== current || result.response !== 1) return null;
-    const canonical = await canonicalLocation(valid); chosen.add(canonical); return canonical;
+    return approveLocation(valid);
   });
   ipcMain.handle('management:location-inspect', async (event, location: unknown, provider: unknown) => {
     assert(event); const targetPath = path(location);

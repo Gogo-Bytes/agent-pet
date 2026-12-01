@@ -1,30 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { defaultPreferences, type ManagementState, type PreferencePatch } from '../../shared/preferences.js';
-import type { ConfigurationsState } from '../../shared/configurations.js';
+import { configurationOnline, type ConfigurationsState } from '../../shared/configurations.js';
 import { createManagementStore, type ManagementBridge } from './management-store.js';
 import { CompanionScene } from './CompanionScene.js';
 import { PetsView } from './PetsView.js';
 import { ConnectionsView } from './ConnectionsView.js';
 import { SettingsView } from './SettingsView.js';
 import { Icon } from './components/icons.js';
+import { GlassButton } from '../shared/ui/Glass.js';
 import { releaseModelUrl } from '../shared/release-model-url.js';
 import { projectHomePets } from './home-projection.js';
+import { connectionNoticeText } from './connection-copy.js';
 
 const emptyPetAssets = { version: 1 as const, records: [] };
 const pages = [['home', 'home', '首页'], ['pets', 'pet', '宠物'], ['connections', 'link', '连接'], ['settings', 'settings', '设置']] as const;
 const notices: Record<ConfigurationsState['notice'], string> = {
   none: '', invalid: '输入无效，请检查名称和位置。', duplicate: '这个配置已添加，请选择其他位置。',
   'not-found': '配置已移除，请返回列表。', busy: '前一操作尚未完成，请稍后重试。',
-  'save-failed': '配置保存失败，未确认更改。请检查应用数据目录权限与可用空间后重试。',
-  'saved-invalid': '无法读取保存的连接信息，已停止操作。请保留原文件，重新打开应用后检查。',
-  'withdraw-first': '请先移除此连接，再重新添加新的文件夹。', retained: '连接还没有移除，记录和文件都已保留。请返回详情查看原因后重试。',
+  'save-failed': '没能保存连接记录。',
+  'saved-invalid': '无法读取连接记录。请保留原文件，重新打开应用。',
+  'withdraw-first': '请先移除此连接，再添加新的文件夹。', retained: '未能完整移除连接。',
+  'removed-save-failed': connectionNoticeText['removed-save-failed'],
   unsupported: '此 Agent 接入尚未支持。', limit: '已达到配置数量上限，请移除不需要的配置。',
 };
+type Page = (typeof pages)[number][0];
+
+function EmptyHome({ state, readFailed, openPage }: { state: ConfigurationsState | null; readFailed: boolean; openPage: (page: Page) => void }) {
+  if (!state) return readFailed ? null : <p role="status">正在读取连接…</p>;
+  if (state.notice === 'saved-invalid') return <p role="alert">{notices['saved-invalid']}</p>;
+  const first = state.records.length === 0;
+  const needsPet = state.records.some(record => configurationOnline(record) && !record.pet);
+  return <>
+    <h1>{first ? '还没有连接' : needsPet ? '还没给在线的 Agent 选宠物' : '还没有在线宠物'}</h1>
+    <GlassButton flat onClick={() => openPage(needsPet ? 'pets' : 'connections')}>{first ? '去添加连接' : needsPet ? '去选宠物' : '查看连接'}</GlassButton>
+  </>;
+}
+
 export function ManagementApp({ bridge = window.management }: { bridge?: ManagementBridge }) {
   const store = useMemo(() => createManagementStore(bridge), [bridge]);
   const petAssets = useMemo(() => bridge.petAssets ?? { getState: async () => ({ version: 1 as const, records: [] }), getModel: async () => null, getAvatar: async () => null, choose: async () => ({ ok: false as const, reason: 'not-supported' }), confirm: async () => ({ version: 1 as const, records: [] }), remove: async () => ({ version: 1 as const, records: [] }), cancel: async () => {}, subscribe: () => () => {} }, [bridge]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const [page, setPage] = useState('home');
+  const [page, setPage] = useState<Page>('home');
   const [error, setError] = useState('');
   const [windowError, setWindowError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,22 +114,32 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
     })();
     return () => { active = false; urls.forEach(url => URL.revokeObjectURL(url)); };
   }, [importedAssetIds, assets.records, petAssets, bridge.petAssets]);
-  async function change<T extends ManagementState | ConfigurationsState>(work: () => Promise<T>, login = false): Promise<boolean> {
-    if (pending.current) return false;
+  async function changeError(work: () => Promise<ManagementState | ConfigurationsState>, login = false): Promise<string> {
+    if (pending.current) return '请等当前操作结束。';
     pending.current = true; setBusy(true); setError('');
     try {
       const value = await work();
       if (mounted.current && 'records' in value) store.acceptConfigurations(value);
-      const failure = 'notice' in value ? notices[value.notice] : value.preferenceError || (login ? value.login.error : '') || '';
+      const failure = ('notice' in value ? notices[value.notice] : login ? value.login.error : value.preferenceError) ?? '';
       if (mounted.current) setError(failure);
-      return !failure;
-    } catch { if (mounted.current) setError('请求失败，未确认操作结果。请重新读取状态后重试。'); return false; }
-    finally { pending.current = false; if (mounted.current) setBusy(false); }
+      return failure;
+    } catch {
+      const failure = login ? '未能确认「登录时启动」的状态。' : '未能确认更改结果。';
+      if (mounted.current) setError(failure);
+      return failure;
+    } finally { pending.current = false; if (mounted.current) setBusy(false); }
   }
-  const configError = error || (snapshot.configurations ? notices[snapshot.configurations.notice] : '');
+  async function change(work: () => Promise<ManagementState | ConfigurationsState>, login = false): Promise<boolean> {
+    return !(await changeError(work, login));
+  }
+  function openPage(next: Page) { setError(''); setPage(next); }
+  const configurations = snapshot.configurations;
+  const savedInvalid = configurations?.notice === 'saved-invalid';
+  const readableConfigurations = savedInvalid ? null : configurations;
+  const configError = savedInvalid ? notices['saved-invalid'] : error || (configurations ? notices[configurations.notice] : '');
   return <div className="management-page"><main className="game-shell" data-reduced={preferences.reduced} data-native-chrome={bridge.nativeWindowControls}>
     <header className="game-topbar">
-      <button className="game-logo" onClick={() => setPage('home')}><span>✦</span>Agent Pet</button>
+      <button className="game-logo" onClick={() => openPage('home')}><span>✦</span>Agent Pet</button>
       <div className="game-titlebar-actions">
         {!bridge.nativeWindowControls && <div className="window-controls" role="group" aria-label="窗口操作">
           {([['minimize', '最小化窗口', 'minus'], ['toggle-maximize', '最大化或还原窗口', 'maximize'], ['close', '关闭窗口', 'close']] as const).map(([action, label, icon]) =>
@@ -122,25 +148,41 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
         </div>}
       </div>
     </header>
-    {(windowError || snapshot.error || snapshot.state?.preferenceError) && <p className="app-alert" role="alert">{windowError || snapshot.error || snapshot.state?.preferenceError}<button onClick={() => void store.retry()}>重新读取</button></p>}
-    {modelReadFailed && <p className="app-alert" role="alert">部分宠物模型文件无法读取，暂时显示内置宠物。请重新选择或检查收藏文件。</p>}
+    {(windowError || snapshot.error || snapshot.state?.preferenceError) && <p className="app-alert" role="alert">{windowError || snapshot.error || snapshot.state?.preferenceError}{!windowError && snapshot.error && <button onClick={() => void store.retry()}>重新读取</button>}</p>}
+    {modelReadFailed && <p className="app-alert" role="alert">有宠物模型无法读取，暂时用内置宠物显示。</p>}
     <div className="game-content">
-      <CompanionScene pets={pets} page={page} preferences={preferences} action={action} replay={replay} modelUrl={selectedAsset?.source === 'imported' ? assetModels[selectedAsset.id] : undefined} animations={selectedAsset?.manifest.animations} modelUrls={assetModels} assetAnimations={assetAnimations} onClips={onClips}>
-        <PetsView visible={page === 'pets'} records={snapshot.configurations?.records ?? []} assets={assets} importApi={petAssets} avatarUrls={assetAvatars} selectedAssetId={selectedAsset?.id ?? 'starter'} name={preferences.petName} clips={clips} action={action} busy={busy} error={error} reduced={preferences.reduced}
+      <CompanionScene pets={pets} page={page} preferences={preferences} action={action} replay={replay} modelUrl={selectedAsset?.source === 'imported' ? assetModels[selectedAsset.id] : undefined} animations={selectedAsset?.manifest.animations} modelUrls={assetModels} assetAnimations={assetAnimations} onClips={onClips}
+        emptyHome={<EmptyHome state={snapshot.configurations} readFailed={!!snapshot.error} openPage={openPage} />}>
+        <PetsView visible={page === 'pets'} records={readableConfigurations?.records ?? null} assets={assets} importApi={petAssets} avatarUrls={assetAvatars} selectedAssetId={selectedAsset?.id ?? 'starter'} name={preferences.petName} clips={clips} action={action} busy={busy} error={error} reduced={preferences.reduced}
           onName={petName => change(() => bridge.updatePreferences({ petName }))} onSelectAsset={id => { setSelectedAssetId(id); void change(() => bridge.updatePreferences({ petAssetId: id })); }} onBind={(id, pet) => void change(() => bridge.configurations.bindPet(id, pet))}
-          onRemoveAsset={async id => { try { await petAssets.remove(id); if (selectedAssetId === id) setSelectedAssetId('starter'); setWindowError(''); return true; } catch (cause) { setWindowError(cause instanceof Error ? cause.message : '宠物删除失败，请先解除绑定。'); return false; } }}
+          onOpenConnections={() => openPage('connections')}
+          onRemoveAsset={async id => {
+            setError('');
+            try {
+              const result = await petAssets.remove(id);
+              if ('reason' in result) {
+                setError(result.reason === 'in-use' ? '还有 Agent 在用这只宠物。请先解除绑定。' : '无法确认哪些 Agent 在用这只宠物，没有删除。');
+                return false;
+              }
+              if (selectedAssetId === id) setSelectedAssetId('starter');
+              return true;
+            } catch { setError('未能确认这只宠物是否已删除。'); return false; }
+          }}
           onAction={value => { setAction(value); setReplay(previous => previous + 1); }} />
       </CompanionScene>
-      <ConnectionsView visible={page === 'connections'} state={snapshot.configurations} bridge={bridge} run={change} busy={busy || !!snapshot.configurations?.busy} error={configError} />
-      <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error}
+      <ConnectionsView visible={page === 'connections'} state={readableConfigurations} loading={!configurations && !snapshot.error} bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
+      <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error} onReadState={() => { setError(''); void store.retry(); }}
         onChange={(patch: PreferencePatch) => void change(() => bridge.updatePreferences(patch))} onLogin={enabled => void change(() => bridge.setLogin(enabled), true)}
-        onReset={async () => {
+        onReset={async turnOffLogin => {
           const { schemaVersion: _, petName: __, ...defaults } = defaultPreferences;
-          const saved = await change(() => bridge.updatePreferences(defaults));
-          if (!saved) throw new Error('偏好恢复失败，请检查应用数据目录并重试。');
-          if (snapshot.state?.login.supported) { const login = await change(() => bridge.setLogin(false), true); if (!login) throw new Error('偏好已恢复，但系统登录项未恢复，请重试。'); }
+          const problem = await changeError(() => bridge.updatePreferences(defaults));
+          if (problem) throw new Error(problem);
+          if (turnOffLogin) {
+            const loginProblem = await changeError(() => bridge.setLogin(false), true);
+            if (loginProblem) throw new Error(`其他设置已恢复。${loginProblem}`);
+          }
         }} onOpenProject={() => void bridge.openProject().catch(() => setError('无法打开项目链接。'))} />
     </div>
-    <footer className="game-dock"><nav className="dock-tabs" role="tablist" aria-label="页面导航" style={{ '--dock-index': pages.findIndex(value => value[0] === page) } as CSSProperties}>{<span className="dock-tab-slider" aria-hidden="true" />}{pages.map(([id, icon, label]) => <button key={id} className={`dock-tab ${page === id ? 'active' : ''}`} role="tab" aria-selected={page === id} onClick={() => { setPage(id); setError(''); }}><Icon name={icon} /><small>{label}</small></button>)}</nav></footer>
+    <footer className="game-dock"><nav className="dock-tabs" role="tablist" aria-label="页面导航" style={{ '--dock-index': pages.findIndex(value => value[0] === page) } as CSSProperties}>{<span className="dock-tab-slider" aria-hidden="true" />}{pages.map(([id, icon, label]) => <button key={id} className={`dock-tab ${page === id ? 'active' : ''}`} role="tab" aria-selected={page === id} onClick={() => openPage(id)}><Icon name={icon} /><small>{label}</small></button>)}</nav></footer>
   </main></div>;
 }

@@ -10,7 +10,7 @@ export function claudeConnectionSummary(state: ClaudeConnectionState | undefined
   const normal = state?.mode === 'normal-start';
   switch (state?.status) {
     case 'observing': return { title: normal ? '已连接' : '观察已连接', tone: 'online' };
-    case 'waiting': return { title: '等待启动', tone: 'waiting' };
+    case 'waiting': return { title: '等待 Claude 会话', tone: 'waiting' };
     case 'disabled': return { title: '已暂停', tone: 'quiet' };
     case 'disconnected': return { title: '已断开', tone: 'quiet' };
     case 'failed': return { title: '连接需要处理', tone: 'error' };
@@ -20,8 +20,8 @@ export function claudeConnectionSummary(state: ClaudeConnectionState | undefined
 
 const notices: Record<ClaudeConnectionState['notice'], string> = {
   none: '', 'choose-executable': '请选择 Claude Code 程序。',
-  'unsupported-installation': '无法核验程序身份或入口。请选择以 bin/claude.exe 为入口的 Claude Code npm 安装。',
-  'hooks-disabled': 'Hooks 已禁用。若要接收会话事件，请在所选配置中启用 Hooks 后重试。',
+  'unsupported-installation': '无法确认这个 Claude 程序。请选择 npm 安装里的 bin/claude.exe。',
+  'hooks-disabled': '这个配置关闭了 Hooks。开启后才能接收会话消息。',
   'changed-executable': '程序入口已改指其他安装。请重新选择 Claude 程序。',
   'skills-plugin-too-old': '此版本不支持自动加载 skills 目录中的插件。请选择 Claude Code 2.1.157 或更高版本。',
   'skills-plugin-unverified': '无法核实此安装是否支持自动加载 skills 目录中的插件。请检查 Claude Code 的 npm 安装后重试。',
@@ -30,7 +30,7 @@ const notices: Record<ClaudeConnectionState['notice'], string> = {
   'save-failed': '未能确认保存成功。',
   'start-failed': '无法开始观察。',
   'resume-required': '',
-  retained: '连接材料已保留，正在运行的 Claude Code 不受影响。',
+  retained: '未能完整移除 Claude 连接。',
   disabled: '',
   disconnected: '',
   'saved-invalid': '无法核实连接记录或已登记的 Hooks。请检查所选配置后重连。',

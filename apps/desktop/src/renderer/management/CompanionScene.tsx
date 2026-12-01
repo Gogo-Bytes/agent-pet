@@ -11,9 +11,9 @@ import type { PetAnimations } from '@agent-pet/pet-runtime';
 import './scene.css';
 
 /** Home and pet audition share one persistent Canvas and the same configuration projection. */
-export function CompanionScene({ pets, page, preferences, action, replay, modelUrl, animations, modelUrls, assetAnimations, onClips, children }: {
+export function CompanionScene({ pets, page, preferences, action, replay, modelUrl, animations, modelUrls, assetAnimations, onClips, emptyHome, children }: {
   pets: HomePet[]; page: string; preferences: Preferences; action: string; replay: number; modelUrl?: string | undefined; animations?: PetAnimations | undefined; modelUrls?: Record<string, string> | undefined; assetAnimations?: Record<string, PetAnimations> | undefined;
-  onClips: (clips: string[]) => void; children: ReactNode;
+  onClips: (clips: string[]) => void; emptyHome: ReactNode; children: ReactNode;
 }) {
   const [selection, setSelection] = useState<{ id: string; sequence: number } | null>(null);
   const selectionSequence = useRef(0);
@@ -49,7 +49,7 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
   }
   return <section ref={surface} className="companion-scene" hidden={!visible} aria-label="宠物场景" data-focused={!!active} data-scene={editing ? 'pet' : 'home'}
     onKeyDown={event => { if (event.key === 'Escape' && active) { event.stopPropagation(); overview(true); } }}>
-    <PetSceneBoundary assetKey={assetKey} fallback={<div className="scene-message" role="alert"><p>宠物加载失败，请切换其他宠物或重新加载。</p><button className="cfg-secondary" onClick={() => location.reload()}>重新加载</button></div>}>
+    <PetSceneBoundary assetKey={assetKey} fallback={<div className="scene-message" role="alert"><p>没能显示宠物。</p><button className="cfg-secondary" onClick={() => location.reload()}>重新加载</button></div>}>
       <Canvas camera={{ position: [0, 4.5, 10], fov: 38 }} dpr={preferences.resolution / 100}
         gl={{ alpha: true, antialias: true }} frameloop="never" onPointerMissed={() => overview()}>
         <PreferenceRenderLoop active={visible && (!preferences.pauseHidden || documentVisible)} fps={preferences.fps} />
@@ -58,14 +58,14 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
         {editing ? <PetPreviewScene action={action} replay={replay} reduced={reduced || !documentVisible} onReady={ready} modelUrl={modelUrl} animations={animations} />
           : <HomeScene pets={pets} focused={focused} selection={selection} interactive={visible && documentVisible} reduced={reduced || !visible || !documentVisible} onFocus={select} onReady={ready} modelUrls={modelUrls} animations={assetAnimations} />}
       </Canvas>
+      {page === 'home' && !pets.length && <div className="home-scene-empty">{emptyHome}</div>}
     </PetSceneBoundary>
     {editing ? children : <>
       {active && <><div className="pet-identity home-focus-info" role="status"><span className="identity-agent">{active.agent}</span><h1>{active.name}</h1><span className="identity-status">{active.status}</span><small>{active.configuration}</small></div>
         <GlassButton className="home-overview" onClick={() => overview(true)}><Icon name="left" />返回全景</GlassButton></>}
       {!!pets.length && <div className="scene-keyboard" aria-label="选择在线宠物">{pets.map(pet => <button key={pet.id} data-focus-id={pet.id} aria-pressed={focused === pet.id}
         aria-label={`聚焦 ${pet.agent} 的${pet.name}（${pet.configuration}）`} onClick={() => select(pet.id)}>{pet.agent} · {pet.configuration}</button>)}</div>}
-      {pets.length && !active && loading ? <p role="status">正在加载内置宠物…</p> : !pets.length ?
-        <div className="home-scene-empty"><h1>还没有在线宠物</h1></div> : null}
+      {!!pets.length && !active && loading && <p role="status">正在加载宠物…</p>}
     </>}
   </section>;
 }

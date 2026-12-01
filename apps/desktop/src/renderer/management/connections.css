@@ -136,7 +136,7 @@
 .cfg-connection-status>.cfg-primary{flex:none;min-width:108px;white-space:nowrap}
 .cfg-status-badge.cfg-connection-online{color:#437a61;background:#e5efe9}.cfg-status-badge.cfg-connection-waiting{color:#867043;background:#f3efdf}.cfg-status-badge.cfg-connection-error{color:#9d4b6b;background:#f5e8ee}
 .cfg-connection-notice{width:100%;color:#8c4e68;font-size:12px;line-height:1.8}.cfg-connection-notice details{margin-top:8px}
-.cfg-operation-help{width:100%;color:var(--menu-muted)}.cfg-operation-help summary,.cfg-connection-notice summary{cursor:pointer;color:#76658f;font-size:12px}.cfg-operation-help p{margin-top:10px}
+.cfg-connection-notice summary{cursor:pointer;color:#76658f;font-size:12px}
 .cfg-more-options{border-top:1px solid var(--menu-line)}
 .cfg-more-options>summary{display:flex;align-items:center;gap:10px;min-height:48px;list-style:none;cursor:pointer;font-size:12px;color:#81758e}
 .cfg-more-options>summary::-webkit-details-marker{display:none}.cfg-more-options>summary>.ui-icon{width:14px;height:14px;transition:transform .16s}
@@ -153,7 +153,6 @@
 
 /* Short confirmations size to their contents; only the body scrolls when necessary. */
 .cfg-compact-dialog{width:min(480px,calc(100vw - 32px))}.cfg-compact-dialog .cfg-dialog-body{height:auto;flex:0 1 auto;padding:20px 26px 24px;font-size:13px}.cfg-compact-dialog .cfg-dialog-body>p:first-child{margin-top:0}.cfg-compact-dialog .cfg-dialog-body>details{margin-top:16px}.cfg-compact-dialog .cfg-dialog-title h2{font-size:20px}
-.cfg-hook-addition{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.6}
 .cfg-file-changes{margin:16px 0;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
 .cfg-file-root{display:block;color:var(--menu-muted)}
 .cfg-file-changes ul{margin:8px 0 0;padding-left:20px;border-left:2px solid var(--menu-line);list-style:none}

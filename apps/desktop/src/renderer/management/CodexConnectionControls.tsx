@@ -2,7 +2,14 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { CodexConnectionState } from '../../shared/codex-connection.js';
 import { Dialog } from './components/Dialog.js';
+import { ConnectionConsent } from './components/ConnectionConsent.js';
 import { Icon } from './components/icons.js';
+const triggerNames: Readonly<Record<string, string>> = {
+  SessionStart: '会话开始', SessionEnd: '会话结束', UserPromptSubmit: '提交消息',
+  PreToolUse: '调用工具前', PostToolUse: '调用工具后', PermissionRequest: '请求权限',
+  Stop: '本轮准备结束', Interrupt: '本轮中断', PreCompact: '压缩上下文前', PostCompact: '压缩上下文后',
+};
+
 export function codexConnectionSummary(state: CodexConnectionState | undefined): { title: string; tone: 'online' | 'waiting' | 'quiet' | 'error' } {
   switch (state?.status) {
     case 'observing': return { title: '已连接', tone: 'online' };
@@ -61,12 +68,14 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
     {state?.status === 'waiting' && <p>在 Codex 中审核 <code>/hooks</code></p>}
     {visible && preview && <Dialog label={`连接 ${record.name}`} className="cfg-page cfg-dialog cfg-compact-dialog" initialFocusRef={cancelButton} onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
       <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name="command" /></span><h2>连接「{record.name}」</h2></div><button className="cfg-dialog-close" aria-label="关闭连接预览" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
-        <section className="cfg-dialog-body"><code className="cfg-file-path" title={preview.path}>{preview.path}</code><p>{preview.canApply ? `追加 ${preview.events.length} 条通知` : '请检查文件格式、权限、禁用设置或已有条目。'}</p>
-          {preview.canApply && preview.addition && <>
-            <details className="cfg-operation-help"><summary>通知内容</summary><p>{preview.events.join('、')}</p>
-              <pre className="cfg-hook-addition">{JSON.stringify(preview.addition, null, 2)}</pre>
-            </details>
-          </>}
+        <section className="cfg-dialog-body">
+          <ConnectionConsent target={preview}>
+            {preview.addition && <>
+              <p>新增 {preview.events.length} 条观察规则：{preview.events.map(event => triggerNames[event] ?? event).join('、')}。</p>
+              {preview.addition.hooks.map((hook, index) => <p key={index}>每条规则运行本地观察命令（超时 {hook.timeout} 秒）：{hook.command}</p>)}
+            </>}
+          </ConnectionConsent>
+          {!preview.canApply && <p role="alert">无法安全添加规则。请检查 Hooks 配置和文件权限。</p>}
           {error && <p role="alert">{error}</p>}
         </section><footer className="cfg-dialog-footer"><div><button ref={cancelButton} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>取消</button><button className="cfg-primary" disabled={disabled || !preview.canApply} onClick={() => void run(() => api.confirm(record.id, preview.id))}>{disabled ? '正在保存…' : '连接'}</button></div></footer>
       </div>

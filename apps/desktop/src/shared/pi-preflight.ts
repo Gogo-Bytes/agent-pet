@@ -15,7 +15,7 @@ export const findingText: Record<Finding, string> = {
 export interface InstallationCandidate {
   id: string;
   path: string;
-  compatibility: 'verified-0.85.1' | 'unverified';
+  compatibility: 'verified-layout' | 'verified-0.85.1' | 'unverified';
   version: string | null;
 }
 export interface TargetCandidate { path: string; source: 'default' | 'chosen' }

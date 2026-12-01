@@ -1,7 +1,6 @@
 # Agent Pet pi extension
 
-Self-contained, opt-in passive extension for the local legacy bridge. The supported
-surface is **pi0.85.1 TUI**, not SDK/RPC or all forks/versions. Main and this extension
+Self-contained, opt-in passive extension for the local TUI bridge. Discovery checks the package identity, declared entry point and `.pi` configuration layout, not a release line. An installation preview is not evidence of a session or optional event. Observations below are version-specific, not SDK/RPC guarantees. Main and this extension
 never start/resume/control pi, read Session JSONL, register production tools/commands or
 modify Agent messages. Current priorities: [MVP](../../docs/MVP-EXECUTION-PLAN.md).
 
@@ -53,7 +52,9 @@ Old artifacts without durable ownership are never adopted.
 Default `~/.pi/agent` is only a candidate. `PI_CODING_AGENT_DIR` selects the actual
 config root; session/package directories are not equivalent. GUI environment/installation
 metadata cannot prove the user's active root. Multiple installations can share one target;
-multiple targets remain independent configurations.
+multiple targets remain independent configurations. For scan-initiated setup, the preview
+shows the resolved CLI and confirmation rechecks it, even if a replacement has the same
+version. This check belongs to that preview, not to manual deployment or listener restore.
 
 0.85.1 automatically discovers user extensions, but a root extensions/index or manifest
 entry can suppress sibling discovery; ignore/exclusion rules, --no-extensions and project

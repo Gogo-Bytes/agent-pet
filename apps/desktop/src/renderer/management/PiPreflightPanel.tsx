@@ -37,7 +37,7 @@ export function PiPreflightPanel({ api }: { api: PiPreflightApi }) {
         <RadioGroup.Root name="pi-installation" aria-labelledby="pi-installation-label"
           value={state.selectedInstallation ?? ''} onValueChange={id => { void run(() => api.selectInstallation(id)); }}>
           {state.installations.map(candidate => <RadioGroup.Item key={candidate.id} value={candidate.id} className="preflight-candidate">
-            <Text as="span">{candidate.path}<br />{candidate.compatibility === 'verified-0.85.1' ? '标准 pi 0.85.1 元数据已核实（非签名验证）' : `未验证 / 待支持${candidate.version ? ` · ${candidate.version}` : ''}`}</Text>
+            <Text as="span">{candidate.path}<br />{candidate.compatibility === 'verified-layout' ? `标准 pi ${candidate.version} 元数据已核实（非签名验证）` : `未验证 / 待支持${candidate.version ? ` · ${candidate.version}` : ''}`}</Text>
           </RadioGroup.Item>)}
         </RadioGroup.Root>
         <Heading as="h4" size="3">配置目标（agentDir）</Heading>
@@ -55,7 +55,7 @@ export function PiPreflightPanel({ api }: { api: PiPreflightApi }) {
               {state.inspection.findings.map(code => <Text asChild key={code}><li>{findingText[code]}</li></Text>)}
             </ul></Box> : <Callout.Text>有限检查未发现上述冲突；不是安装或加载保证。</Callout.Text>}
           </Callout.Root>
-          {selected?.compatibility !== 'verified-0.85.1' && <Text as="p" mt="3">尚未选定已核实的标准 pi 0.85.1 安装；兼容性待确认。</Text>}
+          {selected?.compatibility !== 'verified-layout' && <Text as="p" mt="3">尚未选定已核实的标准 pi 安装；兼容性待确认。</Text>}
         </section></Box>}
       </>}
     </Flex>

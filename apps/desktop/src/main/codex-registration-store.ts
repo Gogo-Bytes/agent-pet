@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { readPrivateFile, verifyPrivateDirectory } from '../../../../integrations/hook-runtime/private-activation.js';
 import { validCodexHookOwnership, type CodexHookOwnership } from './codex-user-hook.js';
-export type CodexRegistration = { schemaVersion: 1; configurationId: string; target: string; executable: string;
+export type CodexRegistration = { schemaVersion: 1; configurationId: string; target: string; executable: string; cli?: string;
   disabled: boolean; removed: boolean; ownership: CodexHookOwnership; original: string | null };
 const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 /** App-private ownership and original hook evidence. Never restore the original over later edits. */
@@ -25,7 +25,8 @@ export class CodexRegistrationStore {
       const value: unknown = JSON.parse(bytes.toString('utf8'));
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
       const v = value as CodexRegistration;
-      if (Object.keys(v).sort().join(',') !== 'configurationId,disabled,executable,original,ownership,removed,schemaVersion,target' ||
+      if (Object.keys(v).sort().join(',') !== ('cli' in v ? 'cli,' : '') + 'configurationId,disabled,executable,original,ownership,removed,schemaVersion,target' ||
+          ('cli' in v && (typeof v.cli !== 'string' || !v.cli.startsWith('/') || v.cli.length > 4096)) ||
           v.schemaVersion !== 1 || v.configurationId !== this.id || v.target !== this.target ||
           typeof v.executable !== 'string' || !v.executable.startsWith('/') || v.executable.length > 4096 ||
           typeof v.disabled !== 'boolean' || typeof v.removed !== 'boolean' || (v.removed && !v.disabled) ||
@@ -39,10 +40,10 @@ export class CodexRegistrationStore {
     try { verifyPrivateDirectory(dirname(this.directory)); fs.mkdirSync(this.directory, { mode: 0o700 });
       this.commit(value, false); return !!this.read(); } catch { this.error = true; return false; }
   }
-  update(disabled: boolean, removed = false): boolean {
+  update(disabled: boolean, removed = false, binding?: Pick<CodexRegistration, 'executable' | 'cli'>): boolean {
     if (this.error) return false;
     const saved = this.read(); if (!saved) return false;
-    try { this.commit({ ...saved, disabled, removed }, true, this.sources.get(saved)); return !!this.read(); }
+    try { this.commit({ ...saved, ...binding, disabled, removed }, true, this.sources.get(saved)); return !!this.read(); }
     catch { this.error = true; return false; }
   }
   private commit(value: CodexRegistration, replacing: boolean, validatedSource?: Buffer) {

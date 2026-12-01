@@ -10,11 +10,12 @@ import type { PreflightState } from '../shared/pi-preflight.js';
 import type { PiConnectionState } from '../shared/pi-connection.js';
 import { PiTemporaryDeployment, type TemporaryDeploymentPreview, type TemporaryDeploymentReceipt } from './pi-temp-deployment.js';
 
+import { recheckPiInstallation, type DetectedPiInstallation } from './pi-preflight-files.js';
 import { PiConnectionStore, sameIdentity, type SavedConnection } from './pi-connection-store.js';
 import { saveStat, type SavedStat } from './pi-temp-deployment.js';
 
 type Plan = { id: string; revision: number; deployment: PiTemporaryDeployment; preview: TemporaryDeploymentPreview;
-  config: PiBridgeConfig; root: string };
+  installation?: DetectedPiInstallation; config: PiBridgeConfig; root: string };
 
 /** One explicit desktop deployment, with optional host-only durable ownership. Never adopts/replaces an env bridge or old artifact. */
 export class PiConnection {
@@ -112,7 +113,7 @@ export class PiConnection {
     const current = this.options.target();
     return current.revision === revision && current.target.source === 'chosen' && current.target.path === path;
   }
-  preview(): Promise<PiConnectionState> {
+  preview(installation?: DetectedPiInstallation): Promise<PiConnectionState> {
     // Even a repeated preview invalidates the previous confirmation; work remains single-flight.
     this.invalidate();
     if (!this.state.canConfigure || this.closed) return Promise.resolve(this.snapshot());
@@ -133,8 +134,8 @@ export class PiConnection {
           deployment.cancel(preview); return;
         }
         const id = randomUUID();
-        this.plan = { id, revision: target.revision, deployment, preview, config, root };
-        this.state.preview = { id, target: preview.target, path: preview.path, action: preview.action,
+        this.plan = { id, revision: target.revision, deployment, preview, config, root, ...(installation && { installation }) };
+        this.state.preview = { id, ...(installation && { executable: installation.executable }), target: preview.target, path: preview.path, action: preview.action,
           findings: preview.findings, createDirectories: preview.createDirectories };
       } catch { if (generation === this.generation) this.state.notice = 'preview-failed'; }
     });
@@ -150,6 +151,11 @@ export class PiConnection {
     this.plan = undefined; this.state.preview = null;
     const generation = this.generation;
     return this.run(async () => {
+      if (plan.installation) {
+        const result = await recheckPiInstallation(plan.installation);
+        if (generation !== this.generation || this.closed || !this.targetMatches(plan.revision, plan.preview.target.path)) { plan.deployment.cancel(plan.preview); return; }
+        if (result !== 'current') { plan.deployment.cancel(plan.preview); this.state.notice = result; return; }
+      }
       try {
         await mkdir(plan.root, { mode: 0o700 }); // exclusive; EEXIST is never permission to unlink/adopt
         const stat = await lstat(plan.root);

@@ -13,10 +13,14 @@ export function codexConnectionSummary(state: CodexConnectionState | undefined):
   }
 }
 const notices: Record<CodexConnectionState['notice'], string> = {
-  none: '', 'rescan-required': '请重新扫描 Codex 安装，然后继续连接。', 'unsupported-installation': '当前仅支持已验证的 Codex standalone 0.163.0 安装。',
+  none: '', 'rescan-required': '请重新扫描 Codex 安装，然后继续连接。', 'unsupported-installation': '无法核验 Codex 程序入口。请检查安装后重新扫描。',
+  'host-missing': '所选配置缺少共享 app-server 程序。请检查宿主安装，或重新扫描并只连接 standalone。',
+  'host-unverified': '无法核验共享 app-server 的程序身份。请检查宿主入口和权限后重新扫描。',
+  'hook-profile-changed': '新宿主需要不同的 Hooks。请保留原连接，或移除后重新设置。',
+  'hooks-disabled': 'Hooks 已禁用。若要接收会话事件，请在所选配置中启用 Hooks 后重试。',
   'preview-failed': '无法检查连接设置。', 'stale-preview': '预览已失效，请重新查看设置。',
   'save-failed': '未能确认保存成功。',
-  'saved-invalid': '',
+  'saved-invalid': '无法核验已登记的程序或 Hooks。请核对配置；如已更换程序，请重新设置连接。',
   retained: '未能完整移除连接。',
 };
 export function CodexConnectionControls({ record, api, run, busy, visible, error, statusHeadingRef, onScan }: {
@@ -25,7 +29,7 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
 }) {
   const state = record.codex, preview = state?.preview;
   const summary = codexConnectionSummary(state), disabled = busy || !!state?.busy;
-  const needsScan = state?.notice === 'rescan-required' || state?.notice === 'unsupported-installation';
+  const needsScan = state?.notice === 'rescan-required' || state?.notice === 'unsupported-installation' || state?.notice === 'host-missing' || state?.notice === 'host-unverified';
   const cancelButton = useRef<HTMLButtonElement>(null), configureButton = useRef<HTMLButtonElement>(null);
   const previousPreview = useRef<string | null>(null), pendingFocus = useRef<'preview' | 'return' | null>(null);
   useEffect(() => {
@@ -55,20 +59,21 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
   return <div className="cfg-deployment" data-quiet={state?.status === 'observing'}>
     <div className={`cfg-connection-status cfg-connection-${summary.tone}`}>
       {state?.canConfigure && !preview && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={needsScan ? onScan : openPreview}>{needsScan ? '重新扫描' : '设置连接'}</button>}
+      {state?.canRebind && <button className="cfg-secondary" disabled={disabled} onClick={onScan}>更换 Codex 程序</button>}
       {state?.canResume && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.resume(record.id))}>{state.status === 'disabled' ? '继续连接' : '重新连接'}</button>}
     </div>
     {state && notices[state.notice] && <p role="alert">{notices[state.notice]}</p>}
     {state?.status === 'waiting' && <p>在 Codex 中审核 <code>/hooks</code></p>}
     {visible && preview && <Dialog label={`连接 ${record.name}`} className="cfg-page cfg-dialog cfg-compact-dialog" initialFocusRef={cancelButton} onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
       <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name="command" /></span><h2>连接「{record.name}」</h2></div><button className="cfg-dialog-close" aria-label="关闭连接预览" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
-        <section className="cfg-dialog-body"><code className="cfg-file-path" title={preview.path}>{preview.path}</code><p>{preview.canApply ? `追加 ${preview.events.length} 条通知` : '请检查文件格式、权限、禁用设置或已有条目。'}</p>
+        <section className="cfg-dialog-body">{preview.previous && <><span>原程序</span>{preview.previous.map(path => <code key={path} className="cfg-file-path">{path}</code>)}<span>新程序</span></>}{preview.cli && preview.cli !== preview.executable && <code className="cfg-file-path">{preview.cli}</code>}<code className="cfg-file-path">{preview.executable}</code><code className="cfg-file-path" title={preview.path}>{preview.path}</code><p>{preview.previous ? '仅更新连接回执和激活文件，不改动 Hooks。' : preview.canApply ? `追加 ${preview.events.length} 条通知` : preview.hooksDisabled ? notices['hooks-disabled'] : '无法安全追加 Hooks。请检查文件格式、权限或已有条目。'}</p>
           {preview.canApply && preview.addition && <>
             <details className="cfg-operation-help"><summary>通知内容</summary><p>{preview.events.join('、')}</p>
               <pre className="cfg-hook-addition">{JSON.stringify(preview.addition, null, 2)}</pre>
             </details>
           </>}
           {error && <p role="alert">{error}</p>}
-        </section><footer className="cfg-dialog-footer"><div><button ref={cancelButton} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>取消</button><button className="cfg-primary" disabled={disabled || !preview.canApply} onClick={() => void run(() => api.confirm(record.id, preview.id))}>{disabled ? '正在保存…' : '连接'}</button></div></footer>
+        </section><footer className="cfg-dialog-footer"><div><button ref={cancelButton} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>取消</button><button className="cfg-primary" disabled={disabled || !preview.canApply} onClick={() => void run(() => api.confirm(record.id, preview.id))}>{disabled ? '正在保存…' : preview.previous ? '更换并重连' : '连接'}</button></div></footer>
       </div>
     </Dialog>}
   </div>;

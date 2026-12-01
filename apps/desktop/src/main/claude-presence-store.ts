@@ -218,11 +218,11 @@ export class ClaudePresenceStore {
       this.syncRoot(); this.value = receipt; this.assertState(); return true;
     } catch { this.failed = true; this.value = null; return false; }
   }
-  replaceActivation(text: string, disabled: boolean): boolean {
+  replaceActivation(text: string, disabled: boolean, executable = this.value?.executable): boolean {
     if (this.failed) return false;
     try {
-      if (!this.value || typeof text !== 'string' || typeof disabled !== 'boolean') throw new Error();
-      const next: Receipt = { ...this.value, disabled, files: { ...this.value.files, 'activation.json': hash(text) } };
+      if (!this.value || !validExecutable(executable) || typeof text !== 'string' || typeof disabled !== 'boolean') throw new Error();
+      const next: Receipt = { ...this.value, executable, disabled, files: { ...this.value.files, 'activation.json': hash(text) } };
       const receipt = this.receiptText(next);
       this.ensureSize({ 'activation.json': text, 'receipt.json': receipt });
       this.replace('activation.json', text); this.replace('receipt.json', receipt); this.value = next; return true;

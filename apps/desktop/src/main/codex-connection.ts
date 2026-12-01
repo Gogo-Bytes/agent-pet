@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { SessionObservation } from '@agent-pet/domain';
@@ -23,8 +24,9 @@ export class CodexConnection {
   private observer: CodexNormalObserver | undefined;
   private readonly runtimeDirectory: string;
   private readonly listeners = new Set<() => void>();
+  private shared = false;
   private discover: (() => Promise<string | null>) | undefined;
-  private plan: { id: string; cli: string; executable: string; source: string; hook: CodexHookPlan } | undefined;
+  private plan: ({ id: string; cli: string; executable: string } & ({ source: string; hook: CodexHookPlan } | { previous: string; previousCli?: string })) | undefined;
   private status: CodexConnectionState['status'] = 'not-configured';
   private notice: CodexConnectionState['notice'] = 'rescan-required';
   private busy = false; private closed = false; private configured = false; private generation = 0; private revision = 0;
@@ -41,8 +43,11 @@ export class CodexConnection {
       current?.status === 'observing' ? 'observing' : this.status === 'observing' ? 'waiting' : this.status : this.status,
       configured: this.configured, busy: this.busy, observedSessions: current?.observedSessions ?? 0,
       notice: this.notice, canConfigure: !this.closed && !this.busy && !this.configured && !this.store.error,
+      canRebind: !this.closed && !this.busy && this.configured && this.status === 'disabled' && !this.store.error,
       canResume: !this.closed && !this.busy && this.configured && !this.observer && !this.store.error,
-      preview: this.plan ? { id: this.plan.id, executable: this.plan.executable, path: this.plan.hook.path,
+      preview: this.plan && 'previous' in this.plan ? { id: this.plan.id, cli: this.plan.cli, executable: this.plan.executable,
+        previous: [...new Set([this.plan.previousCli ?? this.plan.previous, this.plan.previous])], path: join(this.options.targetDirectory, 'hooks.json'), exists: true,
+        canApply: true, events: [], addition: null } : this.plan ? { id: this.plan.id, cli: this.plan.cli, hooksDisabled: !!this.plan.hook.hooksDisabled, executable: this.plan.executable, path: this.plan.hook.path,
         exists: this.plan.hook.exists, canApply: this.plan.hook.canApply, events: [...eventsForCodexHost(this.plan.executable)], addition: this.plan.hook.addition } : null };
   }
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
@@ -54,14 +59,16 @@ export class CodexConnection {
     const expected = JSON.parse(this.document(executable)) as { hooks: { SessionStart: { hooks: { command: string }[] }[] } };
     return command === expected.hooks.SessionStart[0]!.hooks[0]!.command;
   }
-  private createObserver(executable: string) {
-    return new CodexNormalObserver({ ...this.options, directory: this.runtimeDirectory, executable,
+  private host(cli: string) { return resolveCodexHostExecutable(cli, this.options.targetDirectory, this.shared, this.options.inspectExecutable); }
+  private createObserver(executable: string, cli?: string) {
+    return new CodexNormalObserver({ ...this.options, directory: this.runtimeDirectory, executable, standaloneExecutable: cli !== executable ? cli : undefined,
       onChange: () => { if (!this.closed) this.emit(); } });
   }
   /** Main-owned discovery evidence, rechecked on retries and before any installation writes. */
-  async preview(discover?: () => Promise<string | null>): Promise<CodexConnectionState> {
-    if (!this.snapshot().canConfigure) return this.snapshot();
-    if (discover) this.discover = discover;
+  async preview(discover?: () => Promise<string | null>, shared = false): Promise<CodexConnectionState> {
+    const state = this.snapshot();
+    if (!state.canConfigure && !(state.canRebind && discover)) return state;
+    if (discover) { this.discover = discover; this.shared = shared; }
     const generation = ++this.generation; this.plan = undefined; this.busy = true; this.notice = 'none'; this.emit();
     try {
       const chosen = await this.discover?.();
@@ -69,15 +76,28 @@ export class CodexConnection {
       if (!chosen) { this.notice = 'rescan-required'; return this.snapshot(); }
       const inspect = this.options.inspectExecutable ?? inspectCodexExecutable;
       const cli = inspect(chosen);
-      const executable = cli && resolveCodexHostExecutable(cli, this.options.targetDirectory, this.options.inspectExecutable);
-      if (!cli || !executable) { this.notice = 'unsupported-installation'; return this.snapshot(); }
+      if (!cli) { this.notice = 'unsupported-installation'; return this.snapshot(); }
+      const host = this.host(cli);
+      if ('reason' in host) { this.notice = host.reason; return this.snapshot(); }
+      const { executable } = host;
+      if (state.canRebind) {
+        const saved = this.store.read();
+        if (!saved?.disabled || saved.removed || !this.validOwnership(saved.ownership.command, saved.executable)) { this.notice = 'saved-invalid'; return this.snapshot(); }
+        if (this.document(saved.executable) !== this.document(executable)) { this.notice = 'hook-profile-changed'; return this.snapshot(); }
+        const status = inspectCodexUserHook(saved.ownership, eventsForCodexHost(executable));
+        if (status !== 'current') { this.notice = status; return this.snapshot(); }
+        this.plan = { id: randomUUID(), cli, executable, previous: saved.executable, ...(saved.cli ? { previousCli: saved.cli } : {}) };
+        return this.snapshot();
+      }
       const hook = prepareCodexUserHook(this.options.targetDirectory, this.document(executable), eventsForCodexHost(executable));
       const { nativeHook: source } = await this.options.runtimeAssets();
       if (this.closed || generation !== this.generation) return this.snapshot();
       if (!source || Buffer.byteLength(source) > 512 * 1024) throw new Error();
       const current = await this.discover?.();
       if (this.closed || generation !== this.generation) return this.snapshot();
-      if (current !== chosen || inspect(chosen) !== cli || resolveCodexHostExecutable(cli, this.options.targetDirectory, this.options.inspectExecutable) !== executable) {
+      const checked = this.host(cli);
+      if ('reason' in checked) { this.notice = checked.reason; return this.snapshot(); }
+      if (current !== chosen || inspect(chosen) !== cli || checked.executable !== executable) {
         this.notice = 'rescan-required'; return this.snapshot();
       }
       if (hook.canApply) {
@@ -92,15 +112,24 @@ export class CodexConnection {
   }
   async confirm(id: string): Promise<CodexConnectionState> {
     const plan = this.plan;
-    if (this.closed || this.busy || !plan || plan.id !== id || !plan.hook.canApply || !plan.hook.ownership) {
+    if (this.closed || this.busy || !plan || plan.id !== id || ('hook' in plan && (!plan.hook.canApply || !plan.hook.ownership))) {
       this.notice = 'stale-preview'; return this.emit();
     }
     this.plan = undefined; this.busy = true; const generation = ++this.generation; this.emit();
-    let failure: 'save-failed' | 'rescan-required' = 'save-failed';
+    let failure: CodexConnectionState['notice'] = 'save-failed';
     const revalidate = (chosen: string | null | undefined) => {
       const inspect = this.options.inspectExecutable ?? inspectCodexExecutable;
-      if (!chosen || inspect(chosen) !== plan.cli || resolveCodexHostExecutable(plan.cli, this.options.targetDirectory, this.options.inspectExecutable) !== plan.executable ||
+      const host = this.host(plan.cli);
+      if ('reason' in host) { failure = host.reason; throw new Error(); }
+      if (!chosen || inspect(chosen) !== plan.cli || host.executable !== plan.executable ||
           (this.options.inspectExecutable ?? inspectCodexHostExecutable)(plan.executable) !== plan.executable) { this.discover = undefined; failure = 'rescan-required'; throw new Error(); }
+      if ('previous' in plan) {
+        const saved = this.store.read();
+        if (!saved?.disabled || saved.removed || saved.cli !== plan.previousCli || saved.executable !== plan.previous || !this.validOwnership(saved.ownership.command, saved.executable)) { failure = 'stale-preview'; throw new Error(); }
+        const hook = inspectCodexUserHook(saved.ownership, eventsForCodexHost(plan.executable));
+        if (hook !== 'current') { failure = hook; throw new Error(); }
+        return;
+      }
       const freshness = revalidateCodexUserHook(plan.hook);
       if (freshness === 'stale') { this.discover = undefined; failure = 'rescan-required'; }
       if (freshness !== 'current') throw new Error();
@@ -109,16 +138,25 @@ export class CodexConnection {
       const chosen = await this.discover?.();
       if (this.closed || generation !== this.generation) return this.snapshot();
       revalidate(chosen);
-      if (!this.store.initialize({ schemaVersion: 1, configurationId: this.options.configurationId, target: this.options.targetDirectory,
-        executable: plan.executable, disabled: true, removed: false, ownership: plan.hook.ownership, original: plan.hook.original })) throw new Error();
-      this.configured = true; this.observer = this.createObserver(plan.executable);
+      if ('previous' in plan) {
+        this.observer = this.createObserver(plan.executable, plan.cli);
+        if (!await this.observer.restore({ previous: plan.previous, revalidate: async () => {
+          const current = await this.discover?.();
+          if (this.closed || generation !== this.generation) { failure = 'stale-preview'; throw new Error(); }
+          revalidate(current);
+        } }) || !this.store.update(false, false, { executable: plan.executable, cli: plan.cli })) throw new Error();
+        this.status = 'waiting'; this.notice = 'none'; return this.snapshot();
+      }
+      if (!plan.hook.ownership || !this.store.initialize({ schemaVersion: 1, configurationId: this.options.configurationId, target: this.options.targetDirectory,
+        executable: plan.executable, cli: plan.cli, disabled: true, removed: false, ownership: plan.hook.ownership, original: plan.hook.original })) throw new Error();
+      this.configured = true; this.observer = this.createObserver(plan.executable, plan.cli);
       if (!await this.observer.initialize(plan.source)) throw new Error();
       const current = await this.discover?.();
       if (this.closed || generation !== this.generation) throw new Error();
       revalidate(current);
       if (!applyCodexUserHook(plan.hook) || !this.store.update(false)) throw new Error();
       this.status = 'waiting'; this.notice = 'none';
-    } catch { await this.closeObserver(); this.status = 'failed'; this.notice = failure; }
+    } catch { await this.closeObserver(); this.status = 'previous' in plan && this.store.read()?.disabled ? 'disabled' : 'failed'; this.notice = failure; }
     finally { this.busy = false; this.emit(); }
     return this.snapshot();
   }
@@ -126,16 +164,26 @@ export class CodexConnection {
   async resume(): Promise<CodexConnectionState> {
     if (!this.snapshot().canResume) return this.snapshot();
     this.busy = true; ++this.generation; this.emit();
+    let failure: CodexConnectionState['notice'] = 'saved-invalid';
     try {
       const saved = this.store.read();
-      if (!saved || saved.removed || !this.validOwnership(saved.ownership.command, saved.executable) || !inspectCodexUserHook(saved.ownership, eventsForCodexHost(saved.executable)) ||
-          (this.options.inspectExecutable ?? inspectCodexHostExecutable)(saved.executable) !== saved.executable) throw new Error();
+      if (!saved || saved.removed || !this.validOwnership(saved.ownership.command, saved.executable)) throw new Error();
+      if ((this.options.inspectExecutable ?? inspectCodexHostExecutable)(saved.executable) !== saved.executable) {
+        if (saved.executable.includes('/packages/app-server-daemon/releases/')) {
+          failure = 'host-unverified';
+          try { lstatSync(saved.executable); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') failure = 'host-missing'; }
+        } else failure = 'unsupported-installation';
+        throw new Error();
+      }
+      const hook = inspectCodexUserHook(saved.ownership, eventsForCodexHost(saved.executable));
+      if (hook !== 'current') { failure = hook; throw new Error(); }
+      if (saved.cli && (this.options.inspectExecutable ?? inspectCodexExecutable)(saved.cli) !== saved.cli) throw new Error();
       if (saved.executable === desktopExecutable) await verifyDesktopSignature(desktopExecutable);
       if (this.closed) throw new Error();
-      this.observer = this.createObserver(saved.executable);
+      this.observer = this.createObserver(saved.executable, saved.cli);
       if (!await this.observer.restore() || this.closed || !this.store.update(false)) throw new Error();
       this.status = 'waiting'; this.notice = 'none';
-    } catch { await this.closeObserver(); this.status = 'failed'; this.notice = 'saved-invalid'; }
+    } catch { await this.closeObserver(); this.status = 'failed'; this.notice = failure; }
     finally { this.busy = false; this.emit(); }
     return this.snapshot();
   }

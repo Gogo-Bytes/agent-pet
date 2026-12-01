@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import type { InstallationCandidate, PreflightState } from '../shared/pi-preflight.js';
-import { detectInstallations, discoverScanPaths, identifyInstallation, inspectTarget, limits, ReadBudget } from './pi-preflight-files.js';
+import type { PreflightState } from '../shared/pi-preflight.js';
+import { detectInstallations, discoverScanPaths, identifyInstallation, inspectTarget, limits, ReadBudget, type DetectedPiInstallation } from './pi-preflight-files.js';
 
 export class PiPreflight {
   private state: PreflightState;
@@ -9,7 +9,7 @@ export class PiPreflight {
   private picking = false;
   private controller?: AbortController;
   private closed = false;
-  private detected = new Map<string, InstallationCandidate>();
+  private detected = new Map<string, DetectedPiInstallation>();
   constructor(private readonly options: { home: string; guiPath: string; pick(kind: 'installation' | 'target'): Promise<string | null> }) {
     this.state = { revision: 0, installations: [], selectedInstallation: null,
       target: { path: join(options.home, '.pi/agent'), source: 'default' }, inspection: null, scan: 'not-run', notice: 'none',
@@ -17,10 +17,10 @@ export class PiPreflight {
   }
   snapshot(): PreflightState { return structuredClone(this.state); }
   close(): void { this.closed = true; this.generation++; this.detected.clear(); this.controller?.abort(); }
-  detectedConfiguration(id: string): { installation: InstallationCandidate; targetPath: string } | null {
-    const installation = this.detected.get(id);
-    if (this.closed || this.reading || installation?.compatibility !== 'verified-0.85.1') return null;
-    return { installation: structuredClone(installation), targetPath: join(this.options.home, '.pi/agent') };
+  detectedConfiguration(id: string): (DetectedPiInstallation & { targetPath: string }) | null {
+    const pin = this.detected.get(id);
+    if (this.closed || this.reading || !pin) return null;
+    return { ...structuredClone(pin), targetPath: join(this.options.home, '.pi/agent') };
   }
   private begin(): number {
     if (this.closed) throw new Error('Preflight unavailable');
@@ -53,8 +53,11 @@ export class PiPreflight {
         return { ...result, scan: candidates.limited ? 'limited' as const : result.scan };
       });
       if (generation === this.generation) {
-        this.state.installations = result.installations.map((candidate, index) => ({ ...candidate, id: `scan-${generation}-${index}` }));
-        this.detected = new Map(this.state.installations.map(candidate => [candidate.id, candidate]));
+        this.state.installations = result.installations.map(({ executable, ...candidate }, index) => {
+          const installation = { ...candidate, id: `scan-${generation}-${index}` };
+          if (executable) this.detected.set(installation.id, { installation, executable });
+          return installation;
+        });
         this.state.selectedInstallation = null;
         this.state.scan = this.options.guiPath.length > 32768 || this.options.guiPath.split(':').length > limits.pathEntries ? 'limited' : result.scan;
       }

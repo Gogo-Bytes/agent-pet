@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box, Button, Callout, Card, Flex, Heading, Text } from '@radix-ui/themes';
 import type { PiConnectionApi, PiConnectionState } from '../../shared/pi-connection.js';
+import { connectionNoticeText } from './connection-copy.js';
 import { findingText } from '../../shared/pi-preflight.js';
 
 const statusText: Record<PiConnectionState['status'], string> = {
@@ -10,6 +11,7 @@ const statusText: Record<PiConnectionState['status'], string> = {
 const noticeText: Record<PiConnectionState['notice'], string> = {
   none: '', 'choose-target': '请先用上方原生选择器选择现有 pi 配置目录；默认候选不能直接部署。',
   busy: '前一操作尚未结束。', 'invalid-plan': '预览已失效，请重新预览；未开始本次部署。',
+  'installation-changed': connectionNoticeText['installation-changed'], 'installation-unverified': connectionNoticeText['installation-unverified'],
   'preview-failed': '无法完成预览；未写入或启动连接。', 'stale-plan': '目标在预览后变化；未部署。请检查目标，重启应用后重新选择。',
   'deploy-failed-preserved': '部署失败，可能存在不确定的文件或目录；已保留，不自动删除或重试。',
   'start-failed': '桥接启动失败；若已部署，文件和本次撤回凭证仍保留。',

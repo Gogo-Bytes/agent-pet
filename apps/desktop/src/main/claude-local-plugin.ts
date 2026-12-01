@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import { samePersistedIdentity, withVolumeIdentity } from './durable-file-identity.js';
-import { CLAUDE_USER_HOOK_EVENTS, eventEntry } from './claude-user-hook.js';
+import { readInstallationManifest, supportedClaudeNpmManifest } from './claude-executable.js';
+import { CLAUDE_USER_HOOK_EVENTS, eventEntry, hooksDisabledNotice } from './claude-user-hook.js';
 import { absent, commandValid, directoryPaths, identity, readSource, safeDirectory, sameFile, sameIdentity, scan, uid, validDirectory, type Identity, type Node } from './protected-json-file.js';
 
 const name = 'agent-pet-observer';
@@ -19,12 +20,31 @@ const referencesObserver = (node: Node): boolean => (typeof node.value === 'stri
 function checkSettings(target: string, directories: [string, Identity][]) {
   const context = { directory: target, directories, path: join(target, 'settings.json'), pending: join(target, 'settings.agent-pet.pending.json') };
   const source = readSource(context), root = scan(source.text ?? '{}');
+  if (root.members.some(({ key, value }) => key === 'disableAllHooks' && value.value === true)) throw new Error(hooksDisabledNotice);
   for (const { key, value } of root.members) {
     if ((key === 'disableAllHooks' && value.value !== false) || key === 'enabledPlugins' &&
         (value.kind !== 'object' || value.members.some(item => item.key.split('@')[0] === name))) throw new Error('Plugin conflict');
     if (key === 'hooks' && (value.kind !== 'object' || referencesObserver(value))) throw new Error('Existing observer');
   }
   return source;
+}
+
+/** Only for the skills-directory loader introduced in Claude Code 2.1.157. The caller has checked the native program path. */
+export function skillsPluginVersionNotice(executable: string): 'skills-plugin-too-old' | 'skills-plugin-unverified' | null {
+  const pkg = readInstallationManifest(join(dirname(dirname(executable)), 'package.json'));
+  if (!pkg || !supportedClaudeNpmManifest(pkg) || typeof pkg.version !== 'string' || pkg.version.length > 64) return 'skills-plugin-unverified';
+  const release = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(pkg.version);
+  if (!release || release[4]?.split('.').some(part => /^0\d+$/.test(part))) return 'skills-plugin-unverified';
+  const major = Number(release[1]), minor = Number(release[2]), patch = Number(release[3]);
+  if (major !== 2) return major > 2 ? null : 'skills-plugin-too-old';
+  if (minor !== 1) return minor > 1 ? null : 'skills-plugin-too-old';
+  if (patch === 157 && release[4]) return 'skills-plugin-unverified';
+  return patch >= 157 ? null : 'skills-plugin-too-old';
+}
+
+export function localPluginSettingsStatus(target: string): 'current' | 'hooks-disabled' | 'saved-invalid' {
+  try { checkSettings(target, directoryPaths(target).map(p => [p, identity(safeDirectory(p))])); return 'current'; }
+  catch (error) { return error instanceof Error && error.message === hooksDisabledNotice ? 'hooks-disabled' : 'saved-invalid'; }
 }
 
 export function prepareLocalPlugin(target: string, command: string): LocalPluginPlan {
@@ -63,7 +83,7 @@ export function prepareLocalPlugin(target: string, command: string): LocalPlugin
         if (!checkLocalPlugin(target, command, ownership)) throw new Error('Plugin installation changed');
       } };
     } };
-  } catch { return { path, exists: true, canApply: false, notice: '插件位置、权限或已有连接配置冲突。', stage() { throw new Error('Blocked plugin'); } }; }
+  } catch (error) { return { path, exists: true, canApply: false, notice: error instanceof Error && error.message === hooksDisabledNotice ? hooksDisabledNotice : '插件位置、权限或已有连接配置冲突。', stage() { throw new Error('Blocked plugin'); } }; }
 }
 
 /** Rebuild paths from the selected configuration, never from receipt-provided paths. */

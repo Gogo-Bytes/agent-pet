@@ -56,7 +56,7 @@ export interface ConfigurationsApi {
   prepareDetectedClaude(installationId: string, requestId: string): Promise<DetectedSetupResult>;
   detectCodex(requestId: string): Promise<CodexDiscoveryState>;
   cancelCodexScan(requestId: string): Promise<void>;
-  prepareDetectedCodex(installationId: string, requestId: string, configurationId?: string): Promise<DetectedSetupResult>;
+  prepareDetectedCodex(installationId: string, requestId: string, configurationId: string | null, shared: boolean): Promise<DetectedSetupResult>;
   cancelDetected(requestId: string): Promise<void>;
   rename(id: string, name: string): Promise<ConfigurationsState>;
   changeTarget(id: string, path: string): Promise<ConfigurationsState>;
@@ -70,4 +70,4 @@ export interface ConfigurationsApi {
   remove(id: string): Promise<ConfigurationsState>;
   subscribe(listener: (state: ConfigurationsState) => void): () => void;
 }
-export interface DetectedSetupResult { state: ConfigurationsState; configurationId: string | null; reason?: 'cancelled' | 'timeout' }
+export interface DetectedSetupResult { state: ConfigurationsState; configurationId: string | null; reason?: 'cancelled' | 'timeout' | 'installation-changed' | 'installation-unverified' | 'scan-expired' | 'not-directory' }

@@ -62,7 +62,7 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const [scanConfigurationId, setScanConfigurationId] = useState<string | null>(null);
   const [setupConsent, setSetupConsent] = useState<{ installationId: string; targetPath: string; configurationId?: string; standalone?: boolean; provider?: 'pi' | 'claude' | 'codex' } | null>(null);
   const generation = useRef(0);
-  const scanRequest = useRef<string | null>(null);
+  const scanRequest = useRef<{ id: string; codexOnly: boolean } | null>(null);
   const main = useRef<HTMLElement>(null);
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
   const removedFocus = useRef(false);
@@ -92,27 +92,33 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
     return () => cancelAnimationFrame(frame);
   }, [removalId, visible]);
   async function detect(configurationId: string | null = null) {
-    setScanConfigurationId(configurationId); cancelCliScan(); const scanId = crypto.randomUUID(); scanRequest.current = scanId;
+    setScanConfigurationId(configurationId); cancelCliScan(); const scanId = crypto.randomUUID();
+    scanRequest.current = { id: scanId, codexOnly: configurationId !== null };
     const request = ++generation.current; setScanning(true); setScanError(''); setPage('discover');
     setScan(null); setClaudeScan(null); setCodexScan(null);
     try {
-      const results = await Promise.allSettled([bridge.piPreflight.detect(), bridge.configurations.detectClaude(scanId), bridge.configurations.detectCodex(scanId)]);
+      const results = await Promise.allSettled([configurationId ? null : bridge.piPreflight.detect(),
+        configurationId ? null : bridge.configurations.detectClaude(scanId), bridge.configurations.detectCodex(scanId)]);
       if (request !== generation.current) return;
       const [pi, claude, codex] = results;
       setScan(pi.status === 'fulfilled' ? pi.value : null);
       setClaudeScan(claude.status === 'fulfilled' ? claude.value : null);
       setCodexScan(codex.status === 'fulfilled' ? codex.value : null);
-      if (results.some(value => value.status === 'rejected' || ['failed', 'busy'].includes(value.value.notice))) setScanError('部分程序没能检查完。');
+      if (results.some(value => value.status === 'rejected' || value.value && ['failed', 'busy'].includes(value.value.notice)))
+        setScanError(configurationId ? '没能完成 Codex 扫描。' : '部分程序没能检查完。');
     }
     catch { if (request === generation.current) setScanError('没能完成扫描。'); }
-    finally { if (request === generation.current) setScanning(false); if (scanRequest.current === scanId) scanRequest.current = null; }
+    finally { if (request === generation.current) setScanning(false); if (scanRequest.current?.id === scanId) scanRequest.current = null; }
   }
   function cancelCliScan() {
-    const id = scanRequest.current; scanRequest.current = null;
-    if (id) void Promise.allSettled([bridge.configurations.cancelClaudeScan(id), bridge.configurations.cancelCodexScan(id)]).then(results => { if (results.some(value => value.status === 'rejected')) setScanError('未能确认扫描已取消。'); });
+    const job = scanRequest.current; scanRequest.current = null;
+    if (!job) return;
+    const cancellations = [bridge.configurations.cancelCodexScan(job.id)];
+    if (!job.codexOnly) cancellations.push(bridge.configurations.cancelClaudeScan(job.id));
+    void Promise.allSettled(cancellations).then(results => { if (results.some(value => value.status === 'rejected')) setScanError('未能确认扫描已取消。'); });
   }
   function cancelScan() { cancelCliScan(); generation.current++; setScanning(false); setPage('library'); }
-  const scans = Object.entries({ pi: scan, 'Claude Code': claudeScan, Codex: codexScan });
+  const scans = Object.entries(scanConfigurationId ? { Codex: codexScan } : { pi: scan, 'Claude Code': claudeScan, Codex: codexScan });
   const noInstalls = scans.every(([, result]) => result?.scan === 'complete' && result.notice === 'none' && !result.installations.length);
   const skipped = scans.filter(([, result]) => result?.notice === 'cancelled').map(([name]) => name);
   const browsing = page === 'library' || page === 'agent';
@@ -149,11 +155,11 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
           </div></div>
       </> : <>
         <header className="cfg-subpage-head"><button className="cfg-text-button" onClick={cancelScan}><Icon name="left" />我的连接</button></header>
-        <div className="cfg-content-scroll"><section className="cfg-discovery">{!scanning && <div className="cfg-discovery-heading"><div><h1 tabIndex={-1}>自动扫描</h1></div><button className="cfg-secondary" disabled={scanning || busy} onClick={() => void detect(scanConfigurationId)}><Icon name="replay" />重新扫描</button></div>}
-          {scanning ? <div className="cfg-scan-stage" role="status"><div className="cfg-radar" aria-hidden="true"><span className="cfg-radar-sweep" /><span className="cfg-radar-dot dot-one" /><span className="cfg-radar-dot dot-two" /><span className="cfg-radar-core"><Icon name="scan" /></span></div><h1 tabIndex={-1}>正在查找安装</h1><button className="cfg-secondary" onClick={cancelScan}>取消扫描</button></div> : <>
+        <div className="cfg-content-scroll"><section className="cfg-discovery">{!scanning && <div className="cfg-discovery-heading"><div><h1 tabIndex={-1}>{scanConfigurationId ? '查找 Codex 程序' : '自动扫描'}</h1></div><button className="cfg-secondary" disabled={scanning || busy} onClick={() => void detect(scanConfigurationId)}><Icon name="replay" />重新扫描</button></div>}
+          {scanning ? <div className="cfg-scan-stage" role="status"><div className="cfg-radar" aria-hidden="true"><span className="cfg-radar-sweep" /><span className="cfg-radar-dot dot-one" /><span className="cfg-radar-dot dot-two" /><span className="cfg-radar-core"><Icon name="scan" /></span></div><h1 tabIndex={-1}>{scanConfigurationId ? '正在查找 Codex' : '正在查找安装'}</h1><button className="cfg-secondary" onClick={cancelScan}>取消扫描</button></div> : <>
             <div className="cfg-results">{codexScan && codexTarget && codexScan.installations.length > 0 && <DetectedCliResult provider="codex" state={{ ...codexScan, targetPath: codexTarget }} existing={viewExistingCodex} busy={busy} onSelect={installationId => viewExistingCodex ? (setSelected(existingCodex.id), setPage('agent')) : setSetupConsent({ provider: 'codex', installationId, standalone: codexScan.installations.some(i => i.id === installationId && i.kind === 'standalone'), targetPath: codexTarget, ...(existingCodex ? { configurationId: existingCodex.id } : {}) })} />}{claudeScan && claudeScan.installations.length > 0 && <DetectedCliResult provider="claude" state={claudeScan} existing={!!claudeToView} busy={busy} onSelect={installationId => claudeToView ? (setSelected(claudeToView.id), setPage('agent')) : setSetupConsent({ provider: 'claude', installationId, targetPath: claudeScan.targetPath })} />}{automatic && <DetectedCliResult provider="pi" state={{ targetPath: automatic.path, installations: detected }} existing={!!piToView} busy={busy} onSelect={installationId => piToView ? (setSelected(piToView.id), setPage('agent')) : setSetupConsent({ installationId, targetPath: automatic.path })} />}
               {piInstalls.filter(installation => installation.compatibility === 'unverified').map(installation => <div className="cfg-result" key={installation.id}><AgentMark record={{ provider: 'pi' }} /><div><strong>pi <span>{installation.version ?? '版本未确认'}</span></strong><code>{installation.path}</code><small>无法确认这是可连接的 pi 程序。</small></div></div>)}</div>
-            {noInstalls && <div className="cfg-empty"><Icon name="scan" /><h2>没有找到已安装的 Agent</h2></div>}
+            {noInstalls && <div className="cfg-empty"><Icon name="scan" /><h2>{scanConfigurationId ? '没有找到 Codex 程序' : '没有找到已安装的 Agent'}</h2></div>}
             {!!skipped.length && <p className="cfg-notice" role="status">已跳过：{skipped.join('、')}</p>}
             {scanConfigurationId && !existingCodex && <p role="alert">原配置已移除，请返回连接列表。</p>}
             {!scanError && scans.some(([, result]) => result?.scan === 'limited' && result.notice === 'none') && <p className="cfg-notice" role="status">只检查了部分安装位置。</p>}

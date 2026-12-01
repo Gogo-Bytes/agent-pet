@@ -116,7 +116,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     try {
       const consent = await dialog.showMessageBox(current, { type: 'question', title: `查找 ${label}`,
         message: `允许检查本机的 ${label} 安装？`,
-        detail: `检查 PATH、~/.local/bin/${provider}、/opt/homebrew/bin/${provider}、/usr/local/bin/${provider} 和 ~/.nvm/versions/node 中的安装。${provider === 'codex' ? `还会检查 ${discovery.targetPath}/packages/standalone/current 下的 Codex 入口。` : ''}`,
+        detail: `在 PATH、用户和系统命令目录以及 nvm 中查找 ${label}。${provider === 'codex' ? `也检查 ${join(discovery.targetPath, 'packages/standalone/current')} 中的独立安装${process.platform === 'darwin' ? '和 ChatGPT.app 内置的 Codex' : ''}。` : ''}`,
         buttons: ['取消', '允许扫描'], defaultId: 0, cancelId: 0 });
       if (job.cancelled || consent.response !== 1 || revision !== generation || quitting() || window() !== current || current.isDestroyed() || !current.isVisible()) {
         return { installations: [], targetPath: discovery.targetPath, scan: 'complete', notice: 'cancelled' };

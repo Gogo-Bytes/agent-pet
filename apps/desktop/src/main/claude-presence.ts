@@ -43,7 +43,7 @@ export class ClaudePresence {
     else if (saved) { this.status = saved.disabled ? 'disabled' : 'disconnected'; this.notice = saved.disabled ? 'disabled' : 'resume-required'; }
   }
   snapshot(): ClaudeConnectionState {
-    return { revision: this.revision, scope: 'presence-only', status: this.status, busy: this.busy, configured: this.configured,
+    return { revision: this.revision, scope: 'presence-only', mode: 'legacy-launcher', status: this.status, busy: this.busy, configured: this.configured,
       observedRuns: this.observedRuns, launchers: this.launchers,
       preview: this.plan ? { id: this.plan.id, executable: this.plan.executable, directory: this.directory,
         files: [...Object.keys(this.plan.files).map(file => join(this.directory, file)), join(this.directory, 'receipt.json')] } : null,

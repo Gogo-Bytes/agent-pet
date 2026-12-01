@@ -38,15 +38,16 @@ export class CodexConnection {
     else if (saved) { this.status = saved.disabled || saved.removed ? 'disabled' : 'waiting'; this.notice = 'none'; }
   }
   snapshot(): CodexConnectionState {
-    const current = this.observer?.snapshot();
+    const current = this.observer?.snapshot(), hooksPath = join(this.options.targetDirectory, 'hooks.json');
     return { revision: this.revision, status: this.status === 'waiting' || this.status === 'observing' ?
       current?.status === 'observing' ? 'observing' : this.status === 'observing' ? 'waiting' : this.status : this.status,
-      configured: this.configured, busy: this.busy, observedSessions: current?.observedSessions ?? 0,
+      configured: this.configured, ...(this.configured && !this.store.error && { registeredHooksPath: hooksPath }),
+      busy: this.busy, observedSessions: current?.observedSessions ?? 0,
       notice: this.notice, canConfigure: !this.closed && !this.busy && !this.configured && !this.store.error,
       canRebind: !this.closed && !this.busy && this.configured && this.status === 'disabled' && !this.store.error,
       canResume: !this.closed && !this.busy && this.configured && !this.observer && !this.store.error,
       preview: this.plan && 'previous' in this.plan ? { id: this.plan.id, cli: this.plan.cli, executable: this.plan.executable,
-        previous: [...new Set([this.plan.previousCli ?? this.plan.previous, this.plan.previous])], path: join(this.options.targetDirectory, 'hooks.json'), exists: true,
+        previous: [...new Set([this.plan.previousCli ?? this.plan.previous, this.plan.previous])], path: hooksPath, exists: true,
         canApply: true, events: [], addition: null } : this.plan ? { id: this.plan.id, cli: this.plan.cli, hooksDisabled: !!this.plan.hook.hooksDisabled, executable: this.plan.executable, path: this.plan.hook.path,
         exists: this.plan.hook.exists, canApply: this.plan.hook.canApply, events: [...eventsForCodexHost(this.plan.executable)], addition: this.plan.hook.addition } : null };
   }

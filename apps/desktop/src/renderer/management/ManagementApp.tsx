@@ -9,15 +9,17 @@ import { SettingsView } from './SettingsView.js';
 import { Icon } from './components/icons.js';
 import { releaseModelUrl } from '../shared/release-model-url.js';
 import { projectHomePets } from './home-projection.js';
+import { connectionNoticeText } from './connection-copy.js';
 
 const emptyPetAssets = { version: 1 as const, records: [] };
 const pages = [['home', 'home', '首页'], ['pets', 'pet', '宠物'], ['connections', 'link', '连接'], ['settings', 'settings', '设置']] as const;
 const notices: Record<ConfigurationsState['notice'], string> = {
   none: '', invalid: '输入无效，请检查名称和位置。', duplicate: '这个配置已添加，请选择其他位置。',
   'not-found': '配置已移除，请返回列表。', busy: '前一操作尚未完成，请稍后重试。',
-  'save-failed': '配置保存失败，未确认更改。请检查应用数据目录权限与可用空间后重试。',
-  'saved-invalid': '无法读取保存的连接信息，已停止操作。请保留原文件，重新打开应用后检查。',
-  'withdraw-first': '请先移除此连接，再重新添加新的文件夹。', retained: '连接还没有移除，记录和文件都已保留。请返回详情查看原因后重试。',
+  'save-failed': '没能保存连接记录。',
+  'saved-invalid': '无法读取连接记录。请保留原文件，重新打开应用。',
+  'withdraw-first': '请先移除此连接，再添加新的文件夹。', retained: '未能完整移除连接。',
+  'removed-save-failed': connectionNoticeText['removed-save-failed'],
   unsupported: '此 Agent 接入尚未支持。', limit: '已达到配置数量上限，请移除不需要的配置。',
 };
 export function ManagementApp({ bridge = window.management }: { bridge?: ManagementBridge }) {

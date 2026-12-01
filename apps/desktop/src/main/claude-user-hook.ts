@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { absent, exact, commandValid, validDirectory, directoryPaths, identity, safeDirectory, readSource, scan, append, remove, write,
   type Identity, type Node, type Context, type Source } from './protected-json-file.js';
 
-export const hooksDisabledNotice = 'Hooks 已禁用。若要接收会话事件，请在所选配置中启用 Hooks 后重试。';
+export const hooksDisabledNotice = '这个配置关闭了 Hooks。开启后才能接收会话消息。';
 const MAX_BYTES = 64 * 1024, MATCHER = 'startup|resume|clear|compact';
 export const CLAUDE_USER_HOOK_EVENTS = Object.freeze(['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse',
   'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PreCompact', 'PostCompact'] as const);
@@ -177,7 +177,7 @@ export function prepareClaudeUserHook(options: { directory: string; command: str
       source.text, structuredClone(ownership));
     plans.set(plan, { context, source, text: patched.text, ownership }); return plan;
   } catch {
-    return makePlan({ path, exists, canApply: false, notice: '设置不可安全追加；已保留原文件，请检查禁用、格式、权限或未完成写入。' }, null, null);
+    return makePlan({ path, exists, canApply: false, notice: '无法添加连接规则，原设置未改动。' }, null, null);
   }
 }
 /** Explicit preview only: a legacy registration must still be exact and enabled.
@@ -200,7 +200,7 @@ export function prepareClaudeUserHookUpgrade(ownership: HookOwnership): HookPlan
       source.text, structuredClone(upgraded));
     plans.set(plan, { context, source, text: patched.text, ownership: upgraded }); return plan;
   } catch {
-    return makePlan({ path, exists, canApply: false, notice: '原观察 hook 不可安全升级；已保留设置，请检查修改、禁用或未完成写入。' }, null, null);
+    return makePlan({ path, exists, canApply: false, notice: '无法更新原有的连接规则，原设置未改动。' }, null, null);
   }
 }
 export function applyClaudeUserHook(plan: HookPlan): HookOwnership | null {

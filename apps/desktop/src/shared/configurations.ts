@@ -32,7 +32,7 @@ export function configurationOnline(record: Pick<AgentConfiguration, 'connection
   return record.connection?.status === 'connected' || record.claude?.status === 'observing' || record.codex?.status === 'observing';
 }
 export type ConfigurationNotice = 'none' | 'invalid' | 'duplicate' | 'not-found' | 'busy' |
-  'save-failed' | 'saved-invalid' | 'withdraw-first' | 'retained' | 'unsupported' | 'limit';
+  'save-failed' | 'saved-invalid' | 'withdraw-first' | 'retained' | 'removed-save-failed' | 'unsupported' | 'limit';
 export interface ConfigurationsState {
   revision: number;
   records: AgentConfiguration[];

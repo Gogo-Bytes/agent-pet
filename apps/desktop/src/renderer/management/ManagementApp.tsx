@@ -171,13 +171,13 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
           onAction={value => { setAction(value); setReplay(previous => previous + 1); }} />
       </CompanionScene>
       <ConnectionsView visible={page === 'connections'} state={readableConfigurations} loading={!configurations && !snapshot.error} bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
-      <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error}
+      <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error} onReadState={() => { setError(''); void store.retry(); }}
         onChange={(patch: PreferencePatch) => void change(() => bridge.updatePreferences(patch))} onLogin={enabled => void change(() => bridge.setLogin(enabled), true)}
         onReset={async turnOffLogin => {
           const { schemaVersion: _, petName: __, ...defaults } = defaultPreferences;
           const problem = await changeError(() => bridge.updatePreferences(defaults));
           if (problem) throw new Error(problem);
-          if (turnOffLogin && snapshot.state?.login.supported) {
+          if (turnOffLogin) {
             const loginProblem = await changeError(() => bridge.setLogin(false), true);
             if (loginProblem) throw new Error(`其他设置已恢复。${loginProblem}`);
           }

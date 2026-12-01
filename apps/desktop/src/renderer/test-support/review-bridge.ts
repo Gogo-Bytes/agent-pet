@@ -9,7 +9,7 @@ import starterModelUrl from '@agent-pet/pet-runtime/assets/starter.glb?url';
 
 const base: PiConnectionState = { revision: 0, status: 'not-configured', mode: 'desktop', busy: false, canConfigure: true, preview: null, deployedPath: null, canRemove: false, canResume: false, receiving: 'stopped', saved: 'none', notice: 'none' };
 export function createReviewBridge(scenario: string): ManagementBridge {
-  let state: ManagementState = { preferences: { ...defaultPreferences }, preferenceError: null, login: { supported: false, enabled: false, error: null } };
+  let state: ManagementState = { preferences: { ...defaultPreferences }, preferenceError: null, login: { status: 'unsupported', error: null } };
   let configs: ConfigurationsState = { revision: 0, records: [], notice: 'none', busy: false, sessionConfigurations: {} };
   let sessions: SessionState = createSessionState();
   const stateListeners = new Set<(value: ManagementState) => void>();

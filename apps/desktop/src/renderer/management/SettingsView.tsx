@@ -24,12 +24,13 @@ type SettingsProps = {
   busy: boolean;
   onChange: (patch: PreferencePatch) => void;
   onLogin: (enabled: boolean) => void;
+  onReadState: () => void;
   onReset: (turnOffLogin: boolean) => Promise<void>;
   error?: string;
   onOpenProject?: () => void;
 };
 
-export function SettingsView({ visible, state, busy, onChange, onLogin, onReset, error, onOpenProject }: SettingsProps) {
+export function SettingsView({ visible, state, busy, onChange, onLogin, onReadState, onReset, error, onOpenProject }: SettingsProps) {
   const scrollArea = useRef<HTMLDivElement>(null);
   const categories = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -52,8 +53,9 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReset,
     sizePending.current = false;
     update({ petSize: sizeDraft });
   }
-  const failure = error || state?.preferenceError || state?.login.error;
-  const turnOffLogin = !!state?.login.supported && (state.login.enabled || !!state.login.error);
+  const login = state?.login.status;
+  const failure = error || state?.preferenceError || (section === 'app' ? state?.login.error : null);
+  const turnOffLogin = login === 'on';
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
@@ -168,8 +170,10 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReset,
             {toggle('dock', 'Dock 图标', !values.tray)}
           </div></MenuGroup>
           <MenuGroup title="启动与退出" icon="software">
-            <PreferenceSwitch title="登录时启动" checked={state?.login.enabled ?? false}
-              disabled={disabled || !state?.login.supported} onChange={() => { onLogin(!state?.login.enabled); }} />
+            {login === 'on' || login === 'off' ? <PreferenceSwitch title="登录时启动" checked={login === 'on'}
+              disabled={disabled} onChange={() => onLogin(login === 'off')} /> : login && <div className="preference-row is-disabled">
+              <strong>登录时启动</strong>{login === 'unsupported' ? <span>仅限 macOS 应用版</span> : <button className="cfg-secondary" disabled={busy} onClick={onReadState}>重新读取</button>}
+            </div>}
             {toggle('startConsole', '启动时打开管理窗口')}
             {toggle('background', '关闭窗口后继续运行')}
           </MenuGroup>
@@ -216,7 +220,8 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReset,
       onKeyDown={trapDialogFocus} onCancel={event => { event.preventDefault(); if (!resetPending) endReset(); }}>
       <div className="preferences-reset-art"><Icon name="replay" size={24} /></div>
       <h2 id="preferences-reset-title">{resetError ? '恢复结果' : '恢复默认设置？'}</h2>
-      {resetError ? <p className="is-error" role="alert">{resetError}</p> : turnOffLogin && <p>也会关闭「登录时启动」。</p>}
+      {resetError ? <p className="is-error" role="alert">{resetError}</p> : turnOffLogin ? <p>也会关闭「登录时启动」。</p>
+        : login === 'unknown' && <p>「登录时启动」状态未知，这次不改动它。</p>}
       <div><button autoFocus disabled={resetPending} onClick={endReset}>{resetError ? '关闭' : '取消'}</button>
         {!resetError && <button className="preferences-reset-confirm" disabled={resetPending} onClick={() => { void confirmReset(); }}>
           {resetPending ? '正在恢复…' : '恢复默认'}<Icon name="check" size={16} />

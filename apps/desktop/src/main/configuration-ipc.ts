@@ -63,15 +63,6 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     const selected = configurationPath(result.filePaths[0]);
     return selected ? approveLocation(selected) : null;
   });
-  ipcMain.handle('management:location-authorize', async (event, value: unknown) => {
-    assert(event); const valid = configurationPath(value); if (!valid) throw new TypeError('请输入完整绝对路径。');
-    const current = window()!;
-    const result = await dialog.showMessageBox(current, { type: 'question', title: '允许检查这个配置位置？',
-      message: valid, detail: '检查此文件夹、上级文件夹和 Agent 程序信息，读取 settings.json、hooks.json、extensions/package.json 并检查扩展入口及忽略规则。',
-      buttons: ['取消', '允许检查'], defaultId: 0, cancelId: 0 });
-    if (quitting() || window() !== current || result.response !== 1) return null;
-    return approveLocation(valid);
-  });
   ipcMain.handle('management:location-inspect', async (event, location: unknown, provider: unknown) => {
     assert(event); const targetPath = path(location);
     if (!configurationProviders.includes(provider as never)) throw new TypeError('Invalid provider');

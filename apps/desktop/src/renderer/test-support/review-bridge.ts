@@ -96,7 +96,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       state = scenario === 'error' ? { ...state, preferenceError: '测试边界：模拟磁盘保存失败，未应用更改。' } : { ...state, preferences: { ...state.preferences, ...patch } };
       stateListeners.forEach(listener => listener(state)); return state;
     }, setLogin: async () => state,
-    locations: { choose: async () => '/test/AgentPet/new', authorize: async path => path, inspect: async (path, provider) => provider === 'pi' ? { target: { path, source: 'chosen' }, findings: [] } : null },
+    locations: { choose: async () => '/test/AgentPet/new', inspect: async (path, provider) => provider === 'pi' ? { target: { path, source: 'chosen' }, findings: [] } : null },
     piPreflight: { getState: async () => preflight, detect: async () => ({ ...preflight, installations: ['v22.22.3', 'v24.20.0'].map(version => ({ id: `pi-${version}`, path: `/test/AgentPet/.nvm/versions/node/${version}/bin/pi`, compatibility: 'verified-layout' as const, version: '0.85.1' })) }), chooseInstallation: async () => preflight, chooseTarget: async () => preflight, selectInstallation: async () => preflight, useDefaultTarget: async () => preflight, inspect: async () => preflight },
     piConnection: { getState: async () => base, preview: async () => base, cancel: async () => base, confirm: async () => base, resume: async () => base, disable: async () => base, remove: async () => base, subscribe: () => () => {} },
     configurations: {

@@ -46,11 +46,11 @@ function Identity({ record, onRename, busy, statusRef }: { record: AgentConfigur
   </div>;
 }
 
-export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
-  visible: boolean; state: ConfigurationsState | null; bridge: ManagementBridge;
+export function ConnectionsView({ visible, state, loading, bridge, run, busy, error }: {
+  visible: boolean; state: ConfigurationsState | null; loading: boolean; bridge: ManagementBridge;
   run: (action: () => Promise<ConfigurationsState>) => Promise<boolean>; busy: boolean; error: string;
 }) {
-  const [page, setPage] = useState<'library' | 'agent' | 'discover'>('library');
+  const [requestedPage, setPage] = useState<'library' | 'agent' | 'discover'>('library');
   const [removalId, setRemovalId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [manual, setManual] = useState<AgentConfiguration | null | undefined>(undefined);
@@ -79,9 +79,12 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
   const viewExistingCodex = !!existingCodex && !existingCodex.codex?.canConfigure && !existingCodex.codex?.canRebind;
   const codexTarget = scanConfigurationId ? existingCodex?.targetPath : codexScan?.targetPath;
   const removing = records.find(record => record.id === removalId);
-  const current = records.find(record => record.id === selected) ?? (page === 'library' ? records[0] : undefined);
+  const selectedRecord = records.find(record => record.id === selected);
+  const recordsReady = !!state;
+  const page = !recordsReady || (requestedPage === 'agent' && !selectedRecord) ? 'library' : requestedPage;
+  const current = selectedRecord ?? (page === 'library' ? records[0] : undefined);
   useEffect(() => () => { generation.current++; cancelCliScan(); }, []);
-  useEffect(() => { if (!visible) { setManual(undefined); setSetupConsent(null); setRemovalId(null); } }, [visible]);
+  useEffect(() => { if (!visible || !recordsReady) { setManual(undefined); setSetupConsent(null); setRemovalId(null); } }, [visible, recordsReady]);
   useEffect(() => { if (visible) main.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); }, [page, visible]);
   useEffect(() => {
     if (!visible || !removedFocus.current) return;
@@ -113,10 +116,12 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
   const noInstalls = scans.every(([, result]) => result?.scan === 'complete' && result.notice === 'none' && !result.installations.length);
   const skipped = scans.filter(([, result]) => result?.notice === 'cancelled').map(([name]) => name);
   const browsing = page === 'library' || page === 'agent';
+  const emptyTitle = state ? '还没有连接' : loading ? '正在读取连接…' : null;
+  const listNotice = (error || scanError) && <p className="cfg-notice" role="alert">{error || scanError}</p>;
   return <section hidden={!visible} className="cfg-page co-embedded" aria-label="Agent 配置管理" data-page={page}>
     <article ref={main} className="cfg-menu">
       {browsing ? <>
-        <header className="cfg-library-head"><div><h1 tabIndex={-1}>连接</h1></div><div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy} onClick={() => setManual(null)}><Icon name="plus" size={23} /></GlassButton></div></header>
+        <header className="cfg-library-head"><div><h1 tabIndex={-1}>连接</h1></div>{recordsReady && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy} onClick={() => setManual(null)}><Icon name="plus" size={23} /></GlassButton></div>}</header>
         <div className="cfg-library-body"><nav className="cfg-index" aria-label="已添加连接">{records.map(record => {
           const subtitle = providerSubtitle(record);
           return <button key={record.id} data-config={record.id} aria-label={[record.name, subtitle, labels[record.availability]].filter(Boolean).join('，')} aria-pressed={current?.id === record.id} onClick={() => { setSelected(record.id); setPage('agent'); }}>
@@ -139,8 +144,8 @@ export function ConnectionsView({ visible, state, bridge, run, busy, error }: {
                 <div className="cfg-option-row"><button className="cfg-secondary" aria-label="更换位置" aria-describedby="config-target-path" disabled={busy || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.id === 'legacy-pi'} onClick={() => setManual(current)}>更换位置</button></div>
                 <div className="cfg-detail-end"><button className="cfg-delete" disabled={busy} aria-label="移除连接" onClick={() => setRemovalId(current.id)}><Icon name="trash" />移除连接</button></div>
               </div>
-            </details></section> : <div className="cfg-empty"><Icon name="folder" /><h2 tabIndex={-1}>{state ? '还没有连接' : '正在读取连接…'}</h2></div>}
-            {(error || scanError) && <p className="cfg-notice" role="alert">{error || scanError}</p>}
+            </details></section> : <div className="cfg-empty">{emptyTitle && <><Icon name="folder" /><h2 tabIndex={-1}>{emptyTitle}</h2></>}{listNotice}</div>}
+            {current && listNotice}
           </div></div>
       </> : <>
         <header className="cfg-subpage-head"><button className="cfg-text-button" onClick={cancelScan}><Icon name="left" />我的连接</button></header>

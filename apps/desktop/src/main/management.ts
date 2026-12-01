@@ -248,7 +248,8 @@ export function createManagement(options: {
   ipcMain.handle('management:pet-assets-remove', (event, id: unknown) => {
     assertWindowSender(window, event);
     if (typeof id !== 'string') throw new TypeError('Invalid pet id');
-    if (configurations.snapshot().records.some(record => record.pet?.assetId === id)) return { reason: 'in-use' };
+    const reason = configurations.petRemovalBlock(id);
+    if (reason) return { reason };
     if (!petAssets.removeImported(id)) throw new Error('宠物资产不存在或删除失败。');
     const next = petAssets.snapshot(); if (window && !window.isDestroyed()) window.webContents.send('management:pet-assets-state', next); return next;
   });

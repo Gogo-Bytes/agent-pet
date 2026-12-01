@@ -202,6 +202,10 @@ export class Configurations {
   async rename(id: string, value: string): Promise<ConfigurationsState> {
     return this.update(id, record => { const name = configurationName(value); return name ? { ...record, name } : 'invalid'; });
   }
+  petRemovalBlock(assetId: string): 'bindings-unavailable' | 'in-use' | null {
+    if (this.store.error) return 'bindings-unavailable';
+    return this.metadata().some(record => record.pet?.assetId === assetId) ? 'in-use' : null;
+  }
   async bindPet(id: string, pet: PetBinding | null): Promise<ConfigurationsState> {
     return this.update(id, record => {
       if (pet === null) return { ...record, pet: null };

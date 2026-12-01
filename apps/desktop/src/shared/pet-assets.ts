@@ -30,7 +30,7 @@ export interface PetAssetsApi {
   getAvatar(id: string): Promise<Uint8Array | null>;
   choose(): Promise<PetImportInspection>;
   confirm(token: string): Promise<PetAssetsState | { reason: 'expired' | 'install-failed' }>;
-  remove(id: string): Promise<PetAssetsState | { reason: 'in-use' }>;
+  remove(id: string): Promise<PetAssetsState | { reason: 'in-use' | 'bindings-unavailable' }>;
   cancel(token: string): Promise<void>;
   subscribe(listener: (state: PetAssetsState) => void): () => void;
 }

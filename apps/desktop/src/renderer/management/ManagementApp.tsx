@@ -133,7 +133,10 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
     return !(await changeError(work, login));
   }
   function openPage(next: Page) { setError(''); setPage(next); }
-  const configError = error || (snapshot.configurations ? notices[snapshot.configurations.notice] : '');
+  const configurations = snapshot.configurations;
+  const savedInvalid = configurations?.notice === 'saved-invalid';
+  const readableConfigurations = savedInvalid ? null : configurations;
+  const configError = savedInvalid ? notices['saved-invalid'] : error || (configurations ? notices[configurations.notice] : '');
   return <div className="management-page"><main className="game-shell" data-reduced={preferences.reduced} data-native-chrome={bridge.nativeWindowControls}>
     <header className="game-topbar">
       <button className="game-logo" onClick={() => openPage('home')}><span>✦</span>Agent Pet</button>
@@ -150,21 +153,24 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
     <div className="game-content">
       <CompanionScene pets={pets} page={page} preferences={preferences} action={action} replay={replay} modelUrl={selectedAsset?.source === 'imported' ? assetModels[selectedAsset.id] : undefined} animations={selectedAsset?.manifest.animations} modelUrls={assetModels} assetAnimations={assetAnimations} onClips={onClips}
         emptyHome={<EmptyHome state={snapshot.configurations} readFailed={!!snapshot.error} openPage={openPage} />}>
-        <PetsView visible={page === 'pets'} records={snapshot.configurations?.records ?? []} assets={assets} importApi={petAssets} avatarUrls={assetAvatars} selectedAssetId={selectedAsset?.id ?? 'starter'} name={preferences.petName} clips={clips} action={action} busy={busy} error={error} reduced={preferences.reduced}
+        <PetsView visible={page === 'pets'} records={readableConfigurations?.records ?? null} assets={assets} importApi={petAssets} avatarUrls={assetAvatars} selectedAssetId={selectedAsset?.id ?? 'starter'} name={preferences.petName} clips={clips} action={action} busy={busy} error={error} reduced={preferences.reduced}
           onName={petName => change(() => bridge.updatePreferences({ petName }))} onSelectAsset={id => { setSelectedAssetId(id); void change(() => bridge.updatePreferences({ petAssetId: id })); }} onBind={(id, pet) => void change(() => bridge.configurations.bindPet(id, pet))}
           onOpenConnections={() => openPage('connections')}
           onRemoveAsset={async id => {
             setError('');
             try {
               const result = await petAssets.remove(id);
-              if ('reason' in result) { setError('还有 Agent 在用这只宠物。请先解除绑定。'); return false; }
+              if ('reason' in result) {
+                setError(result.reason === 'in-use' ? '还有 Agent 在用这只宠物。请先解除绑定。' : '无法确认哪些 Agent 在用这只宠物，没有删除。');
+                return false;
+              }
               if (selectedAssetId === id) setSelectedAssetId('starter');
               return true;
             } catch { setError('未能确认这只宠物是否已删除。'); return false; }
           }}
           onAction={value => { setAction(value); setReplay(previous => previous + 1); }} />
       </CompanionScene>
-      <ConnectionsView visible={page === 'connections'} state={snapshot.configurations} bridge={bridge} run={change} busy={busy || !!snapshot.configurations?.busy} error={configError} />
+      <ConnectionsView visible={page === 'connections'} state={readableConfigurations} loading={!configurations && !snapshot.error} bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
       <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error}
         onChange={(patch: PreferencePatch) => void change(() => bridge.updatePreferences(patch))} onLogin={enabled => void change(() => bridge.setLogin(enabled), true)}
         onReset={async turnOffLogin => {

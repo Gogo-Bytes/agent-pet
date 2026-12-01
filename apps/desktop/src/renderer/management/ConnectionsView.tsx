@@ -85,7 +85,12 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const current = selectedRecord ?? (page === 'library' ? records[0] : undefined);
   useEffect(() => () => { generation.current++; cancelCliScan(); }, []);
   useEffect(() => { if (!visible || !recordsReady) { setManual(undefined); setSetupConsent(null); setRemovalId(null); } }, [visible, recordsReady]);
-  useEffect(() => { if (visible) main.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); }, [page, visible]);
+  const previewRecordId = current && (current.connection?.preview || current.claude?.preview || current.codex?.preview) ? current.id : null;
+  useEffect(() => {
+    // Narrow layouts hide the unselected detail, including a modal opened there before resizing.
+    if (visible && page === 'library' && previewRecordId) { setSelected(previewRecordId); setPage('agent'); }
+  }, [visible, page, previewRecordId]);
+  useEffect(() => { if (visible && !main.current?.querySelector('dialog[open]')) main.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); }, [page, visible]);
   useEffect(() => {
     if (!visible || !removedFocus.current) return;
     const frame = requestAnimationFrame(() => { main.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); removedFocus.current = false; });

@@ -120,7 +120,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
         const value = { id: 'review-claude', name: 'Claude Code', provider: 'claude' as const, targetPath: '/示例/.claude', installation: null, pet: null, availability: 'available' as const, inspection: null, connection: null,
           claude: { revision: 0, mode: 'normal-start' as const, scope: 'presence-only' as const, status: 'not-configured' as const, busy: false, configured: false, observedRuns: 0, launchers: 0, launchCommand: null, canConfigure: true, canResume: false, notice: 'none' as const,
             preview: { id: 'review-claude-plan', executable: id === 'review-claude-other' ? '/示例/npm-other/bin/claude.exe' : '/示例/npm/bin/claude.exe', directory, files: ['observer.cjs','activation.json','hook.json','settings-before.json','receipt.json'].map(name => directory + '/' + name),
-              settings: { path: '/示例/.claude/settings.json', exists: true, canApply: true, reason: '' } } } };
+              settings: { kind: 'rules' as const, path: '/示例/.claude/settings.json', exists: true, canApply: true, reason: '' } } } };
         configs.records = [value]; await pushConfigs(); return { state: configs, configurationId: value.id };
       },
       cancelDetected: async () => {},
@@ -135,13 +135,13 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       inspect: async id => { const current = record(id); current.inspection = { target: { path: current.targetPath, source: 'chosen' }, findings: [] }; current.availability = 'available'; return pushConfigs(); },
       preview: async id => { const current = record(id);
         if (current.codex) {
-          current.codex.preview = { id: 'codex-fixture-plan', executable: '/示例/Codex/bin/codex', path: current.targetPath + '/hooks.json', canApply: true, exists: true, events: ['SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PermissionRequest','Stop','Interrupt','PreCompact','PostCompact'], addition: { hooks: [{ type: 'command', command: '[Agent Pet 私有观察程序与参数（已隐藏）]', timeout: 2 }] } };
+          current.codex.preview = { id: 'codex-fixture-plan', executable: '/Users/demo/.codex/packages/standalone/releases/0.171.0-aarch64-apple-darwin/bin/codex', path: current.targetPath + '/hooks.json', canApply: true, exists: true, events: ['SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PermissionRequest','Stop','Interrupt','PreCompact','PostCompact'], addition: { hooks: [{ type: 'command', command: '[Agent Pet 私有观察程序与参数（已隐藏）]', timeout: 2 }] } };
         } else if (current.claude) {
           const directory = '/示例/AgentPet/private/claude';
           current.claude.preview = { id: 'review-task-upgrade', operation: 'upgrade', directory, executable: '/示例/npm/bin/claude.exe',
             events: ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PreCompact', 'PostCompact'],
             files: ['observer.cjs', 'activation.json', 'hook.json', 'upgrade-before.json', 'receipt.json'].map(name => directory + '/' + name),
-            settings: { path: '/示例/.claude/settings.json', exists: true, canApply: true, reason: '' } };
+            settings: { kind: 'rules', path: '/示例/.claude/settings.json', exists: true, canApply: true, reason: '' } };
         } else current.connection = { ...base, preview: { id: 'isolated-plan', path: `${current.targetPath}/extensions/agent-pet.ts`, target: { path: current.targetPath, source: 'chosen' }, action: 'create', findings: [], createDirectories: [] } };
         return pushConfigs(); },
       cancel: async id => { const value = record(id); if (value.codex) value.codex.preview = null; else if (value.claude) value.claude.preview = null; else if (value.connection) value.connection.preview = null; return pushConfigs(); },

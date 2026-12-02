@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PetAssetsApi, PetImportPreview } from '../../shared/pet-assets.js';
-import { GlassAction, GlassSurface } from '../shared/ui/Glass.js';
+import { GlassAction, GlassButton, GlassSurface } from '../shared/ui/Glass.js';
 import { Dialog } from './components/Dialog.js';
 import { Icon } from './components/icons.js';
 import './pet-import.css';
@@ -19,8 +19,8 @@ const failures: Record<string, string> = {
 };
 const previewFailed = '未能预览这个宠物，请重新选择文件夹。';
 
-export function PetImportControl({ api, disabled, onImported, onClose }: {
-  api: PetAssetsApi; disabled: boolean; onImported: (id: string) => void; onClose: () => void;
+export function PetImportControl({ api, disabled, onImported }: {
+  api: PetAssetsApi; disabled: boolean; onImported: (id: string) => void;
 }) {
   const [preview, setPreview] = useState<PetImportPreview | null>(null);
   const [busy, setBusy] = useState<'choosing' | 'confirming' | 'cancelling' | null>(null);
@@ -28,8 +28,9 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
   const mounted = useRef(false);
   const working = useRef<typeof busy>(null);
   const pending = useRef<PetImportPreview | null>(null);
-  const chooseButton = useRef<HTMLButtonElement>(null);
-  const confirmButton = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -39,8 +40,10 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
     };
   }, [api]);
   useEffect(() => {
-    if (!busy) (preview ? confirmButton : chooseButton).current?.focus({ preventScroll: true });
-  }, [preview, busy]);
+    if (returnFocus.current && !preview && !busy && !disabled) {
+      trigger.current?.focus({ preventScroll: true }); returnFocus.current = false;
+    }
+  }, [preview, busy, disabled]);
   async function close() {
     // A confirmed install cannot be undone by dismissing the dialog.
     if (working.current === 'confirming' || working.current === 'cancelling') return;
@@ -50,13 +53,18 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
       catch { if (mounted.current) setError('没能取消预览。也可以关闭管理窗口。'); return; }
       finally { working.current = null; if (mounted.current) setBusy(null); }
     }
-    if (mounted.current) { mounted.current = false; onClose(); }
+    if (mounted.current) { setPreview(null); setError(''); }
   }
   async function choose() {
     if (working.current || disabled) return;
-    working.current = pending.current ? 'cancelling' : 'choosing'; setBusy(working.current); setError(''); setPreview(null);
+    returnFocus.current = true;
+    working.current = pending.current ? 'cancelling' : 'choosing'; setBusy(working.current); setError('');
     try {
-      if (pending.current) { await api.cancel(pending.current.token); pending.current = null; }
+      if (pending.current) {
+        try { await api.cancel(pending.current.token); }
+        catch { if (mounted.current) setError('没能取消上一次预览，请重试。'); return; }
+        pending.current = null; if (mounted.current) setPreview(null);
+      }
       if (!mounted.current) return;
       working.current = 'choosing'; setBusy('choosing');
       const result = await api.choose();
@@ -79,7 +87,7 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
       if ('reason' in result) {
         setError(result.reason === 'expired' ? '预览已过期，请重新选择文件夹。' : '导入未完成。原有文件没有被覆盖，新写入的文件可能还在。');
       } else if (result.records.some(asset => asset.id === value.manifest.id)) {
-        onImported(value.manifest.id); onClose();
+        onImported(value.manifest.id);
       } else setError('收藏中没有找到这只宠物。');
     } catch {
       if (mounted.current) setError('未能确认导入结果，请先查看收藏。');
@@ -90,20 +98,23 @@ export function PetImportControl({ api, disabled, onImported, onClose }: {
   }
   const confirming = busy === 'confirming';
   const locked = confirming || busy === 'cancelling';
-  return <Dialog label="导入宠物" className="pet-import-dialog" onClose={() => void close()} initialFocusRef={chooseButton}>
+  return <>
+    <GlassButton ref={trigger} className="pet-import-open" disabled={disabled || !!busy} onClick={() => void choose()}><Icon name="plus" />{busy === 'choosing' ? '正在读取…' : '添加宠物'}</GlassButton>
+    {!preview && error && <p className="pet-import-error" role="alert">{error}</p>}
+    {preview && <Dialog label="导入宠物" className="pet-import-dialog" onClose={() => void close()} initialFocusRef={cancelButton}>
     <GlassSurface material="panel" className="pet-import-panel">
       <header><h2>导入宠物</h2><GlassAction className="pet-import-close" iconOnly aria-label="关闭导入弹窗" disabled={locked} onClick={() => void close()}><Icon name="close" /></GlassAction></header>
-      {preview ? <section className="pet-import-summary" aria-label="导入预览">
+      <section className="pet-import-summary" aria-label="导入预览">
         <div className="pet-import-file"><Icon name="pet" size={32} /><div><h3>{preview.manifest.id}</h3>
-          <span>pet.glb · {preview.modelBytes < 1024 * 1024 ? `${Math.ceil(preview.modelBytes / 1024)} KB` : `${(preview.modelBytes / 1024 / 1024).toFixed(1)} MB`}</span></div></div>
+          <span>模型大小 {preview.modelBytes < 1024 * 1024 ? `${Math.ceil(preview.modelBytes / 1024)} KB` : `${(preview.modelBytes / 1024 / 1024).toFixed(1)} MB`}</span></div></div>
         <dl><dt>许可</dt><dd>{preview.manifest.license}</dd></dl>
-        <button type="button" ref={chooseButton} className="pet-import-reselect" disabled={disabled || !!busy} onClick={() => void choose()}>重新选择</button>
-      </section> : <div className="pet-import-choose">
-        <button type="button" ref={chooseButton} className="pet-import-primary" disabled={disabled || !!busy} onClick={() => void choose()}>{busy === 'choosing' ? '正在读取…' : '选择宠物文件夹'}</button>
-      </div>}
+        <p className="pet-import-status">复制到收藏，不改原文件夹，也不更换 Agent 的宠物。</p>
+        <button type="button" className="pet-import-reselect" disabled={disabled || !!busy} onClick={() => void choose()}>重新选择</button>
+      </section>
       {error && <p className="pet-import-error" role="alert">{error}</p>}
-      <footer><GlassAction className="pet-import-secondary" disabled={locked} onClick={() => void close()}>取消</GlassAction>
-        {preview && <button type="button" ref={confirmButton} className="pet-import-primary" disabled={disabled || !!busy} onClick={() => void confirm()}>{confirming ? '正在导入…' : '确认导入'}</button>}</footer>
+      <footer><GlassAction ref={cancelButton} className="pet-import-secondary" disabled={locked} onClick={() => void close()}>取消</GlassAction>
+        <button type="button" className="pet-import-primary" disabled={disabled || !!busy} onClick={() => void confirm()}>{confirming ? '正在导入…' : '加入收藏'}</button></footer>
     </GlassSurface>
-  </Dialog>;
+    </Dialog>}
+  </>;
 }

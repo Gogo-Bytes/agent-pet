@@ -3,6 +3,7 @@ import { Box3, type AnimationClip, type Group } from 'three';
 import { useThree } from '@react-three/fiber';
 import { useBounds, useGLTF } from '@react-three/drei';
 import { usePetInstance } from '../../shared/usePetInstance.js';
+import { registerModelScene } from '../../shared/release-model-url.js';
 import { bundledAnimations, type PetMotion, type PetAnimations } from '@agent-pet/pet-runtime';
 import { usePetAnimation } from '../../shared/usePetAnimation.js';
 import type { PetInteraction } from '../../shared/usePetInteraction.js';
@@ -15,6 +16,7 @@ const dragTilt = Math.PI / 18;
 
 export function PetModel({ connectionCue, interaction = null, onInteractionFinished, dragDirection = null, dragging = false, animationReset = 0, visible = true, motion, reduced = false, onReady, animations, replay = 0, restAction = 'idle', modelUrl }:  { dragging?: boolean; animationReset?: number; visible?: boolean; connectionCue?: string | undefined; interaction?: PetInteraction | null; onInteractionFinished?: () => void; dragDirection?: DragDirection | null; replay?: number | string; restAction?: PetMotion; reduced?: boolean; motion: PetMotion; animations?: PetAnimations | undefined; onReady: (message: string) => void; modelUrl?: string | undefined }) {
   const gltf: { scene: Group; animations: AnimationClip[] } = useGLTF(modelUrl ?? starterUrl, false, false);
+  if (modelUrl) registerModelScene(modelUrl, gltf.scene);
   const root = usePetInstance(gltf.scene);
   const envelope = useMemo(() => modelUrl ? new Box3().setFromObject(gltf.scene) : bundledAnimationBounds(gltf.scene, gltf.animations), [gltf.scene, gltf.animations, modelUrl]);
   // Keep incoming business cues unconsumed and the drag clip stable until release.

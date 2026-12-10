@@ -5,6 +5,7 @@ import { usePetAnimation } from '../shared/usePetAnimation.js';
 import { usePetInteraction } from '../shared/usePetInteraction.js';
 import { Box3, Vector3, type AnimationClip, type Group } from 'three';
 import { usePetInstance } from '../shared/usePetInstance.js';
+import { registerModelScene } from '../shared/release-model-url.js';
 import starterUrl from '@agent-pet/pet-runtime/assets/starter.glb?url';
 import { bundledAnimationBounds } from '../features/pet/bundled-animation-bounds.js';
 
@@ -16,6 +17,7 @@ export function ScenePet({ surface = 'preview', connectionCue, action, replay = 
   surface?: 'home' | 'preview'; connectionCue?: string | undefined; interactive?: boolean; selection?: number; action: string; replay?: number | string; restAction?: string; reduced: boolean; onReady: (clips: string[]) => void; animations?: PetAnimations | undefined; modelUrl?: string | undefined;
 }) {
   const gltf: { scene: Group; animations: AnimationClip[] } = useGLTF(modelUrl ?? starterUrl, false, false);
+  if (modelUrl) registerModelScene(modelUrl, gltf.scene);
   const root = usePetInstance(gltf.scene);
   const envelope = useMemo(() => modelUrl ? new Box3().setFromObject(gltf.scene) : bundledAnimationBounds(gltf.scene, gltf.animations), [gltf, modelUrl]);
   const transform = useMemo(() => {

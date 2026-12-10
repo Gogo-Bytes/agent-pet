@@ -1,10 +1,12 @@
-import { app, ipcMain, screen } from 'electron';
+import { app, ipcMain, powerMonitor, screen } from 'electron';
+import { join } from 'node:path';
 import type { AdapterHandle, SessionRef } from '@agent-pet/adapter-core';
 import { PiBridgeAdapter } from '@agent-pet/adapter-pi';
 import { createApplication } from '@agent-pet/application';
 import { createDevObservationEvidence } from './dev-observation-evidence.js';
 import { createManagement } from './management.js';
 import { createDesktopPets } from './desktop-pets.js';
+import { PetPositionsStore } from './pet-positions-store.js';
 import { readPiBridgeConfig } from './pi-config.js';
 import { defaultPreferences, type Preferences } from '../shared/preferences.js';
 // Acquire ownership before creating the Application, Adapter, windows or IPC handlers.
@@ -15,12 +17,14 @@ function startPrimaryInstance(): void {
   let management: ReturnType<typeof createManagement> | undefined;
   let currentPreferences: Preferences = { ...defaultPreferences };
   let adapterStart: Promise<void> = Promise.resolve();
+  const positions = new PetPositionsStore(join(app.getPath('userData'), 'desktop-pet-positions.json'));
   const pets = createDesktopPets({ directory: __dirname,
     ...(!app.isPackaged && process.env.ELECTRON_RENDERER_URL ? { developmentUrl: process.env.ELECTRON_RENDERER_URL } : {}),
     sessions: () => application.snapshot(), preferences: () => currentPreferences,
     isQuitting: () => management?.isQuitting() ?? false,
     resize: petSize => { if (management?.update({ petSize }).preferenceError) management.open(); },
     hide: () => { if (management?.update({ petVisible: false }).preferenceError) management.open(); },
+    positions,
   });
   for (const [channel, key] of [
     ['pet:controls-visible', 'controlsVisible'], ['pet:bubbles-expanded', 'bubblesExpanded'],
@@ -101,6 +105,10 @@ function startPrimaryInstance(): void {
   app.whenReady().then(() => {
     screen.on('display-removed', pets.updateLayouts);
     screen.on('display-metrics-changed', pets.updateLayouts);
+    powerMonitor.on('suspend', () => pets.setSystemSuspended(true));
+    powerMonitor.on('lock-screen', () => pets.setSystemSuspended(true));
+    powerMonitor.on('resume', () => pets.setSystemSuspended(false));
+    powerMonitor.on('unlock-screen', () => pets.setSystemSuspended(false));
     management = createManagement({
       sessions: () => application.snapshot(),
       pi: { adapter: piAdapter, publish: observation => application.observe(observation), developmentEnvironment },

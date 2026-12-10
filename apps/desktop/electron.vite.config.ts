@@ -22,6 +22,10 @@ async function compileClaudeRuntime(): Promise<void> {
     ssr: resolve('../../integrations/codex-hooks/native-hook-entry.ts'), outDir: resolve('out/codex-runtime'), emptyOutDir: false,
     rollupOptions: { output: { format: 'cjs', entryFileNames: 'native-hook.cjs', inlineDynamicImports: true } },
   } });
+  await build({ configFile: false, logLevel: 'warn', build: {
+    ssr: resolve('../../integrations/antigravity-hooks/native-hook-entry.ts'), outDir: resolve('out/antigravity-runtime'), emptyOutDir: false,
+    rollupOptions: { output: { format: 'cjs', entryFileNames: 'native-hook.cjs', inlineDynamicImports: true } },
+  } });
 }
 
 export default defineConfig(async (): Promise<ElectronViteConfig> => {

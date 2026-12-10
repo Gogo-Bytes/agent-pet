@@ -7,7 +7,7 @@ import { Icon } from './components/icons.js';
 /** Read consent for a Main-resolved target. Closing also revokes in-flight work. */
 export function DetectedSetupDialog({ installationId, targetPath, configurationId: selectedConfigurationId, provider = 'pi', standalone, state, bridge, run, onClose, onPrepared, onCancelError, onRescan, onManual }: {
   installationId: string; targetPath: string; configurationId?: string; state: ConfigurationsState; bridge: ManagementBridge;
-  standalone?: boolean; provider?: 'pi' | 'claude' | 'codex';
+  standalone?: boolean; provider?: 'pi' | 'claude' | 'codex' | 'antigravity';
   run(work: () => Promise<ConfigurationsState>): Promise<boolean>;
   onClose(): void; onPrepared(id: string): void;
   onCancelError(message: string): void; onRescan(): void; onManual(): void;
@@ -36,7 +36,16 @@ export function DetectedSetupDialog({ installationId, targetPath, configurationI
     } };
     pending.current = job;
     const saved = await run(async () => {
-      const result = await Promise.race([provider === 'codex' ? bridge.configurations.prepareDetectedCodex(installationId, requestId, selectedConfigurationId ?? null, shared) : provider === 'claude' ? bridge.configurations.prepareDetectedClaude(installationId, requestId) : bridge.configurations.prepareDetected(installationId, requestId), cancellation]);
+      const result = await Promise.race([
+        provider === 'antigravity'
+          ? bridge.configurations.prepareDetectedAntigravity(installationId, requestId, selectedConfigurationId ?? null)
+          : provider === 'codex'
+            ? bridge.configurations.prepareDetectedCodex(installationId, requestId, selectedConfigurationId ?? null, shared)
+            : provider === 'claude'
+              ? bridge.configurations.prepareDetectedClaude(installationId, requestId)
+              : bridge.configurations.prepareDetected(installationId, requestId),
+        cancellation,
+      ]);
       if (!cancelled) { configurationId = result.configurationId; reason = result.reason; }
       return result.state;
     });
@@ -46,15 +55,15 @@ export function DetectedSetupDialog({ installationId, targetPath, configurationI
     if (saved && configurationId) onPrepared(configurationId);
     else setFailure(reason ?? 'failed');
   }
-  const label = provider === 'codex' ? 'Codex CLI' : provider === 'claude' ? 'Claude Code' : 'pi';
+  const label = provider === 'antigravity' ? 'Antigravity CLI' : provider === 'codex' ? 'Codex CLI' : provider === 'claude' ? 'Claude Code' : 'pi';
   const newRecord = !selectedConfigurationId && !state.records.some(record => record.provider === provider && record.targetPath === targetPath);
-  const readScope = { codex: '读取 hooks.json', claude: '读取 settings.json 并检查插件位置', pi: '读取 settings.json 和扩展清单，检查扩展入口与忽略规则' }[provider];
+  const readScope = { antigravity: '读取 hooks.json', codex: '读取 hooks.json', claude: '读取 settings.json 并检查插件位置', pi: '读取 settings.json 和扩展清单，检查扩展入口与忽略规则' }[provider];
   const title = `检查 ${label} 配置`;
   const errors = { 'installation-changed': `刚找到的 ${label} 程序或版本已变更。`, 'installation-unverified': `无法确认刚找到的 ${label} 程序。`,
     'scan-expired': '这次扫描结果已过期。', 'not-directory': '这个位置经过链接或不是文件夹。', timeout: '检查超时，尚未写入连接文件。', failed: '没能完成这次检查。', cancelled: '' };
   const rescan = failure === 'installation-changed' || failure === 'installation-unverified' || failure === 'scan-expired';
   return <Dialog label={title} className="cfg-page cfg-dialog cfg-compact-dialog" onClose={close}>
-    <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name={provider === 'codex' ? 'command' : provider === 'claude' ? 'flower' : 'pi'} /></span><h2>{title}</h2></div><button className="cfg-dialog-close" aria-label="取消配置检查" onClick={close}><Icon name="close" /></button></header>
+    <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name={provider === 'antigravity' ? 'sparkles' : provider === 'codex' ? 'command' : provider === 'claude' ? 'flower' : 'pi'} /></span><h2>{title}</h2></div><button className="cfg-dialog-close" aria-label="取消配置检查" onClick={close}><Icon name="close" /></button></header>
       <section className="cfg-dialog-body"><code className="cfg-file-path">{targetPath}</code>
         <p>核对程序，{readScope}。这一步不改动 Agent 配置。</p>
         {newRecord && <p>预览时会添加一条连接记录；取消预览后记录仍会保留。</p>}

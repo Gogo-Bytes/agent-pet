@@ -108,6 +108,9 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       ] : [], targetPath: '/示例/.codex', scan: 'complete', notice: 'none' }),
       cancelCodexScan: async () => {},
       prepareDetectedCodex: async () => ({ state: configs, configurationId: null }),
+      detectAntigravity: async () => ({ installations: [], targetPath: '/示例/.gemini/config', scan: 'complete', notice: 'none' }),
+      cancelAntigravityScan: async () => {},
+      prepareDetectedAntigravity: async () => ({ state: configs, configurationId: null }),
       detectClaude: async () => ({ installations: scenario.startsWith('claude-scan') ? [
         { id: 'review-claude-npm', entryPath: '/示例/.nvm/versions/node/v22.18.0/bin/claude', executable: '/示例/npm/bin/claude.exe', kind: 'npm', version: '2.1.301', compatibility: 'verified' },
         ...(scenario === 'claude-scan-multiple' ? [{ id: 'review-claude-other', entryPath: '/示例/.nvm/versions/node/v24.20.0/bin/claude', executable: '/示例/npm-other/bin/claude.exe', kind: 'npm' as const, version: '2.1.301', compatibility: 'verified' as const }] : []),

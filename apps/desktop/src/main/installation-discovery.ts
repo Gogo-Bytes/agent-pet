@@ -40,7 +40,7 @@ export class InstallationDiscovery<T extends Installation> {
   private reading = false;
   private controller?: AbortController;
   constructor(private readonly options: {
-    home: string; guiPath: string; command: 'claude' | 'codex'; targetPath: string; extraEntries?: string[];
+    home: string; guiPath: string; command: 'claude' | 'codex' | 'agy'; targetPath: string; extraEntries?: string[];
     inspect(entry: string, budget: ReadBudget): Promise<Omit<T, 'id'> | null>;
   }) {}
   get targetPath(): string { return this.options.targetPath; }

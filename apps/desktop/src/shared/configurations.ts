@@ -1,12 +1,14 @@
 import type { PiConnectionState } from './pi-connection.js';
 import type { CodexConnectionState } from './codex-connection.js';
 import type { ClaudeConnectionState } from './claude-connection.js';
+import type { AntigravityConnectionState } from './antigravity-connection.js';
 import { PET_ASSET_ID } from './pet-assets.js';
 import type { Inspection, InstallationCandidate } from './pi-preflight.js';
 import type { CodexDiscoveryState } from './codex-discovery.js';
 import type { ClaudeDiscoveryState } from './claude-discovery.js';
+import type { AntigravityDiscoveryState } from './antigravity-discovery.js';
 
-export const configurationProviders = ['pi', 'codex', 'claude', 'opencode', 'gemini', 'cursor'] as const;
+export const configurationProviders = ['pi', 'codex', 'claude', 'antigravity', 'opencode', 'gemini', 'cursor'] as const;
 export type ConfigurationProvider = typeof configurationProviders[number];
 export interface PetBinding { assetId: string; name: string }
 export { PET_ASSET_ID };
@@ -27,9 +29,11 @@ export interface AgentConfiguration extends ConfigurationMetadata {
   connection: PiConnectionState | null;
   claude?: ClaudeConnectionState;
   codex?: CodexConnectionState;
+  antigravity?: AntigravityConnectionState;
 }
-export function configurationOnline(record: Pick<AgentConfiguration, 'connection' | 'claude' | 'codex'>): boolean {
-  return record.connection?.status === 'connected' || record.claude?.status === 'observing' || record.codex?.status === 'observing';
+export function configurationOnline(record: Pick<AgentConfiguration, 'connection' | 'claude' | 'codex' | 'antigravity'>): boolean {
+  return record.connection?.status === 'connected' || record.claude?.status === 'observing' ||
+    record.codex?.status === 'observing' || record.antigravity?.status === 'observing';
 }
 export type ConfigurationNotice = 'none' | 'invalid' | 'duplicate' | 'not-found' | 'busy' |
   'save-failed' | 'saved-invalid' | 'withdraw-first' | 'retained' | 'removed-save-failed' | 'unsupported' | 'limit';
@@ -57,6 +61,9 @@ export interface ConfigurationsApi {
   detectCodex(requestId: string): Promise<CodexDiscoveryState>;
   cancelCodexScan(requestId: string): Promise<void>;
   prepareDetectedCodex(installationId: string, requestId: string, configurationId: string | null, shared: boolean): Promise<DetectedSetupResult>;
+  detectAntigravity(requestId: string): Promise<AntigravityDiscoveryState>;
+  cancelAntigravityScan(requestId: string): Promise<void>;
+  prepareDetectedAntigravity(installationId: string, requestId: string, configurationId: string | null): Promise<DetectedSetupResult>;
   cancelDetected(requestId: string): Promise<void>;
   rename(id: string, name: string): Promise<ConfigurationsState>;
   changeTarget(id: string, path: string): Promise<ConfigurationsState>;

@@ -53,7 +53,7 @@ export function ManualConnectionDialog({ existing, path, records, bridge, onChoo
           <dl className="cfg-write-target">{existing && <><dt>原位置</dt><dd><code>{existing.targetPath}</code></dd></>}
             <dt>{existing ? '新位置' : '配置文件夹'}</dt><dd><code>{path}</code></dd></dl>
           <button className="cfg-text-button" disabled={locked} onClick={onChoose}>换个文件夹</button>
-          {!existing && <select id="manual-provider" aria-labelledby="manual-step-title" value={provider} disabled={locked} onChange={event => { setProvider(event.target.value as ConfigurationProvider); setInspection(null); setCheckError(''); }}><option value="">选择 Agent 类型</option>{Object.entries(providerLabels).map(([id, label]) => <option key={id} value={id}>{label}{!['pi', 'claude', 'codex'].includes(id) ? '（仅保存记录）' : ''}</option>)}</select>}
+          {!existing && <select id="manual-provider" aria-labelledby="manual-step-title" value={provider} disabled={locked} onChange={event => { setProvider(event.target.value as ConfigurationProvider); setInspection(null); setCheckError(''); }}><option value="">选择 Agent 类型</option>{Object.entries(providerLabels).map(([id, label]) => <option key={id} value={id}>{label}{!['pi', 'claude', 'codex', 'antigravity'].includes(id) ? '（仅保存记录）' : ''}</option>)}</select>}
           {duplicate ? <p role="alert">这个文件夹已经添加过了。</p> : provider === 'pi' && <>
             <p>读取 settings.json 和扩展清单，检查扩展入口和忽略文件。</p>
             <button className="co-secondary" disabled={locked} onClick={() => void inspect()}>{checking ? '正在检查…' : checked ? '重新检查' : '检查位置'}</button>

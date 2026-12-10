@@ -1,6 +1,6 @@
 import type { CompanionFacts, ObservationCapabilities } from './companion.js';
 export * from './companion.js';
-export type Provider = 'codex' | 'pi' | 'claude';
+export type Provider = 'codex' | 'pi' | 'claude' | 'antigravity';
 
 export type SessionStatus =
   | 'working'

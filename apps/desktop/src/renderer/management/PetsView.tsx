@@ -56,7 +56,7 @@ export function PetsView({ visible, records, assets, importApi, avatarUrls, sele
     if (assets.records.length < 2) return;
     onSelectAsset(assets.records[(selectedIndex + delta + assets.records.length) % assets.records.length]!.id);
   }
-  const providerIcon = (provider: AgentConfiguration['provider']): IconName => provider === 'codex' ? 'command' : provider === 'claude' ? 'flower' : provider === 'pi' ? 'pi' : 'code';
+  const providerIcon = (provider: AgentConfiguration['provider']): IconName => provider === 'antigravity' ? 'sparkles' : provider === 'codex' ? 'command' : provider === 'claude' ? 'flower' : provider === 'pi' ? 'pi' : 'code';
   useEffect(() => { if (!visible) { setPanel(null); setMotionsOpen(false); setEditing(false); } }, [visible]);
   useEffect(() => {
     if (!motionsOpen) return;

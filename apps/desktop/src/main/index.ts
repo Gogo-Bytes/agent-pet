@@ -54,7 +54,7 @@ function startPrimaryInstance(): void {
     }
     const ref = value as { provider?: unknown; sessionId?: unknown };
     if (
-      !['codex', 'pi', 'claude'].includes(String(ref.provider)) ||
+      !['codex', 'pi', 'claude', 'antigravity'].includes(String(ref.provider)) ||
       typeof ref.sessionId !== 'string' ||
       ref.sessionId.length === 0
     ) {

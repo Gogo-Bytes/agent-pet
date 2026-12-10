@@ -13,11 +13,13 @@ import { PiConnectionStore } from './pi-connection-store.js';
 import { inspectTarget, limits, ReadBudget, type DetectedPiInstallation } from './pi-preflight-files.js';
 import { ClaudePresence, type ClaudePresenceOptions } from './claude-presence.js';
 import { CodexConnection, type CodexConnectionOptions } from './codex-connection.js';
+import { AntigravityConnection, type AntigravityConnectionOptions } from './antigravity-connection.js';
 import { ClaudeNormalPresence } from './claude-normal-presence.js';
 import { createClaudeObservations } from '../../../../integrations/claude-hooks/observations.js';
 
 type Entry = { connectionCue?: string; metadata: ConfigurationMetadata; inspection: Inspection | null; revision: number;
   connection: PiConnection | null; codex?: CodexConnection; claude?: ClaudePresence | ClaudeNormalPresence;
+  antigravity?: AntigravityConnection;
   claudeObservations?: ReturnType<typeof createClaudeObservations>; unsubscribe?: () => void; controller?: AbortController };
 
 /** Main owns persistence, inspection and PiConnection capabilities. Renderer selection is observational.
@@ -38,6 +40,7 @@ export class Configurations {
     publish: ObservationSink['publish'];
     developmentEnvironment?: boolean;
     codex?: Omit<CodexConnectionOptions, 'directory' | 'configurationId' | 'targetDirectory' | 'name' | 'publish'>;
+    antigravity?: Omit<AntigravityConnectionOptions, 'directory' | 'configurationId' | 'targetDirectory' | 'name' | 'publish'>;
     legacy?: { connection: PiConnection; targetPath: string };
     claude?: Omit<ClaudePresenceOptions, 'directory' | 'configurationId'> & {
       normal?: { probePath: string; observerExecutable: string };
@@ -86,6 +89,7 @@ export class Configurations {
       this.attachClaude(entry);
     }
     if (metadata.provider === 'codex' && this.options.codex) this.attachCodex(entry);
+    if (metadata.provider === 'antigravity' && this.options.antigravity) this.attachAntigravity(entry);
     if (entry.connection) {
       entry.unsubscribe = entry.connection.subscribe(() => this.emit());
       void entry.connection.restore();
@@ -118,12 +122,26 @@ export class Configurations {
     entry.unsubscribe = entry.codex.subscribe(() => this.emit());
     void entry.codex.restore();
   }
+  private attachAntigravity(entry: Entry): void {
+    entry.antigravity = new AntigravityConnection({ ...this.options.antigravity!, directory: this.options.directory,
+      configurationId: entry.metadata.id, targetDirectory: entry.metadata.targetPath, name: () => entry.metadata.name,
+      publish: observation => {
+        const sessionId = `${entry.metadata.id}:${observation.sessionId}`;
+        this.sessionConfigurations[sessionId] = entry.metadata.id;
+        this.options.publish({ ...observation, sessionId, configurationId: entry.metadata.id }); this.emit();
+      } });
+    entry.unsubscribe = entry.antigravity.subscribe(() => this.emit());
+    void entry.antigravity.restore();
+  }
   private receiverDirectory(id: string): string { return join(this.options.directory, `configuration-${id}`); }
   snapshot(): ConfigurationsState {
     const records: AgentConfiguration[] = [...this.entries.values()].map(entry => {
-      const connection = entry.connection?.snapshot() ?? null, claude = entry.claude?.snapshot(), codex = entry.codex?.snapshot();
+      const connection = entry.connection?.snapshot() ?? null, claude = entry.claude?.snapshot(), codex = entry.codex?.snapshot(), antigravity = entry.antigravity?.snapshot();
       let availability: AgentConfiguration['availability'] = 'unchecked';
-      if (codex) {
+      if (antigravity) {
+        if (antigravity.status === 'failed' || antigravity.preview?.canApply === false) availability = 'attention';
+        else if (antigravity.configured || antigravity.preview?.canApply) availability = 'available';
+      } else if (codex) {
         if (codex.status === 'failed' || codex.preview?.canApply === false) availability = 'attention';
         else if (codex.configured || codex.preview?.canApply) availability = 'available';
       } else if (claude) {
@@ -134,7 +152,7 @@ export class Configurations {
       else if (connection?.saved === 'invalid' || entry.inspection?.findings.length) availability = 'attention';
       else if (entry.inspection) availability = 'available';
       return { ...structuredClone(entry.metadata), ...(entry.connectionCue ? { connectionCue: entry.connectionCue } : {}),
-        inspection: structuredClone(entry.inspection), connection, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}), availability };
+        inspection: structuredClone(entry.inspection), connection, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}), ...(antigravity ? { antigravity } : {}), availability };
     });
     return { revision: this.revision, records, notice: this.notice, busy: this.busy,
       sessionConfigurations: { ...this.sessionConfigurations } };
@@ -149,12 +167,13 @@ export class Configurations {
   }
   /** Window/navigation teardown revokes transient deployment consent; it does not stop active agents. */
   invalidateAll(): void {
-    for (const entry of this.entries.values()) { entry.controller?.abort(); entry.connection?.invalidate(); entry.claude?.invalidate(); entry.codex?.invalidate(); }
+    for (const entry of this.entries.values()) { entry.controller?.abort(); entry.connection?.invalidate(); entry.claude?.invalidate(); entry.codex?.invalidate(); entry.antigravity?.invalidate(); }
   }
   private updateConnectionCue(entry: Entry): void {
     const online = configurationOnline({ connection: entry.connection?.snapshot() ?? null,
       ...(entry.claude ? { claude: entry.claude.snapshot() } : {}),
-      ...(entry.codex ? { codex: entry.codex.snapshot() } : {}) });
+      ...(entry.codex ? { codex: entry.codex.snapshot() } : {}),
+      ...(entry.antigravity ? { antigravity: entry.antigravity.snapshot() } : {}) });
     if (!online) delete entry.connectionCue;
     else entry.connectionCue ??= `connected:${entry.metadata.id}:${randomUUID()}`;
   }
@@ -196,7 +215,7 @@ export class Configurations {
   private update(id: string, change: (record: ConfigurationMetadata) => ConfigurationMetadata | ConfigurationNotice): ConfigurationsState {
     if (!this.available()) return this.result(this.blockedNotice());
     const entry = this.entry(id); if (!entry) return this.result('not-found');
-    if (entry.connection?.snapshot().busy || entry.claude?.snapshot().busy || entry.codex?.snapshot().busy) return this.result('busy');
+    if (entry.connection?.snapshot().busy || entry.claude?.snapshot().busy || entry.codex?.snapshot().busy || entry.antigravity?.snapshot().busy) return this.result('busy');
     const next = change(entry.metadata); if (typeof next === 'string') return this.result(next);
     if (!validMetadata(next)) return this.result('invalid');
     if (!this.persist(this.metadata().map(record => record.id === id ? next : record))) return this.emit();
@@ -220,7 +239,9 @@ export class Configurations {
     const result = this.update(id, record => {
       const connection = this.entry(id)?.connection?.snapshot();
       const codex = this.entry(id)?.codex?.snapshot();
-      if (this.entry(id)?.claude?.snapshot().configured || (codex && (codex.configured || !codex.canConfigure))) return 'withdraw-first';
+      const antigravity = this.entry(id)?.antigravity?.snapshot();
+      if (this.entry(id)?.claude?.snapshot().configured || (codex && (codex.configured || !codex.canConfigure)) ||
+          (antigravity && (antigravity.configured || !antigravity.canConfigure))) return 'withdraw-first';
       // The injected legacy controller owns its original preflight closure. Remove and add a new record after withdrawal.
       if (record.id === 'legacy-pi' || connection?.deployedPath || connection?.saved === 'uncertain' || connection?.saved === 'invalid' ||
           connection?.receiving === 'unknown' || connection?.canConfigure === false) return 'withdraw-first';
@@ -230,7 +251,7 @@ export class Configurations {
     });
     if (result.notice === 'none') {
       const entry = this.entry(id)!; entry.controller?.abort(); entry.inspection = null;
-      entry.connection?.invalidate(); entry.claude?.invalidate(); entry.codex?.invalidate();
+      entry.connection?.invalidate(); entry.claude?.invalidate(); entry.codex?.invalidate(); entry.antigravity?.invalidate();
       if (entry.claude instanceof ClaudeNormalPresence) {
         entry.unsubscribe?.(); await entry.claude.stop(); entry.claudeObservations?.stop();
         if (!this.closed) this.attachClaude(entry);
@@ -238,6 +259,10 @@ export class Configurations {
       if (entry.codex) {
         entry.unsubscribe?.(); await entry.codex.stop();
         if (!this.closed) this.attachCodex(entry);
+      }
+      if (entry.antigravity) {
+        entry.unsubscribe?.(); await entry.antigravity.stop();
+        if (!this.closed) this.attachAntigravity(entry);
       }
       return this.emit();
     }
@@ -271,10 +296,10 @@ export class Configurations {
     } finally { if (timer) clearTimeout(timer); }
     return this.emit();
   }
-  private async operation(id: string, work: (connection: PiConnection | ClaudePresence | ClaudeNormalPresence | CodexConnection) => Promise<unknown> | unknown): Promise<ConfigurationsState> {
+  private async operation(id: string, work: (connection: PiConnection | ClaudePresence | ClaudeNormalPresence | CodexConnection | AntigravityConnection) => Promise<unknown> | unknown): Promise<ConfigurationsState> {
     if (!this.available()) return this.result(this.blockedNotice());
     const entry = this.entry(id); if (!entry) return this.result('not-found');
-    const connection = entry.codex ?? entry.claude ?? entry.connection;
+    const connection = entry.antigravity ?? entry.codex ?? entry.claude ?? entry.connection;
     if (!connection) return this.result('unsupported');
     this.notice = 'none'; await work(connection); return this.emit();
   }
@@ -289,6 +314,9 @@ export class Configurations {
   previewDetectedCodex(id: string, discover: () => Promise<string | null>, shared: boolean): Promise<ConfigurationsState> {
     return this.operation(id, connection => connection instanceof CodexConnection ? connection.preview(discover, shared) : undefined);
   }
+  previewDetectedAntigravity(id: string, discover: () => Promise<string | null>): Promise<ConfigurationsState> {
+    return this.operation(id, connection => connection instanceof AntigravityConnection ? connection.preview(discover) : undefined);
+  }
   cancel(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.invalidate()); }
   confirm(id: string, planId: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.confirm(planId)); }
   resume(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.resume()); }
@@ -296,9 +324,10 @@ export class Configurations {
   async remove(id: string): Promise<ConfigurationsState> {
     if (!this.available()) return this.result(this.blockedNotice());
     const entry = this.entry(id); if (!entry) return this.result('not-found');
-    if (entry.connection?.snapshot().busy || entry.claude?.snapshot().busy || entry.codex?.snapshot().busy) return this.result('busy');
+    if (entry.connection?.snapshot().busy || entry.claude?.snapshot().busy || entry.codex?.snapshot().busy || entry.antigravity?.snapshot().busy) return this.result('busy');
     this.busy = true; this.notice = 'none'; this.emit();
     try {
+      if (entry.antigravity && !await entry.antigravity.remove()) { this.notice = 'retained'; return this.snapshotAfterRemoval(); }
       if (entry.codex && !await entry.codex.remove()) { this.notice = 'retained'; return this.snapshotAfterRemoval(); }
       if (entry.claude && !await entry.claude.remove()) { this.notice = 'retained'; return this.snapshotAfterRemoval(); }
       const before = entry.connection?.snapshot();
@@ -315,7 +344,7 @@ export class Configurations {
         if (before?.deployedPath || before?.canRemove) this.notice = 'removed-save-failed';
         return this.snapshotAfterRemoval();
       }
-      entry.controller?.abort(); entry.unsubscribe?.(); await entry.connection?.stop(); await entry.claude?.stop(); await entry.codex?.stop(); entry.claudeObservations?.stop(); this.entries.delete(id);
+      entry.controller?.abort(); entry.unsubscribe?.(); await entry.connection?.stop(); await entry.claude?.stop(); await entry.codex?.stop(); await entry.antigravity?.stop(); entry.claudeObservations?.stop(); this.entries.delete(id);
       for (const session of Object.keys(this.sessionConfigurations)) if (this.sessionConfigurations[session] === id) delete this.sessionConfigurations[session];
       this.notice = 'none'; return this.snapshotAfterRemoval();
     } finally { if (this.busy) { this.busy = false; this.emit(); } }
@@ -324,7 +353,7 @@ export class Configurations {
   async stop(): Promise<void> {
     this.closed = true;
     for (const entry of this.entries.values()) { entry.controller?.abort(); entry.unsubscribe?.(); }
-    const results = await Promise.allSettled([...this.entries.values()].flatMap(entry => [entry.connection?.stop(), entry.claude?.stop(), entry.codex?.stop()]));
+    const results = await Promise.allSettled([...this.entries.values()].flatMap(entry => [entry.connection?.stop(), entry.claude?.stop(), entry.codex?.stop(), entry.antigravity?.stop()]));
     for (const entry of this.entries.values()) entry.claudeObservations?.stop();
     this.listeners.clear();
     if (results.some(result => result.status === 'rejected')) throw new Error('Configuration receiver shutdown not confirmed');

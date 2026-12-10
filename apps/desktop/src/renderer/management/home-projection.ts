@@ -2,7 +2,7 @@ import { projectPetPresentation, petActionCatalog } from '@agent-pet/pet-runtime
 import type { SessionState } from '@agent-pet/domain';
 import { configurationOnline, type AgentConfiguration, type ConfigurationsState } from '../../shared/configurations.js';
 import type { HomePet } from './CompanionScene.js';
-export const providerLabels = { pi: 'pi', codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode', gemini: 'Gemini CLI', cursor: 'Cursor' };
+export const providerLabels = { pi: 'pi', codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity CLI', opencode: 'OpenCode', gemini: 'Gemini CLI', cursor: 'Cursor' };
 export function providerSubtitle({ name, provider }: Pick<AgentConfiguration, 'name' | 'provider'>): string | null {
   const label = providerLabels[provider], normalized = name.trim().replace(/\s+/g, ' ').toLowerCase();
   return normalized === label.toLowerCase() || (provider === 'codex' && normalized === 'codex cli') ? null : label;

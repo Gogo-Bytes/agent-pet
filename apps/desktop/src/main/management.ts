@@ -6,12 +6,14 @@ import { PiBridgeAdapter as ConfigurationAdapter } from '@agent-pet/adapter-pi';
 import type { SessionState } from '@agent-pet/domain';
 import { Configurations } from './configurations.js';
 import { loadCodexRuntimeAssets } from './codex-runtime-assets.js';
+import { loadAntigravityRuntimeAssets } from './antigravity-runtime-assets.js';
 import { loadClaudeRuntimeAssets, claudeProcessProbePath } from './claude-runtime-assets.js';
 import { configurationOnline, type ConfigurationsState } from '../shared/configurations.js';
 import { registerConfigurationIpc } from './configuration-ipc.js';
 import { PreferenceStore } from './preferences.js';
 import { PiPreflight } from './pi-preflight.js';
 import { CodexDiscovery } from './codex-discovery.js';
+import { AntigravityDiscovery } from './antigravity-discovery.js';
 import { ClaudeDiscovery } from './claude-discovery.js';
 import { PiConnectionStore } from './pi-connection-store.js';
 import { PiConnection } from './pi-connection.js';
@@ -72,6 +74,8 @@ export function createManagement(options: {
       } },
     codex: { nodeExecutable: process.execPath, observerExecutable: realpathSync(process.execPath), runAsNode: true,
       probePath: claudeProcessProbePath(), runtimeAssets: loadCodexRuntimeAssets },
+    antigravity: { nodeExecutable: process.execPath, observerExecutable: realpathSync(process.execPath), runAsNode: true,
+      probePath: claudeProcessProbePath(), runtimeAssets: loadAntigravityRuntimeAssets },
     developmentEnvironment: options.pi.developmentEnvironment,
     ...(collectionOwnsLegacy
       ? { legacy: { connection, targetPath: legacyState.deployedPath ? dirname(dirname(legacyState.deployedPath)) : preflight.snapshot().target.path } } : {}),
@@ -83,7 +87,8 @@ export function createManagement(options: {
   });
   const codexDiscovery = new CodexDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '', ...(process.env.CODEX_HOME ? { codexHome: process.env.CODEX_HOME } : {}) });
   const claudeDiscovery = new ClaudeDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '' });
-  const configurationIpc = registerConfigurationIpc({ window: () => window, configurations, preflight, claudeDiscovery, codexDiscovery,
+  const antigravityDiscovery = new AntigravityDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '' });
+  const configurationIpc = registerConfigurationIpc({ window: () => window, configurations, preflight, claudeDiscovery, codexDiscovery, antigravityDiscovery,
     sessions: () => options.sessions?.() ?? { sessions: {}, bubbles: [] }, quitting: () => quitting });
   let tray: Tray | undefined;
   let runtimeError: string | null = null;

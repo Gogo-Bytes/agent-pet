@@ -63,7 +63,7 @@ export function ManualConnectionDialog({ existing, records, bridge, onClose, onS
       <section className="cfg-dialog-body">
         {step === 0 && path && <div><code className="cfg-file-path">{path}</code><button className="co-secondary" disabled={checking} onClick={() => void choose()}>换个文件夹</button></div>}
         {step === 1 && <><p className="cfg-dialog-path">{path}</p>
-          <select id="manual-provider" aria-labelledby="manual-step-title" value={provider} disabled={!!existing || checking} onChange={event => { setProvider(event.target.value as ConfigurationProvider); setInspection(null); }}><option value="">选择 Agent 类型</option>{Object.entries(providerLabels).map(([id, label]) => <option key={id} value={id}>{label}{!['pi', 'claude', 'codex'].includes(id) ? '（暂不支持）' : ''}</option>)}</select>
+          <select id="manual-provider" aria-labelledby="manual-step-title" value={provider} disabled={!!existing || checking} onChange={event => { setProvider(event.target.value as ConfigurationProvider); setInspection(null); }}><option value="">选择 Agent 类型</option>{Object.entries(providerLabels).map(([id, label]) => <option key={id} value={id}>{label}{!['pi', 'claude', 'codex', 'antigravity'].includes(id) ? '（暂不支持）' : ''}</option>)}</select>
           {checking ? <p role="status">正在检查文件夹…</p> : duplicate ? <p role="alert">这个文件夹已经添加过了。</p> : inspection?.findings.map(finding => <p key={finding}>{findingSummary[finding]}</p>)}
           {provider === 'pi' && <button className="co-secondary" disabled={checking} onClick={() => void validate()}>{inspection ? '重新检查' : '检查位置'}</button>}
         </>}

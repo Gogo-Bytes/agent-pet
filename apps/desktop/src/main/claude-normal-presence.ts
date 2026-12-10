@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { prepareLocalPlugin, checkLocalPlugin, localPluginSettingsStatus, skillsPluginVersionNotice, type LocalPluginPlan } from './claude-local-plugin.js';
+import { prepareLocalPlugin, checkLocalPlugin, registeredPluginDirectory, localPluginSettingsStatus, skillsPluginVersionNotice, type LocalPluginPlan } from './claude-local-plugin.js';
 import type { ClaudeConnectionState } from '../shared/claude-connection.js';
 import { startClaudeNativePresenceServer } from '../../../../integrations/claude-hooks/native-presence.js';
 import type { ClaudeHookFact } from '../../../../integrations/claude-hooks/normalize.js';
@@ -43,12 +43,17 @@ export class ClaudeNormalPresence {
   private observedRuns = 0;
   private launchers = 0;
   private registrationVersion: 1 | 2 | undefined;
+  private registeredTarget: ClaudeConnectionState['registeredTarget'];
   private taskEvents = false;
   constructor(private readonly options: ClaudeNormalPresenceOptions) {
     this.directory = join(options.directory, `claude-normal-${options.configurationId}`);
     this.store = new ClaudePresenceStore(this.directory, options.configurationId, 'normal');
     const saved = this.store.read(); this.configured = !!saved;
-    if (saved) this.registrationVersion = this.ownership()?.schemaVersion;
+    if (saved) {
+      const receipt = this.registration(), rules = this.ownership(receipt);
+      this.registrationVersion = rules?.schemaVersion;
+      this.describeTarget(receipt, rules);
+    }
     if (this.store.error) { this.status = 'failed'; this.notice = 'saved-invalid'; }
     else if (saved) { this.status = saved.disabled ? 'disabled' : 'disconnected'; this.notice = saved.disabled ? 'disabled' : 'resume-required'; }
   }
@@ -59,12 +64,13 @@ export class ClaudeNormalPresence {
     const summary = this.plan && this.plan.operation !== 'rebind' ? this.plan.hook : undefined;
     const upgrading = this.plan?.operation === 'upgrade';
     return { revision: this.revision, mode: 'normal-start', scope: this.taskEvents ? 'task-events' : 'presence-only', status: this.status, busy: this.busy,
-      configured: this.configured, observedRuns: this.observedRuns, launchers: this.launchers, launchCommand: null,
+      configured: this.configured, ...(this.registeredTarget && !this.store.error && { registeredTarget: this.registeredTarget }),
+      observedRuns: this.observedRuns, launchers: this.launchers, launchCommand: null,
       preview: this.plan?.operation === 'rebind' ? { id: this.plan.id, operation: 'rebind', previousExecutable: this.plan.previousExecutable, executable: this.plan.executable, directory: this.directory,
         files: ['activation.json', 'receipt.json'].map(path => join(this.directory, path)) } : this.plan && summary ? { id: this.plan.id, executable: this.plan.executable, directory: this.directory,
         operation: this.plan.operation, events: CLAUDE_USER_HOOK_EVENTS,
         files: ['observer.cjs', 'activation.json', 'hook.json', ...(upgrading ? ['upgrade-before.json'] : ['settings-before.json']), 'receipt.json'].map(path => join(this.directory, path)),
-        settings: { path: summary.path, exists: summary.exists, canApply: summary.canApply, reason: summary.notice } } : null,
+        settings: { kind: 'stage' in summary ? 'plugin' : 'rules', path: summary.path, exists: summary.exists, canApply: summary.canApply, reason: summary.notice } } : null,
       canConfigure: !this.closed && !this.busy && !this.configured && !this.store.error,
       canUpgrade: !this.closed && !this.busy && this.configured && this.status !== 'disabled' && this.registrationVersion === 1 && !this.store.error,
       canResume: !this.closed && !this.busy && this.configured && !this.server && !this.store.error, notice: this.notice };
@@ -118,9 +124,12 @@ export class ClaudeNormalPresence {
   private registration(): unknown {
     try { return JSON.parse(this.store.readMaterial('hook.json') ?? 'null'); } catch { return null; }
   }
-  private ownership(): HookOwnership | null {
-    const value = this.registration();
+  private ownership(value = this.registration()): HookOwnership | null {
     return isClaudeUserHookOwnership(value) && value.directory === this.options.targetDirectory && value.command === this.command() ? value : null;
+  }
+  private describeTarget(receipt: unknown, rules = this.ownership(receipt)): void {
+    const plugin = registeredPluginDirectory(this.options.targetDirectory, receipt);
+    this.registeredTarget = rules ? { kind: 'rules', path: rules.path } : plugin ? { kind: 'plugin', path: plugin } : undefined;
   }
   private async open(executable: string, tasks: boolean): Promise<string> {
     const token = randomBytes(32).toString('hex'), epoch = ++this.observationEpoch;
@@ -180,6 +189,7 @@ export class ClaudeNormalPresence {
       if (!saved) throw new Error();
       this.configured = true;
       this.registrationVersion = 'schemaVersion' in ownership ? ownership.schemaVersion : 2;
+      this.describeTarget(ownership);
       if (staged) staged.publish();
       if ('ownership' in plan.hook && !applyClaudeUserHook(plan.hook)) { await this.closeServer(); this.status = 'failed'; this.notice = 'save-failed'; return this.snapshot(); }
       this.taskEvents = this.registrationVersion === 2;

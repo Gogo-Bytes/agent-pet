@@ -53,7 +53,10 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const [requestedPage, setPage] = useState<'library' | 'agent' | 'discover'>('library');
   const [removalId, setRemovalId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [manual, setManual] = useState<AgentConfiguration | null | undefined>(undefined);
+  const [manual, setManual] = useState<{ existing: AgentConfiguration | null; path: string } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [folderError, setFolderError] = useState('');
+  const folderRequest = useRef(0);
   const [scan, setScan] = useState<PreflightState | null>(null);
   const [codexScan, setCodexScan] = useState<CodexDiscoveryState | null>(null);
   const [claudeScan, setClaudeScan] = useState<ClaudeDiscoveryState | null>(null);
@@ -62,7 +65,7 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const [scanConfigurationId, setScanConfigurationId] = useState<string | null>(null);
   const [setupConsent, setSetupConsent] = useState<{ installationId: string; targetPath: string; configurationId?: string; standalone?: boolean; provider?: 'pi' | 'claude' | 'codex' } | null>(null);
   const generation = useRef(0);
-  const scanRequest = useRef<string | null>(null);
+  const scanRequest = useRef<{ id: string; codexOnly: boolean } | null>(null);
   const main = useRef<HTMLElement>(null);
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
   const removedFocus = useRef(false);
@@ -83,36 +86,59 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const recordsReady = !!state;
   const page = !recordsReady || (requestedPage === 'agent' && !selectedRecord) ? 'library' : requestedPage;
   const current = selectedRecord ?? (page === 'library' ? records[0] : undefined);
-  useEffect(() => () => { generation.current++; cancelCliScan(); }, []);
-  useEffect(() => { if (!visible || !recordsReady) { setManual(undefined); setSetupConsent(null); setRemovalId(null); } }, [visible, recordsReady]);
-  useEffect(() => { if (visible) main.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); }, [page, visible]);
+  useEffect(() => () => { generation.current++; folderRequest.current++; cancelCliScan(); }, []);
+  useEffect(() => { if (!visible || !recordsReady) { folderRequest.current++; setPicking(false); setFolderError(''); setManual(null); setSetupConsent(null); setRemovalId(null); } }, [visible, recordsReady]);
+  const previewRecordId = current && (current.connection?.preview || current.claude?.preview || current.codex?.preview) ? current.id : null;
+  useEffect(() => {
+    // Narrow layouts hide the unselected detail, including a modal opened there before resizing.
+    if (visible && page === 'library' && previewRecordId) { setSelected(previewRecordId); setPage('agent'); }
+  }, [visible, page, previewRecordId]);
+  useEffect(() => { if (visible && !main.current?.querySelector('dialog[open]')) main.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); }, [page, visible]);
   useEffect(() => {
     if (!visible || !removedFocus.current) return;
     const frame = requestAnimationFrame(() => { main.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); removedFocus.current = false; });
     return () => cancelAnimationFrame(frame);
   }, [removalId, visible]);
+  async function chooseFolder(existing: AgentConfiguration | null = null) {
+    if (busy || picking) return;
+    const request = ++folderRequest.current;
+    setPicking(true); setFolderError('');
+    try {
+      const path = await bridge.locations.choose();
+      if (request !== folderRequest.current || path === null) return;
+      if (typeof path === 'string') setManual({ existing, path });
+      else setFolderError('请选择配置文件夹本身，不要选择文件或链接。');
+    } catch { if (request === folderRequest.current) setFolderError('没能选中这个文件夹。'); }
+    finally { if (request === folderRequest.current) setPicking(false); }
+  }
   async function detect(configurationId: string | null = null) {
-    setScanConfigurationId(configurationId); cancelCliScan(); const scanId = crypto.randomUUID(); scanRequest.current = scanId;
+    setFolderError(''); setScanConfigurationId(configurationId); cancelCliScan(); const scanId = crypto.randomUUID();
+    scanRequest.current = { id: scanId, codexOnly: configurationId !== null };
     const request = ++generation.current; setScanning(true); setScanError(''); setPage('discover');
     setScan(null); setClaudeScan(null); setCodexScan(null);
     try {
-      const results = await Promise.allSettled([bridge.piPreflight.detect(), bridge.configurations.detectClaude(scanId), bridge.configurations.detectCodex(scanId)]);
+      const results = await Promise.allSettled([configurationId ? null : bridge.piPreflight.detect(),
+        configurationId ? null : bridge.configurations.detectClaude(scanId), bridge.configurations.detectCodex(scanId)]);
       if (request !== generation.current) return;
       const [pi, claude, codex] = results;
       setScan(pi.status === 'fulfilled' ? pi.value : null);
       setClaudeScan(claude.status === 'fulfilled' ? claude.value : null);
       setCodexScan(codex.status === 'fulfilled' ? codex.value : null);
-      if (results.some(value => value.status === 'rejected' || ['failed', 'busy'].includes(value.value.notice))) setScanError('部分程序没能检查完。');
+      if (results.some(value => value.status === 'rejected' || value.value && ['failed', 'busy'].includes(value.value.notice)))
+        setScanError(configurationId ? '没能完成 Codex 扫描。' : '部分程序没能检查完。');
     }
     catch { if (request === generation.current) setScanError('没能完成扫描。'); }
-    finally { if (request === generation.current) setScanning(false); if (scanRequest.current === scanId) scanRequest.current = null; }
+    finally { if (request === generation.current) setScanning(false); if (scanRequest.current?.id === scanId) scanRequest.current = null; }
   }
   function cancelCliScan() {
-    const id = scanRequest.current; scanRequest.current = null;
-    if (id) void Promise.allSettled([bridge.configurations.cancelClaudeScan(id), bridge.configurations.cancelCodexScan(id)]).then(results => { if (results.some(value => value.status === 'rejected')) setScanError('未能确认扫描已取消。'); });
+    const job = scanRequest.current; scanRequest.current = null;
+    if (!job) return;
+    const cancellations = [bridge.configurations.cancelCodexScan(job.id)];
+    if (!job.codexOnly) cancellations.push(bridge.configurations.cancelClaudeScan(job.id));
+    void Promise.allSettled(cancellations).then(results => { if (results.some(value => value.status === 'rejected')) setScanError('未能确认扫描已取消。'); });
   }
   function cancelScan() { cancelCliScan(); generation.current++; setScanning(false); setPage('library'); }
-  const scans = Object.entries({ pi: scan, 'Claude Code': claudeScan, Codex: codexScan });
+  const scans = Object.entries(scanConfigurationId ? { Codex: codexScan } : { pi: scan, 'Claude Code': claudeScan, Codex: codexScan });
   const noInstalls = scans.every(([, result]) => result?.scan === 'complete' && result.notice === 'none' && !result.installations.length);
   const skipped = scans.filter(([, result]) => result?.notice === 'cancelled').map(([name]) => name);
   const browsing = page === 'library' || page === 'agent';
@@ -120,8 +146,9 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const listNotice = (error || scanError) && <p className="cfg-notice" role="alert">{error || scanError}</p>;
   return <section hidden={!visible} className="cfg-page co-embedded" aria-label="Agent 配置管理" data-page={page}>
     <article ref={main} className="cfg-menu">
+      {folderError && !manual && <p className="cfg-notice" role="alert">{folderError}</p>}
       {browsing ? <>
-        <header className="cfg-library-head"><div><h1 tabIndex={-1}>连接</h1></div>{recordsReady && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy} onClick={() => setManual(null)}><Icon name="plus" size={23} /></GlassButton></div>}</header>
+        <header className="cfg-library-head"><div><h1 tabIndex={-1}>连接</h1></div>{recordsReady && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy || picking} onClick={() => void chooseFolder()}><Icon name="plus" size={23} /></GlassButton></div>}</header>
         <div className="cfg-library-body"><nav className="cfg-index" aria-label="已添加连接">{records.map(record => {
           const subtitle = providerSubtitle(record);
           return <button key={record.id} data-config={record.id} aria-label={[record.name, subtitle, labels[record.availability]].filter(Boolean).join('，')} aria-pressed={current?.id === record.id} onClick={() => { setSelected(record.id); setPage('agent'); }}>
@@ -141,7 +168,7 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
                 {current.provider !== 'claude' && current.provider !== 'codex' && <section className="cfg-position-check" aria-label="配置检查"><div className="cfg-option-row"><div><span className={`cfg-position-result cfg-result-${current.availability}`}>{labels[current.availability]}</span></div><button className="cfg-secondary" disabled={busy || current.provider !== 'pi'} onClick={() => void run(() => bridge.configurations.inspect(current.id))}>检查位置</button></div>
                   {current.inspection?.findings.length ? <div className="cfg-position-findings">{current.inspection.findings.map(finding => <p key={finding}>{findingSummary[finding]}</p>)}</div> : null}
                 </section>}
-                <div className="cfg-option-row"><button className="cfg-secondary" aria-label="更换位置" aria-describedby="config-target-path" disabled={busy || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.id === 'legacy-pi'} onClick={() => setManual(current)}>更换位置</button></div>
+                <div className="cfg-option-row"><button className="cfg-secondary" aria-label="更换位置" aria-describedby="config-target-path" disabled={busy || picking || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.id === 'legacy-pi'} onClick={() => void chooseFolder(current)}>更换位置</button></div>
                 <div className="cfg-detail-end"><button className="cfg-delete" disabled={busy} aria-label="移除连接" onClick={() => setRemovalId(current.id)}><Icon name="trash" />移除连接</button></div>
               </div>
             </details></section> : <div className="cfg-empty">{emptyTitle && <><Icon name="folder" /><h2 tabIndex={-1}>{emptyTitle}</h2></>}{listNotice}</div>}
@@ -149,21 +176,21 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
           </div></div>
       </> : <>
         <header className="cfg-subpage-head"><button className="cfg-text-button" onClick={cancelScan}><Icon name="left" />我的连接</button></header>
-        <div className="cfg-content-scroll"><section className="cfg-discovery">{!scanning && <div className="cfg-discovery-heading"><div><h1 tabIndex={-1}>自动扫描</h1></div><button className="cfg-secondary" disabled={scanning || busy} onClick={() => void detect(scanConfigurationId)}><Icon name="replay" />重新扫描</button></div>}
-          {scanning ? <div className="cfg-scan-stage" role="status"><div className="cfg-radar" aria-hidden="true"><span className="cfg-radar-sweep" /><span className="cfg-radar-dot dot-one" /><span className="cfg-radar-dot dot-two" /><span className="cfg-radar-core"><Icon name="scan" /></span></div><h1 tabIndex={-1}>正在查找安装</h1><button className="cfg-secondary" onClick={cancelScan}>取消扫描</button></div> : <>
+        <div className="cfg-content-scroll"><section className="cfg-discovery">{!scanning && <div className="cfg-discovery-heading"><div><h1 tabIndex={-1}>{scanConfigurationId ? '查找 Codex 程序' : '自动扫描'}</h1></div><button className="cfg-secondary" disabled={scanning || busy} onClick={() => void detect(scanConfigurationId)}><Icon name="replay" />重新扫描</button></div>}
+          {scanning ? <div className="cfg-scan-stage" role="status"><div className="cfg-radar" aria-hidden="true"><span className="cfg-radar-sweep" /><span className="cfg-radar-dot dot-one" /><span className="cfg-radar-dot dot-two" /><span className="cfg-radar-core"><Icon name="scan" /></span></div><h1 tabIndex={-1}>{scanConfigurationId ? '正在查找 Codex' : '正在查找安装'}</h1><button className="cfg-secondary" onClick={cancelScan}>取消扫描</button></div> : <>
             <div className="cfg-results">{codexScan && codexTarget && codexScan.installations.length > 0 && <DetectedCliResult provider="codex" state={{ ...codexScan, targetPath: codexTarget }} existing={viewExistingCodex} busy={busy} onSelect={installationId => viewExistingCodex ? (setSelected(existingCodex.id), setPage('agent')) : setSetupConsent({ provider: 'codex', installationId, standalone: codexScan.installations.some(i => i.id === installationId && i.kind === 'standalone'), targetPath: codexTarget, ...(existingCodex ? { configurationId: existingCodex.id } : {}) })} />}{claudeScan && claudeScan.installations.length > 0 && <DetectedCliResult provider="claude" state={claudeScan} existing={!!claudeToView} busy={busy} onSelect={installationId => claudeToView ? (setSelected(claudeToView.id), setPage('agent')) : setSetupConsent({ provider: 'claude', installationId, targetPath: claudeScan.targetPath })} />}{automatic && <DetectedCliResult provider="pi" state={{ targetPath: automatic.path, installations: detected }} existing={!!piToView} busy={busy} onSelect={installationId => piToView ? (setSelected(piToView.id), setPage('agent')) : setSetupConsent({ installationId, targetPath: automatic.path })} />}
               {piInstalls.filter(installation => installation.compatibility === 'unverified').map(installation => <div className="cfg-result" key={installation.id}><AgentMark record={{ provider: 'pi' }} /><div><strong>pi <span>{installation.version ?? '版本未确认'}</span></strong><code>{installation.path}</code><small>无法确认这是可连接的 pi 程序。</small></div></div>)}</div>
-            {noInstalls && <div className="cfg-empty"><Icon name="scan" /><h2>没有找到已安装的 Agent</h2></div>}
+            {noInstalls && <div className="cfg-empty"><Icon name="scan" /><h2>{scanConfigurationId ? '没有找到 Codex 程序' : '没有找到已安装的 Agent'}</h2></div>}
             {!!skipped.length && <p className="cfg-notice" role="status">已跳过：{skipped.join('、')}</p>}
             {scanConfigurationId && !existingCodex && <p role="alert">原配置已移除，请返回连接列表。</p>}
             {!scanError && scans.some(([, result]) => result?.scan === 'limited' && result.notice === 'none') && <p className="cfg-notice" role="status">只检查了部分安装位置。</p>}
-            <div className="cfg-discovery-manual"><button className="cfg-text-button" disabled={busy} onClick={() => setManual(null)}>手动添加<Icon name="right" /></button></div>{(scanError || error) && <p role="alert">{scanError || error}</p>}
+            <div className="cfg-discovery-manual"><button className="cfg-text-button" disabled={busy || picking} onClick={() => void chooseFolder()}>手动添加<Icon name="right" /></button></div>{listNotice}
           </>}
         </section></div>
       </>}
     </article>
     {removing && visible && <RemoveConnectionDialog record={removing} busy={busy} error={error} onClose={() => setRemovalId(null)} onRemove={() => void run(() => bridge.configurations.remove(removing.id)).then(removed => { if (removed) { removedFocus.current = true; setRemovalId(null); setSelected(null); setPage('library'); } })} />}
-    {manual !== undefined && visible && <ManualConnectionDialog existing={manual} records={records} bridge={bridge} run={run} busy={busy} error={error} onClose={() => setManual(undefined)} onSaved={id => { setManual(undefined); setSelected(id || null); setPage('agent'); }} />}
-    {setupConsent && state && visible && <DetectedSetupDialog {...setupConsent} state={state} bridge={bridge} run={run} onCancelError={setScanError} onRescan={() => { setSetupConsent(null); void detect(scanConfigurationId); }} onManual={() => { setSetupConsent(null); setManual(null); }} onClose={() => setSetupConsent(null)} onPrepared={id => { setSetupConsent(null); setSelected(id); setPage('agent'); }} />}
+    {manual && visible && <ManualConnectionDialog {...manual} records={records} bridge={bridge} run={run} busy={busy || picking} error={folderError || error} onChoose={() => void chooseFolder(manual.existing)} onClose={() => setManual(null)} onSaved={id => { setManual(null); setSelected(id); setPage('agent'); }} />}
+    {setupConsent && state && visible && <DetectedSetupDialog {...setupConsent} state={state} bridge={bridge} run={run} onCancelError={setScanError} onRescan={() => { setSetupConsent(null); void detect(scanConfigurationId); }} onManual={() => { setSetupConsent(null); void chooseFolder(); }} onClose={() => setSetupConsent(null)} onPrepared={id => { setSetupConsent(null); setSelected(id); setPage('agent'); }} />}
   </section>;
 }

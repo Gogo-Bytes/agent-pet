@@ -4,7 +4,7 @@ export interface ClaudeConnectionPreview {
   executable: string;
   directory: string;
   files: readonly string[];
-  settings?: { path: string; exists: boolean; canApply: boolean; reason: string };
+  settings?: { kind: 'plugin' | 'rules'; path: string; exists: boolean; canApply: boolean; reason: string };
   operation?: 'configure' | 'upgrade' | 'rebind';
   previousExecutable?: string;
   events?: readonly string[];
@@ -13,6 +13,7 @@ export interface ClaudeConnectionState {
   revision: number;
   scope: 'presence-only' | 'task-events';
   mode?: 'normal-start' | 'legacy-launcher';
+  registeredTarget?: { kind: 'rules' | 'plugin'; path: string };
   status: 'not-configured' | 'waiting' | 'observing' | 'disconnected' | 'disabled' | 'failed';
   busy: boolean;
   configured: boolean;

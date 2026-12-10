@@ -10,6 +10,13 @@ import { applyPetWindowLayer } from './pet-window-layer.js';
 import { assertWindowSender, loadTrustedEntry } from './window-trust.js';
 import { layoutOverlay } from './overlay-layout.js';
 import { overlayHit } from './overlay-hit.js';
+import type { PetPosition } from './pet-positions-store.js';
+
+type PetPositionStore = {
+  get(id: string): PetPosition | undefined;
+  set(id: string, point: PetPosition): void;
+  flush(): void;
+};
 
 type DesktopPet = {
   window: BrowserWindow; configuration: AgentConfiguration; anchor: Rect; overlay?: OverlayLayout;
@@ -22,6 +29,7 @@ export function createDesktopPets(options: {
   directory: string; developmentUrl?: string;
   sessions(): SessionState; preferences(): Preferences; isQuitting(): boolean;
   resize(size: number): void; hide(): void;
+  positions?: PetPositionStore;
 }) {
   const pets = new Map<string, DesktopPet>();
   let configurations: ConfigurationsState = { revision: 0, records: [], sessionConfigurations: {}, notice: 'none', busy: false };
@@ -42,17 +50,28 @@ export function createDesktopPets(options: {
   }
   const visiblePets = new Set<DesktopPet>();
   let hitTimer: NodeJS.Timeout | undefined;
-  function startPolling(pet: DesktopPet): void {
-    visiblePets.add(pet);
-    updateHitPolicy(pet);
-    hitTimer ??= setInterval(() => {
+  let systemSuspended = false;
+  function clearHitTimer(): void {
+    if (!hitTimer) return;
+    clearInterval(hitTimer);
+    hitTimer = undefined;
+  }
+  function ensureHitTimer(): void {
+    if (systemSuspended || !visiblePets.size || hitTimer) return;
+    hitTimer = setInterval(() => {
       const point = screen.getCursorScreenPoint();
       for (const visible of visiblePets) updateHitPolicy(visible, point);
     }, 50).unref();
   }
+  function startPolling(pet: DesktopPet): void {
+    visiblePets.add(pet);
+    if (systemSuspended) return;
+    updateHitPolicy(pet);
+    ensureHitTimer();
+  }
   function stopPolling(pet: DesktopPet): void {
     visiblePets.delete(pet);
-    if (!visiblePets.size) { clearInterval(hitTimer); hitTimer = undefined; }
+    if (!visiblePets.size) clearHitTimer();
   }
   function updateHitPolicy(pet: DesktopPet, point = screen.getCursorScreenPoint()): void {
     if (pet.window.isDestroyed() || !pet.overlay) return;
@@ -79,8 +98,14 @@ export function createDesktopPets(options: {
   function create(configuration: AgentConfiguration): DesktopPet {
     const window = new BrowserWindow(createPetWindowOptions(join(options.directory, '../preload/index.cjs')));
     const size = options.preferences().petSize;
+    const savedPosition = options.positions?.get(configuration.id);
     const pet: DesktopPet = { window, configuration,
-      anchor: { x: 100 + pets.size * (size + 24), y: 300, width: size, height: size },
+      anchor: {
+        x: savedPosition?.x ?? 100 + pets.size * (size + 24),
+        y: savedPosition?.y ?? 300,
+        width: size,
+        height: size,
+      },
       interacting: false, controlsVisible: false, bubblesVisible: false, bubblesExpanded: false };
     pets.set(configuration.id, pet);
     const restoreLayer = () => applyPetWindowLayer(window, options.preferences().topmost);
@@ -116,8 +141,11 @@ export function createDesktopPets(options: {
   }
   return {
     close(): void {
+      clearHitTimer();
+      visiblePets.clear();
       const current = [...pets.values()]; pets.clear();
       for (const pet of current) if (!pet.window.isDestroyed()) pet.window.destroy();
+      options.positions?.flush();
     },
     updateConfigurations(next: ConfigurationsState): void {
       configurations = next;
@@ -145,6 +173,21 @@ export function createDesktopPets(options: {
     },
     publishSessions(): void { for (const pet of pets.values()) pet.window.webContents.send('pet:snapshot', sessions(pet)); },
     updateLayouts(): void { for (const pet of pets.values()) updateOverlay(pet); },
+    setSystemSuspended(suspended: boolean): void {
+      if (suspended) {
+        systemSuspended = true;
+        clearHitTimer();
+        return;
+      }
+      systemSuspended = false;
+      const topmost = options.preferences().topmost;
+      for (const pet of pets.values()) {
+        if (pet.window.isDestroyed() || !pet.window.isVisible()) continue;
+        applyPetWindowLayer(pet.window, topmost);
+        updateOverlay(pet);
+      }
+      ensureHitTimer();
+    },
     requestSnapshot(event: Electron.IpcMainInvokeEvent): void { const pet = trusted(event); publish(pet); updateOverlay(pet); },
     presentation(event: Electron.IpcMainInvokeEvent, key: 'interacting' | 'controlsVisible' | 'bubblesVisible' | 'bubblesExpanded', value: unknown): void {
       const pet = trusted(event);
@@ -155,6 +198,7 @@ export function createDesktopPets(options: {
       const pet = trusted(event);
       pet.anchor.x += Math.round(delta.x); pet.anchor.y += Math.round(delta.y);
       updateOverlay(pet, screen.getCursorScreenPoint());
+      options.positions?.set(pet.configuration.id, { x: pet.anchor.x, y: pet.anchor.y });
     },
     resize(event: Electron.IpcMainInvokeEvent, delta: { x: number; y: number }): void {
       const pet = trusted(event);

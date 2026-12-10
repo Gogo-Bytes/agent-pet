@@ -16,6 +16,7 @@ export default {
   extraResources: [
     { from: resolve('apps/desktop/out/claude-runtime'), to: 'out/claude-runtime', filter: ['hook.cjs', 'launcher.cjs', 'native-hook.cjs', 'process-probe'] },
     { from: resolve('apps/desktop/out/codex-runtime'), to: 'out/codex-runtime', filter: ['native-hook.cjs'] },
+    { from: resolve('apps/desktop/out/antigravity-runtime'), to: 'out/antigravity-runtime', filter: ['native-hook.cjs'] },
   ],
   files: [
     'out/main/index.cjs',

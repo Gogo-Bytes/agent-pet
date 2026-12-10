@@ -43,7 +43,7 @@ export function connectionSummary(state: PiConnectionState | null): { title: str
 }
 
 export const findingSummary: Record<Finding, string> = {
-  unsafe: '文件权限受限', unreadable: '无法读取配置', 'missing-target': '文件夹不存在',
+  unsafe: '无法安全使用这个位置', unreadable: '无法读取配置', 'missing-target': '文件夹不存在',
   'root-entry': '扩展入口不受支持', 'root-manifest': '扩展入口不受支持',
   'manifest-unknown': '无法识别扩展设置', 'existing-extension': '已有同名文件',
   'ignore-unknown': '存在忽略规则', 'settings-unknown': '无法识别扩展设置',

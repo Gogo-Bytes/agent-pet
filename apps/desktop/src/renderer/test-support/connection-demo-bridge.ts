@@ -44,7 +44,6 @@ export function createConnectionDemoBridge(scene: ConnectionSceneId): Management
   return { ...bridge,
     locations: {
       choose: async () => { if (scene === 'manual-picker-error') throw new Error('Demo picker error'); return scene === 'manual-duplicate' ? folder : '/示例/我的项目/pi'; },
-      authorize: async path => path,
       inspect: async (path, provider) => scene === 'manual-checking' ? waiting() : provider === 'pi' ? { target: { path, source: 'chosen' }, findings: scene === 'manual-blocked' ? ['settings-unknown'] : [] } : null,
     },
     piPreflight: { ...bridge.piPreflight, getState: async () => preflight, detect: async () => { if (scene === 'scan-loading') return waiting(); if (scene === 'scan-error') throw new Error('Demo scan error'); return preflight; } },

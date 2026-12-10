@@ -220,6 +220,7 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
       onKeyDown={trapDialogFocus} onCancel={event => { event.preventDefault(); if (!resetPending) endReset(); }}>
       <div className="preferences-reset-art"><Icon name="replay" size={24} /></div>
       <h2 id="preferences-reset-title">{resetError ? '恢复结果' : '恢复默认设置？'}</h2>
+      {!resetError && values.petAssetId !== defaultPreferences.petAssetId && <p>宠物预览会切回内置宠物，已有绑定不变。</p>}
       {resetError ? <p className="is-error" role="alert">{resetError}</p> : turnOffLogin ? <p>也会关闭「登录时启动」。</p>
         : login === 'unknown' && <p>「登录时启动」状态未知，这次不改动它。</p>}
       <div><button autoFocus disabled={resetPending} onClick={endReset}>{resetError ? '关闭' : '取消'}</button>

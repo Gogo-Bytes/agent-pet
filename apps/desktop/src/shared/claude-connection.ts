@@ -4,7 +4,7 @@ export interface ClaudeConnectionPreview {
   executable: string;
   directory: string;
   files: readonly string[];
-  settings?: { path: string; exists: boolean; canApply: boolean; reason: string };
+  settings?: { kind: 'plugin' | 'rules'; path: string; exists: boolean; canApply: boolean; reason: string };
   operation?: 'configure' | 'upgrade' | 'rebind';
   previousExecutable?: string;
   events?: readonly string[];

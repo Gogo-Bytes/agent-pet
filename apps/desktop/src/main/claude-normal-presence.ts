@@ -64,7 +64,7 @@ export class ClaudeNormalPresence {
         files: ['activation.json', 'receipt.json'].map(path => join(this.directory, path)) } : this.plan && summary ? { id: this.plan.id, executable: this.plan.executable, directory: this.directory,
         operation: this.plan.operation, events: CLAUDE_USER_HOOK_EVENTS,
         files: ['observer.cjs', 'activation.json', 'hook.json', ...(upgrading ? ['upgrade-before.json'] : ['settings-before.json']), 'receipt.json'].map(path => join(this.directory, path)),
-        settings: { path: summary.path, exists: summary.exists, canApply: summary.canApply, reason: summary.notice } } : null,
+        settings: { kind: 'stage' in summary ? 'plugin' : 'rules', path: summary.path, exists: summary.exists, canApply: summary.canApply, reason: summary.notice } } : null,
       canConfigure: !this.closed && !this.busy && !this.configured && !this.store.error,
       canUpgrade: !this.closed && !this.busy && this.configured && this.status !== 'disabled' && this.registrationVersion === 1 && !this.store.error,
       canResume: !this.closed && !this.busy && this.configured && !this.server && !this.store.error, notice: this.notice };

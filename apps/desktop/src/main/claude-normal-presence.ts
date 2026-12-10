@@ -5,7 +5,7 @@ import { prepareLocalPlugin, checkLocalPlugin, registeredPluginDirectory, localP
 import type { ClaudeConnectionState } from '../shared/claude-connection.js';
 import { startClaudeNativePresenceServer } from '../../../../integrations/claude-hooks/native-presence.js';
 import type { ClaudeHookFact } from '../../../../integrations/claude-hooks/normalize.js';
-import { inspectClaudeExecutable } from './claude-executable.js';
+import { claudeExecutableKind, inspectClaudeExecutable } from './claude-executable.js';
 import { ClaudePresenceStore } from './claude-presence-store.js';
 import { prepareClaudeUserHook, applyClaudeUserHook, claudeHookStatus, withdrawClaudeUserHook,
   prepareClaudeUserHookUpgrade, CLAUDE_USER_HOOK_EVENTS, isClaudeUserHookOwnership, type HookPlan, type HookOwnership } from './claude-user-hook.js';
@@ -100,7 +100,11 @@ export class ClaudeNormalPresence {
         this.notice = 'saved-invalid'; return this.snapshot();
       }
       // Existing connections keep their registered delivery method, even in the default directory.
-      const usesSkillsPlugin = !ownership && (rebind || this.options.targetDirectory === join(homedir(), '.claude'));
+      // Official standalone / Homebrew layouts have no npm package.json to prove the >= 2.1.157
+      // skills-plugin loader, so new default-directory connections use settings.json hooks instead.
+      const inspected = (this.options.inspectExecutable ?? inspectClaudeExecutable)(selected);
+      const isNpmLayout = !!inspected && (this.options.inspectExecutable ? inspected.endsWith('/bin/claude.exe') : claudeExecutableKind(inspected) === 'npm');
+      const usesSkillsPlugin = !ownership && (rebind || (this.options.targetDirectory === join(homedir(), '.claude') && isNpmLayout));
       const executable = this.checkProgram(selected, scannedExecutable, usesSkillsPlugin);
       if (!executable) return this.snapshot();
       if (rebind) {

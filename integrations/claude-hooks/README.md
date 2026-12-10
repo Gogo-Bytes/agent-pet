@@ -2,7 +2,17 @@
 
 Current path: normal-start hooks → OS-bound `native-presence.ts` → Main-private
 `observations.ts` → Configurations/Application → shared pet presentation. Supported
-installation layout is **macOS, npm Claude Code with native bin/claude.exe**. The package and selected entry are checked again before confirmation. A paused registration can preview a replacement executable without rewriting Claude settings. Restore pins the confirmed program. An unverified sender cannot update a connection card or identify a session. Official-install/Homebrew layouts and desktop/remote/background hosts are not admitted merely because discovery finds a path. Task priorities
+installation layouts on **macOS** are npm Claude Code with native `bin/claude.exe`,
+official standalone installs under `~/.local/share/claude/versions/<version>`, and
+Homebrew Cask installs under `/opt/homebrew/Caskroom/claude-code*/<version>/claude`
+(or `/usr/local/Caskroom/...`). The package/layout and selected entry are checked again
+before confirmation. A paused registration can preview a replacement executable without
+rewriting Claude settings. Restore pins the confirmed program. An unverified sender cannot
+update a connection card or identify a session. Official standalone and Homebrew layouts
+lack an npm `package.json` to prove the `>= 2.1.157` skills-plugin auto-loader, so new
+default-directory connections with those layouts use `settings.json` hooks instead (their
+live session delivery has not yet been verified on a real installation). Desktop/remote/background
+hosts are not admitted merely because discovery finds a path. Task priorities
 and native checks are tracked through the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
 
 ## Setup, discovery and restart

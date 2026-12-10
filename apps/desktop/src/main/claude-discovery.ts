@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
 import type { ClaudeInstallation } from '../shared/claude-discovery.js';
-import { supportedClaudeNpmManifest } from './claude-executable.js';
+import { inspectClaudeExecutable, isClaudeHomebrewPath, isClaudeNativePath, supportedClaudeNpmManifest } from './claude-executable.js';
 import { ReadBudget } from './pi-preflight-files.js';
 import { InstallationDiscovery, resolveScannedExecutable } from './installation-discovery.js';
 
@@ -10,8 +10,16 @@ export async function inspectClaudeInstallation(entryPath: string, home: string,
   if (!executable) return null;
   const result: Omit<ClaudeInstallation, 'id'> = { entryPath, executable, kind: 'unknown', version: null, compatibility: 'unverified' };
   // These are source hints only. A version-directory name is not version evidence.
-  if (executable.startsWith(join(home, '.local/share/claude/versions') + '/')) result.kind = 'native';
-  if (/^\/(?:opt\/homebrew|usr\/local)\/Caskroom\/claude-code(?:@latest)?\//.test(executable)) result.kind = 'homebrew';
+  if (isClaudeNativePath(executable, home)) {
+    result.kind = 'native';
+    if (inspectClaudeExecutable(entryPath, home) === executable) result.compatibility = 'verified';
+    return result;
+  }
+  if (isClaudeHomebrewPath(executable)) {
+    result.kind = 'homebrew';
+    if (inspectClaudeExecutable(entryPath, home) === executable) result.compatibility = 'verified';
+    return result;
+  }
   if (!executable.endsWith('/bin/claude.exe') && !executable.endsWith('/cli.js')) return result;
   const packageRoot = executable.endsWith('/bin/claude.exe') ? dirname(dirname(executable)) : dirname(executable);
   const value = await budget.json(join(packageRoot, 'package.json'));

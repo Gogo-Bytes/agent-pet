@@ -65,15 +65,6 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     const selected = configurationPath(result.filePaths[0]);
     return selected ? approveLocation(selected) : null;
   });
-  ipcMain.handle('management:location-authorize', async (event, value: unknown) => {
-    assert(event); const valid = configurationPath(value); if (!valid) throw new TypeError('请输入完整绝对路径。');
-    const current = window()!;
-    const result = await dialog.showMessageBox(current, { type: 'question', title: '允许检查这个配置位置？',
-      message: valid, detail: '检查此文件夹、上级文件夹和 Agent 程序信息，读取 settings.json、hooks.json、extensions/package.json 并检查扩展入口及忽略规则。',
-      buttons: ['取消', '允许检查'], defaultId: 0, cancelId: 0 });
-    if (quitting() || window() !== current || result.response !== 1) return null;
-    return approveLocation(valid);
-  });
   ipcMain.handle('management:location-inspect', async (event, location: unknown, provider: unknown) => {
     assert(event); const targetPath = path(location);
     if (!configurationProviders.includes(provider as never)) throw new TypeError('Invalid provider');
@@ -123,7 +114,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     try {
       const consent = await dialog.showMessageBox(current, { type: 'question', title: `查找 ${label}`,
         message: `允许检查本机的 ${label} 安装？`,
-        detail: `检查 PATH、~/.local/bin/${cliCommand}、/opt/homebrew/bin/${cliCommand}、/usr/local/bin/${cliCommand} 和 ~/.nvm/versions/node 中的安装。${provider === 'codex' ? `还会检查 ${discovery.targetPath}/packages/standalone/current 下的 Codex 入口。` : ''}`,
+        detail: `在 PATH、用户和系统命令目录以及 nvm 中查找 ${label}。${provider === 'codex' ? `也检查 ${join(discovery.targetPath, 'packages/standalone/current')} 中的独立安装${process.platform === 'darwin' ? '和 ChatGPT.app 内置的 Codex' : ''}。` : ''}`,
         buttons: ['取消', '允许扫描'], defaultId: 0, cancelId: 0 });
       if (job.cancelled || consent.response !== 1 || revision !== generation || quitting() || window() !== current || current.isDestroyed() || !current.isVisible()) {
         return { installations: [], targetPath: discovery.targetPath, scan: 'complete', notice: 'cancelled' };

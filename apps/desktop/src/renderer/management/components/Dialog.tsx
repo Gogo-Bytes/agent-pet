@@ -22,6 +22,6 @@ export function Dialog({ label, className = '', onClose, children, initialFocusR
     };
   }, [initialFocusRef]);
   return <dialog ref={ref} aria-label={label} className={className}
-    onCancel={event => { event.preventDefault(); close.current(); }}
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); close.current(); }}
     onClick={event => { if (event.target === ref.current) close.current(); }}>{children}</dialog>;
 }

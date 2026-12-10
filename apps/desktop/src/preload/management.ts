@@ -62,7 +62,6 @@ const configurations: ConfigurationsApi = {
 };
 const locations: ConfigurationLocationsApi = {
   choose: () => ipcRenderer.invoke('management:location-choose'),
-  authorize: path => ipcRenderer.invoke('management:location-authorize', path),
   inspect: (path, provider) => ipcRenderer.invoke('management:location-inspect', path, provider),
 };
 const petAssets: PetAssetsApi = {

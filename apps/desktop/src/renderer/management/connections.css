@@ -158,8 +158,40 @@
 .cfg-file-changes ul{margin:8px 0 0;padding-left:20px;border-left:2px solid var(--menu-line);list-style:none}
 .cfg-file-changes li+li{margin-top:4px}
 .cfg-file-path{display:block;min-width:0;max-width:100%;padding:10px 12px;margin:12px 0;border:1px solid #e1daed;border-radius:8px;background:#f1edf8;color:#746780;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfg-dialog .cfg-file-path{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
 .cfg-write-target{margin:0}.cfg-write-target dt{font-size:12px;color:var(--menu-muted)}.cfg-write-target dd{margin:4px 0 0;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.cfg-write-target dd+dt,.cfg-write-target+.cfg-write-target{margin-top:10px}
-.cfg-remove-target{min-width:0;margin-bottom:18px}.cfg-remove-target strong{display:block;font-size:16px;font-weight:650;overflow-wrap:anywhere}.cfg-remove-target>code{display:block;min-width:0;max-width:100%;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--menu-muted)}
+.cfg-consent-change{margin-top:18px;padding-top:16px;border-top:1px solid var(--menu-line)}.cfg-consent-change .cfg-write-target dt{font-weight:600;color:var(--menu-ink)}.cfg-consent-change p{margin:8px 0 0;color:var(--menu-muted)}.cfg-write-target code{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+
+/* First Codex connection: one reading surface, with the two paths grouped below the purpose. */
+.cfg-codex-write {
+  --codex-gutter:clamp(18px,4vw,28px); --menu-paper:#fdfcfe; --menu-line:#e4e0eb;
+  width:min(552px,calc(100vw - 28px)); background:var(--menu-paper); border-color:var(--menu-line);
+}
+.cfg-codex-write .cfg-dialog-shell {background:var(--menu-paper)}
+.cfg-codex-write .cfg-dialog-header {padding:16px var(--codex-gutter) 0}
+.cfg-codex-write .cfg-dialog-title {min-width:0}
+.cfg-codex-write h2 {font-size:22px;line-height:1.3;letter-spacing:-.5px}
+.cfg-codex-write .cfg-dialog-close {width:44px;height:44px;margin-inline-end:-8px;background:transparent}
+.cfg-codex-write .cfg-dialog-close:hover,.cfg-codex-write .cfg-secondary:hover {background:#f0edf6}
+.cfg-codex-write .cfg-dialog-body {flex:0 1 auto;padding:0 var(--codex-gutter) 1px;border-top:0}
+.cfg-codex-write .cfg-codex-purpose {margin:1px 0 18px;color:#625c73;font-size:14px;line-height:1.55}
+.cfg-codex-locations {margin:0;padding:0 clamp(12px,2.5vw,18px);border:1px solid var(--menu-line);border-radius:14px;background:#f6f5fa}
+.cfg-codex-locations>div {padding:13px 0}
+.cfg-codex-locations>div+div {border-top:1px solid var(--menu-line)}
+.cfg-codex-locations dt {display:flex;align-items:center;gap:7px;color:var(--menu-ink);font-size:13px;font-weight:650;line-height:1.45}
+.cfg-codex-locations dt .ui-icon {flex:none;color:#7564a5}
+.cfg-codex-locations dd {margin:5px 0 0 23px}
+.cfg-codex-locations code {display:block;color:#59546c;font-size:12.5px;line-height:1.6;user-select:text}
+.cfg-codex-locations strong {color:var(--menu-ink);font-weight:700}
+.cfg-codex-write .cfg-dialog-footer {padding:16px var(--codex-gutter) 20px;background:transparent;border:0}
+.cfg-codex-write .cfg-dialog-footer button {min-width:76px;min-height:44px}
+.cfg-codex-write .cfg-secondary:not(:hover) {background:transparent;border-color:transparent}
+@media (forced-colors:active) {
+  .cfg-codex-write {--menu-paper:Canvas;--menu-ink:CanvasText;--menu-line:ButtonBorder}
+  .cfg-codex-locations {background:Canvas}
+  .cfg-codex-write .cfg-secondary:not(:hover) {border-color:ButtonText}
+}
+.cfg-remove-target{min-width:0;margin-bottom:18px}.cfg-remove-target strong{display:block;font-size:16px;font-weight:650;overflow-wrap:anywhere}.cfg-remove-target>code{display:block;min-width:0;max-width:100%;margin-top:7px;overflow-wrap:anywhere;font-size:11px;color:var(--menu-muted)}
 @media(max-width:540px){.cfg-compact-dialog .cfg-dialog-body{padding:18px 20px 22px}}
 @media(forced-colors:active){.cfg-file-path{background:Canvas;color:CanvasText;border-color:CanvasText}.cfg-radar{background:Canvas;border-color:CanvasText}.cfg-radar-core{background:Canvas;color:CanvasText;border-color:CanvasText}}
 

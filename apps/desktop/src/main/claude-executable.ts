@@ -1,5 +1,8 @@
 import * as fs from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
+
+export type ClaudeExecutableKind = 'npm' | 'native' | 'homebrew';
 
 // Layout admission is not evidence that a hook has delivered an event.
 export function supportedClaudeNpmManifest(record: Record<string, unknown>): boolean {
@@ -7,8 +10,29 @@ export function supportedClaudeNpmManifest(record: Record<string, unknown>): boo
     !!record.bin && typeof record.bin === 'object' && (record.bin as Record<string, unknown>).claude === 'bin/claude.exe';
 }
 
+export function isClaudeNativePath(resolved: string, home = homedir()): boolean {
+  const prefix = join(home, '.local/share/claude/versions') + '/';
+  if (!resolved.startsWith(prefix)) return false;
+  const relative = resolved.slice(prefix.length);
+  return relative.length > 0 && !relative.includes('/');
+}
+
+export function isClaudeHomebrewPath(resolved: string): boolean {
+  return /^\/(?:opt\/homebrew|usr\/local)\/Caskroom\/claude-code(?:@latest)?\/[^/]+\/claude$/.test(resolved);
+}
+
+export function claudeExecutableKind(resolved: string, home = homedir()): ClaudeExecutableKind | null {
+  if (resolved.endsWith('/bin/claude.exe')) {
+    const record = readInstallationManifest(join(dirname(dirname(resolved)), 'package.json'));
+    return record && supportedClaudeNpmManifest(record) ? 'npm' : null;
+  }
+  if (isClaudeNativePath(resolved, home)) return 'native';
+  if (isClaudeHomebrewPath(resolved)) return 'homebrew';
+  return null;
+}
+
 /** Explicit selection only. No execution, settings or credential reads. */
-export function inspectClaudeExecutable(selected: string): string | null {
+export function inspectClaudeExecutable(selected: string, home = homedir()): string | null {
   try {
     if (!isAbsolute(selected) || Buffer.byteLength(selected) > 4096 || /[\u0000-\u001f\u007f]/.test(selected)) return null;
     let path = normalize(selected), links = 0, steps = 0;
@@ -33,9 +57,8 @@ export function inspectClaudeExecutable(selected: string): string | null {
       if (!replaced) break;
     }
     const executable = fs.lstatSync(path);
-    if (!executable.isFile() || !(executable.mode & 0o111) || !path.endsWith('/bin/claude.exe')) return null;
-    const record = readInstallationManifest(join(dirname(dirname(path)), 'package.json'));
-    return record && supportedClaudeNpmManifest(record) ? path : null;
+    if (!executable.isFile() || !(executable.mode & 0o111)) return null;
+    return claudeExecutableKind(path, home) ? path : null;
   } catch { return null; }
 }
 

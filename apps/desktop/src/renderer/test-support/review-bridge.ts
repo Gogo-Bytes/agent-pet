@@ -37,7 +37,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
     configs.records = [{ id: 'review-claude-task', name: 'Claude Code', provider: 'claude', targetPath: '/示例/.claude', installation: null,
       pet: null, availability: 'available', inspection: null, connection: null,
       claude: { revision: 0, mode: 'normal-start', scope: scenario === 'claude-task-upgrade' ? 'presence-only' : 'task-events',
-        status: 'observing', busy: false, configured: true, observedRuns: 1, launchers: 1, preview: null, launchCommand: null,
+        status: 'observing', busy: false, configured: true, registeredTarget: { kind: 'rules', path: '/示例/.claude/settings.json' }, observedRuns: 1, launchers: 1, preview: null, launchCommand: null,
         canConfigure: false, canUpgrade: scenario === 'claude-task-upgrade', canResume: false, notice: 'none' } }];
     configs.sessionConfigurations = { 'review-feedback': 'review-claude-task' };
     sessions = applyObservation(sessions, { sessionId: 'review-feedback', provider: 'claude', agentName: 'Claude Code', status: 'unknown',
@@ -49,6 +49,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       pet: null, availability: scenario === 'codex-error' ? 'attention' : 'available', inspection: null, connection: null,
       codex: { revision: 0, status: scenario === 'codex-online' ? 'observing' : scenario === 'codex-waiting' ? 'waiting' :
         scenario === 'codex-error' ? 'failed' : 'not-configured', configured: scenario !== 'codex-preview', busy: false,
+        ...(!['codex-preview', 'codex-error'].includes(scenario) && { registeredHooksPath: '/示例/.codex/hooks.json' }),
         observedSessions: scenario === 'codex-online' ? 1 : 0, canConfigure: scenario === 'codex-preview', canResume: scenario === 'codex-error',
         preview: null, notice: scenario === 'codex-error' ? 'saved-invalid' : 'none' } }];
     if (scenario === 'codex-online') {
@@ -96,7 +97,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       state = scenario === 'error' ? { ...state, preferenceError: '测试边界：模拟磁盘保存失败，未应用更改。' } : { ...state, preferences: { ...state.preferences, ...patch } };
       stateListeners.forEach(listener => listener(state)); return state;
     }, setLogin: async () => state,
-    locations: { choose: async () => '/test/AgentPet/new', authorize: async path => path, inspect: async (path, provider) => provider === 'pi' ? { target: { path, source: 'chosen' }, findings: [] } : null },
+    locations: { choose: async () => '/test/AgentPet/new', inspect: async (path, provider) => provider === 'pi' ? { target: { path, source: 'chosen' }, findings: [] } : null },
     piPreflight: { getState: async () => preflight, detect: async () => ({ ...preflight, installations: ['v22.22.3', 'v24.20.0'].map(version => ({ id: `pi-${version}`, path: `/test/AgentPet/.nvm/versions/node/${version}/bin/pi`, compatibility: 'verified-layout' as const, version: '0.85.1' })) }), chooseInstallation: async () => preflight, chooseTarget: async () => preflight, selectInstallation: async () => preflight, useDefaultTarget: async () => preflight, inspect: async () => preflight },
     piConnection: { getState: async () => base, preview: async () => base, cancel: async () => base, confirm: async () => base, resume: async () => base, disable: async () => base, remove: async () => base, subscribe: () => () => {} },
     configurations: {
@@ -123,7 +124,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
         const value = { id: 'review-claude', name: 'Claude Code', provider: 'claude' as const, targetPath: '/示例/.claude', installation: null, pet: null, availability: 'available' as const, inspection: null, connection: null,
           claude: { revision: 0, mode: 'normal-start' as const, scope: 'presence-only' as const, status: 'not-configured' as const, busy: false, configured: false, observedRuns: 0, launchers: 0, launchCommand: null, canConfigure: true, canResume: false, notice: 'none' as const,
             preview: { id: 'review-claude-plan', executable: id === 'review-claude-other' ? '/示例/npm-other/bin/claude.exe' : '/示例/npm/bin/claude.exe', directory, files: ['observer.cjs','activation.json','hook.json','settings-before.json','receipt.json'].map(name => directory + '/' + name),
-              settings: { path: '/示例/.claude/settings.json', exists: true, canApply: true, reason: '' } } } };
+              settings: { kind: 'rules' as const, path: '/示例/.claude/settings.json', exists: true, canApply: true, reason: '' } } } };
         configs.records = [value]; await pushConfigs(); return { state: configs, configurationId: value.id };
       },
       cancelDetected: async () => {},
@@ -138,13 +139,13 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       inspect: async id => { const current = record(id); current.inspection = { target: { path: current.targetPath, source: 'chosen' }, findings: [] }; current.availability = 'available'; return pushConfigs(); },
       preview: async id => { const current = record(id);
         if (current.codex) {
-          current.codex.preview = { id: 'codex-fixture-plan', executable: '/示例/Codex/bin/codex', path: current.targetPath + '/hooks.json', canApply: true, exists: true, events: ['SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PermissionRequest','Stop','Interrupt','PreCompact','PostCompact'], addition: { hooks: [{ type: 'command', command: '[Agent Pet 私有观察程序与参数（已隐藏）]', timeout: 2 }] } };
+          current.codex.preview = { id: 'codex-fixture-plan', executable: '/Users/demo/.codex/packages/standalone/releases/0.171.0-aarch64-apple-darwin/bin/codex', path: current.targetPath + '/hooks.json', canApply: true, exists: true, events: ['SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PermissionRequest','Stop','Interrupt','PreCompact','PostCompact'], addition: { hooks: [{ type: 'command', command: '[Agent Pet 私有观察程序与参数（已隐藏）]', timeout: 2 }] } };
         } else if (current.claude) {
           const directory = '/示例/AgentPet/private/claude';
           current.claude.preview = { id: 'review-task-upgrade', operation: 'upgrade', directory, executable: '/示例/npm/bin/claude.exe',
             events: ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PreCompact', 'PostCompact'],
             files: ['observer.cjs', 'activation.json', 'hook.json', 'upgrade-before.json', 'receipt.json'].map(name => directory + '/' + name),
-            settings: { path: '/示例/.claude/settings.json', exists: true, canApply: true, reason: '' } };
+            settings: { kind: 'rules', path: '/示例/.claude/settings.json', exists: true, canApply: true, reason: '' } };
         } else current.connection = { ...base, preview: { id: 'isolated-plan', path: `${current.targetPath}/extensions/agent-pet.ts`, target: { path: current.targetPath, source: 'chosen' }, action: 'create', findings: [], createDirectories: [] } };
         return pushConfigs(); },
       cancel: async id => { const value = record(id); if (value.codex) value.codex.preview = null; else if (value.claude) value.claude.preview = null; else if (value.connection) value.connection.preview = null; return pushConfigs(); },

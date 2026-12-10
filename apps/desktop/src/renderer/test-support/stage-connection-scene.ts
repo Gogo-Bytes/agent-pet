@@ -36,41 +36,27 @@ export async function stageConnectionScene(scene: ConnectionSceneId, signal: Abo
       await click('设置连接');
       await find(() => document.querySelector('dialog[open]'));
       if (scene !== 'detected') {
-        await click('检查并预览');
+        await click('读取并预览');
         await find(() => document.querySelector(scene === 'detected-checking' ? 'dialog [role="status"]' : 'dialog [role="alert"]'));
       }
     }
   } else if (scene.startsWith('manual') || scene === 'change-folder') {
     if (scene === 'change-folder') (await find(() => document.querySelector<HTMLDetailsElement>('.cfg-more-options'))).open = true;
     await click(scene === 'change-folder' ? '更换位置' : '手动添加');
-    await find(() => document.querySelector('#manual-path'));
-    if (scene === 'manual-help') (await find(() => document.querySelector<HTMLDetailsElement>('.cfg-location-help'))).open = true;
-    else if (scene !== 'manual' && scene !== 'change-folder') {
-      await click('选择位置');
-      if (scene === 'manual-picker-error') await find(() => document.querySelector('dialog [role="alert"]'));
-      else {
-        await find(() => { const element = document.querySelector<HTMLInputElement>('#manual-path'); return element?.value ? element : null; });
-        await click('下一步');
-        await find(() => document.querySelector('#manual-provider'));
-        if (scene !== 'manual-type') {
-          await input('#manual-provider', scene === 'manual-unsupported' ? 'claude' : 'pi');
-          if (scene === 'manual-duplicate') await find(() => document.querySelector('dialog [role="alert"]'));
-          else if (scene === 'manual-unsupported') await find(() => document.querySelector('dialog [role="status"]'));
-          else {
-            await click('检查位置');
-            if (scene === 'manual-checking') await find(() => document.querySelector('dialog [role="status"]'));
-            else {
-              await find(() => document.querySelector('.cfg-dialog-check'));
-              if (['manual-name', 'manual-name-empty', 'manual-save-error'].includes(scene)) {
-                await click('下一步');
-                await find(() => document.querySelector('#manual-name'));
-                if (scene === 'manual-name-empty') { await input('#manual-name', ''); await find(() => document.querySelector<HTMLButtonElement>('.cfg-dialog-footer .co-primary:disabled')); }
-                if (scene === 'manual-save-error') { await click('添加连接'); await find(() => document.querySelector('dialog [role="alert"]')); }
-              }
-            }
-          }
-        }
-      }
+    if (scene === 'manual-picker-error') { await find(() => document.querySelector('.cfg-menu [role="alert"]')); return; }
+    await find(() => document.querySelector('dialog[open] .cfg-write-target'));
+    if (scene === 'change-folder' || scene === 'manual') return;
+    await input('#manual-provider', scene === 'manual-unsupported' ? 'opencode' : 'pi');
+    if (scene === 'manual-unsupported') return;
+    if (scene === 'manual-duplicate') { await find(() => document.querySelector('dialog [role="alert"]')); return; }
+    await click('检查位置');
+    if (scene === 'manual-checking') { await find(() => document.querySelector('dialog button.co-secondary:disabled')); return; }
+    await find(() => document.querySelector('dialog .co-primary:enabled'));
+    if (['manual-name', 'manual-name-empty', 'manual-save-error'].includes(scene)) {
+      await click('下一步');
+      await find(() => document.querySelector('#manual-name'));
+      if (scene === 'manual-name-empty') { await input('#manual-name', ''); await find(() => document.querySelector('dialog .co-primary:disabled')); }
+      if (scene === 'manual-save-error') { await click('添加连接'); await find(() => document.querySelector('dialog [role="alert"]')); }
     }
   } else {
     if (scene !== 'empty' && scene !== 'multiple') {

@@ -68,7 +68,7 @@ export function createManagement(options: {
       normal: { probePath: claudeProcessProbePath(), observerExecutable: realpathSync(process.execPath) },
       async chooseExecutable() {
         if (!window || window.isDestroyed() || quitting) return null;
-        const result = await dialog.showOpenDialog(window, { title: '选择 npm 安装的 Claude Code 程序',
+        const result = await dialog.showOpenDialog(window, { title: '选择 Claude Code 程序',
           properties: ['openFile', 'showHiddenFiles', 'dontAddToRecent'] });
         return result.canceled ? null : result.filePaths[0] ?? null;
       } },

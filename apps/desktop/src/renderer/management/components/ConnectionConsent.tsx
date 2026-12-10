@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react';
 
-export function ConnectionConsent({ target, children }: {
-  target: { path: string; exists: boolean; canApply: boolean }; children: ReactNode;
+export function ConnectionConsent({ target, action, children }: {
+  target: { path: string; canApply: boolean }; action: string; children: ReactNode;
 }) {
-  return <>
-    {target.canApply && children}
+  return <div className="cfg-consent-change">
     <dl className="cfg-write-target">
-      <dt>{!target.canApply ? '配置文件' : target.exists ? '添加到现有配置' : '将新建配置'}</dt>
-      <dd>{target.path}</dd>
+      <dt>{target.canApply ? action : '配置文件'}</dt><dd><code>{target.path}</code></dd>
     </dl>
-  </>;
+    {target.canApply && <p>{children}</p>}
+  </div>;
 }

@@ -126,7 +126,7 @@ export function AntigravityConnectionControls({ record, api, run, busy, visible,
               {preview.previous && <><dt>不改动的 Hooks 配置</dt><dd>{preview.path}</dd></>}
             </dl>
             {!preview.previous && (
-              <ConnectionConsent target={preview}>
+              <ConnectionConsent target={preview} action={preview.exists ? '修改文件' : '新建文件'}>
                 {preview.addition && <>
                   <p>新增 {preview.events.length} 条观察规则：{preview.events.map(event => triggerNames[event] ?? event).join('、')}。</p>
                   <p>每条规则运行本地观察命令（超时 {preview.addition.timeout} 秒）：{preview.addition.command}</p>

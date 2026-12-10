@@ -14,6 +14,7 @@ export function DeploymentControls({ record, api, run, busy, visible = true, sta
   const cancelButton = useRef<HTMLButtonElement>(null);
   const previousPreview = useRef<string | null>(null);
   const pendingFocus = useRef<'preview' | 'return' | null>(null);
+  const title = preview?.action === 'blocked' ? '无法添加 pi 扩展' : `连接「${record.name}」`;
   const previewId = preview?.id ?? null;
   useEffect(() => {
     if (previewId !== previousPreview.current) {
@@ -38,12 +39,16 @@ export function DeploymentControls({ record, api, run, busy, visible = true, sta
     </div>
     {state?.receiving === 'active' && state.status !== 'connected' && <p>如未启动 pi，照常启动即可；如已启动，请在 pi 会话空闲时输入 <code>/reload</code>。</p>}
     {state && !preview && !routineNotice && <div className="cfg-connection-notice" role={summary.tone === 'error' ? 'alert' : 'status'}><p>{connectionNoticeText[state.notice]}</p></div>}
-    {preview && visible && <Dialog label={`连接 ${record.name}`} className="cfg-page cfg-dialog cfg-compact-dialog" initialFocusRef={cancelButton} onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
+    {preview && visible && <Dialog label={title} className="cfg-page cfg-dialog cfg-compact-dialog" initialFocusRef={cancelButton} onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
       <div className="cfg-dialog-shell">
-        <header className="cfg-dialog-header"><h2>{preview.action === 'create' ? `连接「${record.name}」` : preview.findings[0] ? findingSummary[preview.findings[0]] : '暂时无法连接'}</h2><button className="cfg-dialog-close" aria-label="取消连接设置" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
+        <header className="cfg-dialog-header"><h2>{title}</h2><button className="cfg-dialog-close" aria-label="取消连接设置" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
         <section className="cfg-dialog-body">
-          {preview.executable && <><span className="cfg-section-label">程序</span><code className="cfg-file-path">{preview.executable}</code></>}
-          <FileChanges root={preview.target.path} paths={[...preview.createDirectories.map(path => `${path}/`), preview.path]} />
+          {preview.action === 'create' ? <>
+            {preview.executable && <><span className="cfg-section-label">pi 程序</span><code className="cfg-file-path">{preview.executable}</code></>}
+            <FileChanges root={preview.target.path} file={preview.path} directories={preview.createDirectories} />
+          </> : <><code className="cfg-file-path">{preview.findings.includes('existing-extension') ? preview.path : preview.target.path}</code>
+            {[...new Set(preview.findings.filter(f => f !== 'missing-target').map(f => findingSummary[f]))].map(reason => <p key={reason}>{reason}</p>)}
+          </>}
           {(error || (state && !routineNotice)) && <p role="alert">{error || (state && connectionNoticeText[state.notice])}</p>}
         </section>
         <footer className="cfg-dialog-footer"><div><button ref={cancelButton} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>{preview.action === 'create' ? '取消' : '返回'}</button>

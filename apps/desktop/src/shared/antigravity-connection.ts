@@ -7,6 +7,7 @@ export interface AntigravityConnectionState {
   status: 'not-configured' | 'waiting' | 'observing' | 'disabled' | 'failed';
   busy: boolean;
   configured: boolean;
+  registeredHooksPath?: string;
   observedSessions: number;
   canConfigure: boolean;
   canRebind?: boolean;

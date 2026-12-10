@@ -87,6 +87,7 @@ export class AntigravityConnection {
               : this.status
           : this.status,
       configured: this.configured,
+      ...(this.configured && !this.store.error ? { registeredHooksPath: join(this.options.targetDirectory, 'hooks.json') } : {}),
       busy: this.busy,
       observedSessions: current?.observedSessions ?? 0,
       notice: this.notice,

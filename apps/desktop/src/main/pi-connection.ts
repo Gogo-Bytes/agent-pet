@@ -263,6 +263,10 @@ export class PiConnection {
       await this.startAdapter(this.saved.config);
     });
   }
+  async restore(): Promise<void> {
+    if (this.options.developmentEnvironment || !this.saved || this.saved.disabled) return;
+    await this.resume();
+  }
   private async disableReceiving(): Promise<boolean> {
     let stopped = true;
     try { await this.stopHandle(); }

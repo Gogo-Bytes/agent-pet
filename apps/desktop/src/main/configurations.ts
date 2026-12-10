@@ -86,7 +86,10 @@ export class Configurations {
       this.attachClaude(entry);
     }
     if (metadata.provider === 'codex' && this.options.codex) this.attachCodex(entry);
-    if (entry.connection) entry.unsubscribe = entry.connection.subscribe(() => this.emit());
+    if (entry.connection) {
+      entry.unsubscribe = entry.connection.subscribe(() => this.emit());
+      void entry.connection.restore();
+    }
     this.updateConnectionCue(entry);
   }
   private attachClaude(entry: Entry): void {

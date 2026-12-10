@@ -37,7 +37,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
     configs.records = [{ id: 'review-claude-task', name: 'Claude Code', provider: 'claude', targetPath: '/示例/.claude', installation: null,
       pet: null, availability: 'available', inspection: null, connection: null,
       claude: { revision: 0, mode: 'normal-start', scope: scenario === 'claude-task-upgrade' ? 'presence-only' : 'task-events',
-        status: 'observing', busy: false, configured: true, observedRuns: 1, launchers: 1, preview: null, launchCommand: null,
+        status: 'observing', busy: false, configured: true, registeredTarget: { kind: 'rules', path: '/示例/.claude/settings.json' }, observedRuns: 1, launchers: 1, preview: null, launchCommand: null,
         canConfigure: false, canUpgrade: scenario === 'claude-task-upgrade', canResume: false, notice: 'none' } }];
     configs.sessionConfigurations = { 'review-feedback': 'review-claude-task' };
     sessions = applyObservation(sessions, { sessionId: 'review-feedback', provider: 'claude', agentName: 'Claude Code', status: 'unknown',
@@ -49,6 +49,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       pet: null, availability: scenario === 'codex-error' ? 'attention' : 'available', inspection: null, connection: null,
       codex: { revision: 0, status: scenario === 'codex-online' ? 'observing' : scenario === 'codex-waiting' ? 'waiting' :
         scenario === 'codex-error' ? 'failed' : 'not-configured', configured: scenario !== 'codex-preview', busy: false,
+        ...(!['codex-preview', 'codex-error'].includes(scenario) && { registeredHooksPath: '/示例/.codex/hooks.json' }),
         observedSessions: scenario === 'codex-online' ? 1 : 0, canConfigure: scenario === 'codex-preview', canResume: scenario === 'codex-error',
         preview: null, notice: scenario === 'codex-error' ? 'saved-invalid' : 'none' } }];
     if (scenario === 'codex-online') {

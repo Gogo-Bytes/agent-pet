@@ -8,6 +8,14 @@ import { absent, commandValid, directoryPaths, identity, readSource, safeDirecto
 const name = 'agent-pet-observer';
 const pluginRoot = (target: string) => join(target, 'skills', name);
 const manifest = (target: string) => join(pluginRoot(target), '.claude-plugin/plugin.json');
+function recordedIdentities(receipt: unknown) {
+  return receipt && typeof receipt === 'object' && 'kind' in receipt && receipt.kind === 'skills-plugin' &&
+    'identities' in receipt && Array.isArray(receipt.identities) ? receipt.identities : null;
+}
+/** A registered target, not proof the plugin is still unchanged. Withdrawal rechecks the tree. */
+export function registeredPluginDirectory(target: string, receipt: unknown): string | null {
+  return recordedIdentities(receipt)?.length === directoryPaths(dirname(manifest(target))).length + 1 ? pluginRoot(target) : null;
+}
 function contents(command: string) {
   if (!commandValid(command) || command.includes('${')) throw new Error('Invalid plugin command');
   return JSON.stringify({ name, version: '1.0.0', hooks: Object.fromEntries(CLAUDE_USER_HOOK_EVENTS.map(event => [event, [eventEntry(command, event)]])) }, null, 2) + '\n';
@@ -89,9 +97,9 @@ export function prepareLocalPlugin(target: string, command: string): LocalPlugin
 /** Rebuild paths from the selected configuration, never from receipt-provided paths. */
 export function checkLocalPlugin(target: string, command: string, receipt: unknown, action: 'inspect' | 'staged' | 'withdraw' = 'inspect'): boolean {
   try {
-    if (!validDirectory(target) || !receipt || typeof receipt !== 'object' || !('kind' in receipt) || receipt.kind !== 'skills-plugin' ||
-        !('identities' in receipt) || !Array.isArray(receipt.identities)) return false;
-    const ids = receipt.identities, path = manifest(target) + (action === 'staged' ? '.pending' : ''), root = pluginRoot(target), dirs = directoryPaths(dirname(path));
+    const ids = recordedIdentities(receipt);
+    if (!validDirectory(target) || !ids) return false;
+    const path = manifest(target) + (action === 'staged' ? '.pending' : ''), root = pluginRoot(target), dirs = directoryPaths(dirname(path));
     if (ids.length !== dirs.length + 1 || dirs.some((p, i) => !samePersistedIdentity(ids[i], identity(safeDirectory(p)), p))) return false;
     for (const [p, child] of [[root, '.claude-plugin'], [dirname(path), action === 'staged' ? 'plugin.json.pending' : 'plugin.json']] as const) {
       const dir = fs.opendirSync(p);

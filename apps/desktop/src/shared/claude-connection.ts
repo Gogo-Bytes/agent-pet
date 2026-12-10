@@ -13,6 +13,7 @@ export interface ClaudeConnectionState {
   revision: number;
   scope: 'presence-only' | 'task-events';
   mode?: 'normal-start' | 'legacy-launcher';
+  registeredTarget?: { kind: 'rules' | 'plugin'; path: string };
   status: 'not-configured' | 'waiting' | 'observing' | 'disconnected' | 'disabled' | 'failed';
   busy: boolean;
   configured: boolean;

@@ -37,7 +37,16 @@
 .cfg-library-body>.cfg-content-scroll>.cfg-empty{min-height:100%}
 .cfg-detail{width:100%;max-width:740px;min-width:0;display:flex;flex-direction:column;gap:14px;animation:menu-appear .2s ease-out}
 .cfg-card{background:#fff;border:1px solid #e6e1f4;border-radius:18px;box-shadow:0 2px 10px #48377608;overflow:hidden}
-.cfg-hero-card{padding:20px 22px;display:flex;flex-direction:column;gap:16px}
+.cfg-hero-card{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.cfg-hero-top{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%}
+.cfg-hero-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;flex-wrap:wrap}
+.cfg-hero-actions:empty{display:none}
+.cfg-hero-actions>button{min-height:38px;padding:0 15px;border-radius:11px;font-size:13px!important;white-space:nowrap}
+.cfg-callout{display:flex;align-items:flex-start;gap:9px;width:100%;padding:11px 14px;border-radius:12px;font-size:12.5px;line-height:1.6}
+.cfg-callout>.ui-icon{flex:none;margin-top:2px}
+.cfg-callout p{margin:0;flex:1;min-width:0}
+.cfg-callout.tone-error{background:#fdf2f5;border:1px solid #f4d2dc;color:#9c3d57}
+.cfg-callout.tone-info{background:#f5f2fc;border:1px solid #e4dcf6;color:#5b4d82}
 .cfg-info-card{padding:4px 22px}
 .cfg-danger-card{padding:4px 22px;border-color:#f0dce4;background:#fffcfd}
 .cfg-card-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:15px 0}
@@ -46,20 +55,17 @@
 .cfg-card-label{font-size:12px;font-weight:600;color:var(--menu-muted);line-height:1.4}
 .cfg-row-btn{flex:none;min-height:36px;padding:7px 14px;border-radius:10px;font-size:12.5px!important}
 .cfg-danger-title{font-size:13.5px;font-weight:600;color:#5a4654}
-.cfg-identity{display:flex;align-items:center;gap:14px;padding:0;position:relative;min-width:0}
+.cfg-identity{display:flex;align-items:center;gap:14px;padding:0;position:relative;min-width:0;flex:1}
 .cfg-identity>.menu-agent-mark{width:48px;height:48px;border-radius:14px}.cfg-identity>.menu-agent-mark>.ui-icon{width:26px;height:26px}
 .cfg-identity-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .cfg-identity-name{min-width:0;display:flex;align-items:center;gap:8px}
 .cfg-identity-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cfg-identity-meta>*{flex:none}
-.cfg-identity-action{flex:none;display:flex;align-items:center;gap:8px}
-.cfg-identity-action>.cfg-secondary{min-height:38px;padding:8px 14px;border-radius:11px;font-size:13px!important}
 .cfg-receiving{padding:0}
-.cfg-receiving:has(>.cfg-deployment[data-quiet=true]){display:none}
 .cfg-identity h2{margin:0;font-size:21px;font-weight:750;letter-spacing:-.4px;line-height:1.3;overflow-wrap:anywhere}
-.cfg-icon-button{display:grid;place-items:center;width:32px;height:32px;border:1px solid transparent;background:transparent;color:#8a76b7;border-radius:9px;flex:none}.cfg-icon-button:hover{background:#eee8fc;border-color:#c9bbed;color:var(--menu-accent)}
-.cfg-icon-button[hidden]{display:none}.cfg-inline-name{flex:1;min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.cfg-inline-name input{min-width:8ch;flex:1;width:12ch;font:inherit;border:1px solid #cfc4ea;border-radius:10px;padding:8px 11px;background:#fff}
-.cfg-inline-actions{display:flex;justify-content:flex-end;gap:6px}.cfg-inline-actions button{min-width:64px;min-height:36px;border-radius:10px;padding:7px 14px;font-size:12px;font-weight:600}.cfg-name-save{background:var(--menu-accent);border:1px solid var(--menu-accent);color:#fff}.cfg-name-save:hover{background:#6651c9}.cfg-name-cancel{border:1px solid #d0c5ed;background:#fff;color:#71628e}.cfg-name-cancel:hover{background:#f2eefb}
+.cfg-icon-button{display:grid;place-items:center;width:30px;height:30px;border:1px solid transparent;background:transparent;color:#8a76b7;border-radius:8px;flex:none}.cfg-icon-button:hover{background:#eee8fc;border-color:#c9bbed;color:var(--menu-accent)}
+.cfg-icon-button[hidden]{display:none}.cfg-inline-name{min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cfg-inline-name input{width:210px;max-width:100%;height:34px;font-size:15px;font-weight:600;border:1.5px solid #9681e2;border-radius:9px;padding:0 10px;background:#fff;color:var(--menu-ink);box-shadow:0 0 0 3px #7762de1a;outline:none}
+.cfg-inline-actions{display:flex;align-items:center;gap:6px}.cfg-inline-actions button{min-width:54px;height:34px;min-height:34px;border-radius:9px;padding:0 12px;font-size:12.5px;font-weight:600}.cfg-name-save{background:var(--menu-accent);border:1px solid var(--menu-accent);color:#fff}.cfg-name-save:hover{background:#6651c9}.cfg-name-cancel{border:1px solid #d0c5ed;background:#fff;color:#71628e}.cfg-name-cancel:hover{background:#f2eefb}
 .cfg-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .cfg-check{padding:16px 0;border-top:1px solid var(--menu-line)}.cfg-check-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}.cfg-check-heading>div{min-width:0}
 .cfg-check .cfg-section-label{margin-bottom:6px}.cfg-check strong{font-size:17px;font-weight:650;color:#47735f}.cfg-check.cfg-unchecked strong{color:#857044}.cfg-check:is(.cfg-missing,.cfg-invalid,.cfg-unreadable) strong{color:#a14a5d}
@@ -130,7 +136,7 @@
 @media(max-width:960px){.cfg-library-head{padding:22px 24px}.cfg-library-body{grid-template-columns:208px minmax(0,1fr)}.cfg-index{padding-left:14px}.cfg-content-scroll{padding:24px}.cfg-library-body>.cfg-content-scroll{padding:24px}.cfg-identity{gap:12px}.cfg-identity h2{font-size:23px}}
 @media(max-width:700px){.cfg-library-head{padding:20px;gap:12px}.cfg-library-head h1{font-size:25px}.cfg-library-head p{font-size:12px}.cfg-add-actions{gap:9px}.cfg-scan-button{font-size:12px!important;min-height:44px;padding:10px 13px;gap:7px}.cfg-manual-button.glass-button{width:44px;height:44px;min-height:44px}.cfg-library-head p{display:none}.cfg-library-body{grid-template-columns:1fr}.cfg-index{border:0;background:transparent;padding:8px 20px 20px;gap:8px}.cfg-index>button{border:1px solid var(--menu-line);background:#fff;min-height:68px;padding:12px}.cfg-page[data-page=library] .cfg-library-body>.cfg-content-scroll{display:none}.cfg-page[data-page=library] .cfg-index:empty{display:none}.cfg-page[data-page=library]:has(.cfg-empty) .cfg-library-body>.cfg-content-scroll{display:block}.cfg-page[data-page=library]:has(.cfg-empty) .cfg-index{display:none}.cfg-page[data-page=agent] .cfg-index{display:none}.cfg-page[data-page=agent] .cfg-library-head{display:none}.cfg-content-scroll{padding:22px 20px}.cfg-subpage-head{padding:10px 20px;min-height:58px}.cfg-discovery-heading{align-items:flex-start}.cfg-discovery h1{font-size:24px}.cfg-discovery-heading .cfg-secondary{padding:8px 10px;font-size:11px!important}.cfg-result{gap:9px;padding:12px 10px}.cfg-result .menu-agent-mark{width:34px;height:34px;border-radius:10px}.cfg-result .menu-agent-mark>.ui-icon{width:20px;height:20px}.cfg-result strong{display:block;font-size:13px}.cfg-result strong>span{display:block;margin-top:4px}.cfg-result .cfg-secondary{font-size:12px!important;min-height:38px;padding:8px 10px}.cfg-already{font-size:11px}.cfg-result code{font-size:10px}.cfg-form-page h1{font-size:24px}.cfg-form-sign{margin-bottom:12px}.cfg-form-target{margin:15px 0}.cfg-form-actions{margin-top:20px}.cfg-form-intro{margin-bottom:15px}.cfg-detail-end{gap:10px}.cfg-delete{padding:9px 12px}.cfg-library-body>.cfg-content-scroll{padding:20px}.cfg-identity h2{font-size:23px}.cfg-check-heading{gap:10px}.cfg-check strong{font-size:15px}.cfg-location-control{gap:8px}.cfg-location-control code{font-size:12px}.cfg-location-action{gap:5px;font-size:11px}.cfg-refresh-button{padding:9px 11px;font-size:11px!important;gap:6px}}
 /* Long identities retain the same header and full-width form at narrow sizes. */
-@media(max-width:700px){.cfg-identity{flex-wrap:wrap;gap:12px}.cfg-identity-main{flex:1 1 calc(100% - 62px)}.cfg-identity-action{width:100%;justify-content:flex-start}.cfg-identity.is-long h2{font-size:19px;line-height:1.35}}
+@media(max-width:700px){.cfg-hero-top{flex-wrap:wrap;gap:14px}.cfg-hero-actions{width:100%;justify-content:flex-start}.cfg-identity.is-long h2{font-size:19px;line-height:1.35}}
 @media(max-width:540px){.cfg-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:16px}.cfg-dialog-shell{max-height:calc(100dvh - 26px)}.cfg-dialog-header{padding:18px 20px}.cfg-dialog-title h2{font-size:19px}.cfg-dialog-body{padding:20px;height:auto}.cfg-dialog-footer{padding:14px 20px}.cfg-path-input{flex-wrap:wrap}.cfg-path-input .co-secondary{width:100%}.cfg-dialog-summary>div{display:grid;gap:5px}.cfg-dialog-body h3{margin-bottom:20px}.cfg-location-help>div{padding-left:0}}
 @media(prefers-reduced-motion:reduce){.cfg-page *{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.cfg-page,.cfg-dialog,.cfg-dialog-shell,.cfg-dialog-body,.cfg-dialog-footer{background:Canvas;color:CanvasText}.cfg-page button,.menu-agent-mark,.cfg-location-control,.cfg-dialog-path{border:1px solid ButtonText;background:Canvas;color:CanvasText}.cfg-index>button[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}.cfg-index>button[aria-pressed=true] .menu-agent-mark{background:Canvas;color:CanvasText;border-color:ButtonText}.cfg-index>button[aria-pressed=true] :is(strong,small,.cfg-index-state){color:HighlightText;background:transparent}.cfg-check strong,.cfg-index-state,.cfg-page p,.cfg-page small{color:CanvasText}}

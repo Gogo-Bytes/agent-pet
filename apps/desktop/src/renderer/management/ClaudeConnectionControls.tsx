@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { ClaudeConnectionState } from '../../shared/claude-connection.js';
 import { Modal, ModalButton, ModalCard } from './components/Modal.js';
+import { Icon } from './components/icons.js';
 import { ConnectionConsent } from './components/ConnectionConsent.js';
 import './claude-connection.css';
 
@@ -35,9 +36,10 @@ const notices: Record<ClaudeConnectionState['notice'], string> = {
   'saved-invalid': '无法核实连接记录或已登记的 Hooks。请检查所选配置后重连。',
 };
 
-export function ClaudeConnectionControls({ record, api, run, busy, visible, statusHeadingRef, error }: {
+export function ClaudeConnectionControls({ record, api, run, busy, visible, statusHeadingRef, error, identity, pauseAction }: {
   record: AgentConfiguration; api: ConfigurationsApi; run: (action: () => Promise<ConfigurationsState>) => Promise<boolean>;
   busy: boolean; visible: boolean; error: string; statusHeadingRef: RefObject<HTMLHeadingElement | null>;
+  identity?: ReactNode; pauseAction?: ReactNode;
 }) {
   const state = record.claude;
   const normal = state?.mode === 'normal-start';
@@ -74,13 +76,17 @@ export function ClaudeConnectionControls({ record, api, run, busy, visible, stat
     if (await run(() => api.resume(record.id))) requestAnimationFrame(() => statusHeadingRef.current?.focus({ preventScroll: true }));
   }
   return <div className="cfg-deployment cfg-claude">
-    <div className={`cfg-connection-status cfg-connection-${summary.tone}`}>
-      {state?.canResume && <button className="cfg-primary" disabled={disabled} onClick={() => void resume()}>{state.status === 'disabled' ? '继续连接' : '重新连接'}</button>}
-      {normal && state?.canResume && state.status === 'disabled' && <button ref={configure} hidden={!!preview} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>更换 Claude 程序</button>}
-      {state?.canConfigure && <button ref={configure} hidden={!!preview} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>设置连接</button>}
-      {normal && state?.canUpgrade && <button ref={configure} hidden={!!preview} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>启用任务反馈</button>}
+    <div className="cfg-hero-top">
+      {identity}
+      <div className={`cfg-hero-actions cfg-connection-${summary.tone}`}>
+        {pauseAction}
+        {normal && state?.canResume && state.status === 'disabled' && <button ref={configure} hidden={!!preview} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>更换 Claude 程序</button>}
+        {normal && state?.canUpgrade && <button ref={configure} hidden={!!preview} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>启用任务反馈</button>}
+        {state?.canResume && <button className="cfg-primary" disabled={disabled} onClick={() => void resume()}>{state.status === 'disabled' ? '继续连接' : '重新连接'}</button>}
+        {state?.canConfigure && <button ref={configure} hidden={!!preview} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>设置连接</button>}
+      </div>
     </div>
-    {notice && !preview && <p className="cfg-connection-notice" role={summary.tone === 'error' ? 'alert' : 'status'}>{notice}</p>}
+    {notice && !preview && <div className={`cfg-callout ${summary.tone === 'error' ? 'tone-error' : 'tone-info'}`} role={summary.tone === 'error' ? 'alert' : 'status'}><Icon name={summary.tone === 'error' ? 'alert' : 'info'} size={16} /><p>{notice}</p></div>}
     {!normal && state?.configured && state.launchCommand && <div className="cfg-claude-launch">
       <label htmlFor="claude-launch-command">终端启动命令</label><div className="cfg-claude-command"><input id="claude-launch-command" readOnly spellCheck={false} value={state.launchCommand} title={state.launchCommand} onFocus={event => event.target.select()} /><button className="cfg-secondary" onClick={() => void copy()}>复制命令</button></div>
       {copyStatus && <p role="status">{copyStatus}</p>}

@@ -22,7 +22,7 @@ const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', code
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }
 const labels = { available: '位置可用', unchecked: '未检查', attention: '需要处理', unsupported: '暂不支持' };
 
-function Identity({ record, onRename, busy, statusRef, action }: { record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null>; action?: ReactNode }) {
+function Identity({ record, onRename, busy, statusRef }: { record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null> }) {
   const [editing, setEditing] = useState(false);
   const summary = record.provider === 'antigravity' ? antigravityConnectionSummary(record.antigravity) : record.provider === 'codex' ? codexConnectionSummary(record.codex) : record.provider === 'claude' ? claudeConnectionSummary(record.claude) : connectionSummary(record.connection);
   const [name, setName] = useState(record.name);
@@ -31,22 +31,19 @@ function Identity({ record, onRename, busy, statusRef, action }: { record: Agent
   function cancel() { setEditing(false); requestAnimationFrame(() => trigger.current?.focus()); }
   return <div className={`cfg-identity ${editing ? 'is-editing' : ''} ${record.name.length > 18 ? 'is-long' : ''}`}>
     <AgentMark record={record} />
-    {editing ? <form className="cfg-inline-name" onSubmit={event => {
-      event.preventDefault();
-      if (name.trim() && !busy) void onRename(name).then(saved => { if (saved) cancel(); });
-    }}>
-      <input aria-label="连接名称" autoFocus maxLength={40} value={name} onFocus={event => event.target.select()}
-        onChange={event => setName(event.target.value)} onKeyDown={event => {
-          if (event.key === 'Escape') { event.stopPropagation(); cancel(); }
-        }} />
-      <div className="cfg-inline-actions"><button type="button" className="cfg-name-cancel" disabled={busy} onClick={cancel}>取消</button><button className="cfg-name-save" disabled={busy || !name.trim()}>保存</button></div>
-    </form> : <>
-      <div className="cfg-identity-main">
-        <div className="cfg-identity-name"><h2 tabIndex={-1}>{record.name}</h2><button ref={trigger} className="cfg-icon-button" aria-label="重命名" disabled={busy} onClick={() => { setName(record.name); setEditing(true); }}><Icon name="edit" size={16} /></button></div>
-        <div className="cfg-identity-meta">{subtitle && <span className="cfg-provider-name">{subtitle}</span>}<h3 ref={statusRef} tabIndex={-1} className={`cfg-status-badge cfg-connection-${summary.tone}`}><span className="cfg-status-dot" aria-hidden="true" />{summary.title}</h3></div>
-      </div>
-      {action && <div className="cfg-identity-action">{action}</div>}
-    </>}
+    <div className="cfg-identity-main">
+      {editing ? <form className="cfg-inline-name" onSubmit={event => {
+        event.preventDefault();
+        if (name.trim() && !busy) void onRename(name).then(saved => { if (saved) cancel(); });
+      }}>
+        <input aria-label="连接名称" autoFocus maxLength={40} value={name} onFocus={event => event.target.select()}
+          onChange={event => setName(event.target.value)} onKeyDown={event => {
+            if (event.key === 'Escape') { event.stopPropagation(); cancel(); }
+          }} />
+        <div className="cfg-inline-actions"><button type="button" className="cfg-name-cancel" disabled={busy} onClick={cancel}>取消</button><button className="cfg-name-save" disabled={busy || !name.trim()}>保存</button></div>
+      </form> : <div className="cfg-identity-name"><h2 tabIndex={-1}>{record.name}</h2><button ref={trigger} className="cfg-icon-button" aria-label="重命名" disabled={busy} onClick={() => { setName(record.name); setEditing(true); }}><Icon name="edit" size={15} /></button></div>}
+      <div className="cfg-identity-meta">{subtitle && <span className="cfg-provider-name">{subtitle}</span>}<h3 ref={statusRef} tabIndex={-1} className={`cfg-status-badge cfg-connection-${summary.tone}`}><span className="cfg-status-dot" aria-hidden="true" />{summary.title}</h3></div>
+    </div>
   </div>;
 }
 
@@ -183,10 +180,10 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
                     ? <button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button>
                     : null;
             const canChangeLocation = !(busy || picking || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.antigravity?.configured || current.id === 'legacy-pi');
+            const identityNode = <Identity record={current} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />;
             return <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
               <div className="cfg-card cfg-hero-card">
-                <Identity record={current} statusRef={statusHeadingRef} busy={busy} action={pauseAction} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />
-                <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
+                <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
               </div>
               <div className="cfg-card cfg-info-card">
                 <section className="cfg-card-row" aria-label="配置位置">

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type RefObject } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { CodexConnectionState } from '../../shared/codex-connection.js';
 import { Modal, ModalButton, ModalCard } from './components/Modal.js';
@@ -30,9 +30,10 @@ const notices: Record<CodexConnectionState['notice'], string> = {
   'saved-invalid': '无法核验已登记的程序或 Hooks。请核对配置；如已更换程序，请重新设置连接。',
   retained: '未能完整移除连接。',
 };
-export function CodexConnectionControls({ record, api, run, busy, visible, error, statusHeadingRef, onScan }: {
+export function CodexConnectionControls({ record, api, run, busy, visible, error, statusHeadingRef, onScan, identity, pauseAction }: {
   record: AgentConfiguration; api: ConfigurationsApi; run(action: () => Promise<ConfigurationsState>): Promise<boolean>;
   busy: boolean; visible: boolean; error: string; statusHeadingRef: RefObject<HTMLHeadingElement | null>; onScan(): void;
+  identity?: ReactNode; pauseAction?: ReactNode;
 }) {
   const state = record.codex, preview = state?.preview;
   const initialWrite = preview?.canApply && !preview.previous;
@@ -65,14 +66,18 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
     openingPreview.current = true;
     void run(() => api.preview(record.id)).finally(() => { openingPreview.current = false; });
   };
-  return <div className="cfg-deployment" data-quiet={state?.status === 'observing'}>
-    <div className={`cfg-connection-status cfg-connection-${summary.tone}`}>
-      {state?.canConfigure && !preview && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={needsScan ? onScan : openPreview}>{needsScan ? '重新扫描' : '设置连接'}</button>}
-      {state?.canRebind && <button className="cfg-secondary" disabled={disabled} onClick={onScan}>更换 Codex 程序</button>}
-      {state?.canResume && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.resume(record.id))}>{state.status === 'disabled' ? '继续连接' : '重新连接'}</button>}
+  return <div className="cfg-deployment">
+    <div className="cfg-hero-top">
+      {identity}
+      <div className={`cfg-hero-actions cfg-connection-${summary.tone}`}>
+        {pauseAction}
+        {state?.canRebind && <button className="cfg-secondary" disabled={disabled} onClick={onScan}>更换 Codex 程序</button>}
+        {state?.canConfigure && !preview && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={needsScan ? onScan : openPreview}>{needsScan ? '重新扫描' : '设置连接'}</button>}
+        {state?.canResume && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.resume(record.id))}>{state.status === 'disabled' ? '继续连接' : '重新连接'}</button>}
+      </div>
     </div>
-    {state && notices[state.notice] && <p role="alert">{notices[state.notice]}</p>}
-    {state?.status === 'waiting' && <p>如果还没审核连接规则，请在 Codex 中输入 <code>/hooks</code>。</p>}
+    {state && notices[state.notice] && <div className="cfg-callout tone-error" role="alert"><Icon name="alert" size={16} /><p>{notices[state.notice]}</p></div>}
+    {state?.status === 'waiting' && <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>如果还没审核连接规则，请在 Codex 中输入 <code>/hooks</code>。</p></div>}
     {visible && preview && (
       <Modal
         size="md"

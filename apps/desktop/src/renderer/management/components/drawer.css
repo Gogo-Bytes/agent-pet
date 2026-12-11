@@ -1,6 +1,6 @@
 .glass-drawer { position:fixed;inset:0;width:100vw;height:100dvh;margin:0;padding:0;border:0;max-width:none;max-height:none;background:#2d224044;backdrop-filter:blur(4px);overflow:hidden;color:var(--glass-ink);animation:glass-drawer-shade-in .22s ease-out both; }
 .glass-drawer::backdrop { background:transparent; }
-.glass-drawer .glass-drawer-panel { position:absolute;inset:0 0 0 auto;width:min(360px,calc(100vw - 48px));height:100%;border-radius:18px 0 0 18px;border-width:0 0 0 1px;overflow:auto;animation:glass-drawer-in .26s cubic-bezier(.22,.8,.24,1) both; }
+.glass-drawer .glass-drawer-panel { position:absolute;inset:0 0 0 auto;width:min(360px,calc(100vw - 48px));height:100%;border-radius:18px 0 0 18px;border-width:0 0 0 1px;overflow:auto;animation:glass-drawer-in .26s cubic-bezier(.22,.8,.24,1) both;margin:0; }
 .glass-drawer-content { padding:24px; }
 .glass-drawer-content>header { display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px; }
 .glass-drawer-content h2 { margin:0;font-size:24px; }

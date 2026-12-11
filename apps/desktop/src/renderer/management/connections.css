@@ -139,10 +139,10 @@
 .cfg-connection-notice{width:100%;color:#8c4e68;font-size:12px;line-height:1.8}.cfg-connection-notice details{margin-top:8px}
 .cfg-connection-notice summary{cursor:pointer;color:#76658f;font-size:12px}
 .cfg-more-options{border-top:1px solid var(--menu-line)}
-.cfg-more-options>summary{display:flex;align-items:center;gap:10px;min-height:48px;list-style:none;cursor:pointer;font-size:12px;color:#81758e}
+.cfg-more-options>summary{display:flex;align-items:center;gap:10px;min-height:40px;list-style:none;cursor:pointer;font-size:12px;color:#81758e}
 .cfg-more-options>summary::-webkit-details-marker{display:none}.cfg-more-options>summary>.ui-icon{width:14px;height:14px;transition:transform .16s}
 .cfg-more-options[open]>summary>.ui-icon{transform:rotate(180deg)}
-.cfg-options-body{padding:0 0 8px}.cfg-option-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 0}
+.cfg-options-body{padding:0 0 8px}.cfg-option-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:10px 0}
 .cfg-option-row>div{min-width:0}.cfg-option-row strong{display:flex;align-items:center;gap:10px;color:#665c76;font-size:12px;font-weight:600;line-height:1.7}
 .cfg-option-row p{margin:4px 0 0;color:var(--menu-muted);font-size:11px;line-height:1.8}.cfg-option-row>.cfg-secondary{flex:none;min-height:36px;padding:7px 12px;font-size:12px!important}
 .cfg-position-result{font-size:10px;font-weight:400;color:#90859c}.cfg-result-attention{color:#9d4b6b}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PetAssetsApi, PetImportPreview } from '../../shared/pet-assets.js';
-import { GlassAction, GlassButton, GlassSurface } from '../shared/ui/Glass.js';
-import { Dialog } from './components/Dialog.js';
+import { GlassButton } from '../shared/ui/Glass.js';
+import { Modal, ModalButton, ModalCard } from './components/Modal.js';
 import { Icon } from './components/icons.js';
 import './pet-import.css';
 
@@ -98,23 +98,49 @@ export function PetImportControl({ api, disabled, onImported }: {
   }
   const confirming = busy === 'confirming';
   const locked = confirming || busy === 'cancelling';
+  const licenseLabel = preview && preview.manifest.license && preview.manifest.license !== 'LicenseRef-UserSupplied-Unverified'
+    ? preview.manifest.license
+    : '自定义素材';
   return <>
     <GlassButton ref={trigger} className="pet-import-open" disabled={disabled || !!busy} onClick={() => void choose()}><Icon name="plus" />{busy === 'choosing' ? '正在读取…' : '添加宠物'}</GlassButton>
     {!preview && error && <p className="pet-import-error" role="alert">{error}</p>}
-    {preview && <Dialog label="导入宠物" className="pet-import-dialog" onClose={() => void close()} initialFocusRef={cancelButton}>
-    <GlassSurface material="panel" className="pet-import-panel">
-      <header><h2>导入宠物</h2><GlassAction className="pet-import-close" iconOnly aria-label="关闭导入弹窗" disabled={locked} onClick={() => void close()}><Icon name="close" /></GlassAction></header>
-      <section className="pet-import-summary" aria-label="导入预览">
-        <div className="pet-import-file"><Icon name="pet" size={32} /><div><h3>{preview.manifest.id}</h3>
-          <span>模型大小 {preview.modelBytes < 1024 * 1024 ? `${Math.ceil(preview.modelBytes / 1024)} KB` : `${(preview.modelBytes / 1024 / 1024).toFixed(1)} MB`}</span></div></div>
-        <dl><dt>许可</dt><dd>{preview.manifest.license}</dd></dl>
-        <p className="pet-import-status">复制到收藏，不改原文件夹，也不更换 Agent 的宠物。</p>
-        <button type="button" className="pet-import-reselect" disabled={disabled || !!busy} onClick={() => void choose()}>重新选择</button>
-      </section>
-      {error && <p className="pet-import-error" role="alert">{error}</p>}
-      <footer><GlassAction ref={cancelButton} className="pet-import-secondary" disabled={locked} onClick={() => void close()}>取消</GlassAction>
-        <button type="button" className="pet-import-primary" disabled={disabled || !!busy} onClick={() => void confirm()}>{confirming ? '正在导入…' : '加入收藏'}</button></footer>
-    </GlassSurface>
-    </Dialog>}
+    {preview && (
+      <Modal
+        size="sm"
+        icon="pet"
+        title="导入宠物"
+        closeLabel="关闭导入弹窗"
+        closeDisabled={locked}
+        initialFocusRef={cancelButton}
+        onClose={() => void close()}
+        footer={
+          <>
+            <ModalButton ref={cancelButton} variant="secondary" disabled={locked} onClick={() => void close()}>取消</ModalButton>
+            <ModalButton variant="primary" disabled={disabled || !!busy} onClick={() => void confirm()}>
+              {confirming ? '正在导入…' : '加入收藏'}
+            </ModalButton>
+          </>
+        }
+      >
+        <ModalCard>
+          <div className="ap-modal-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+              <span className="ap-modal-emblem" style={{ width: 42, height: 42, borderRadius: 13 }} aria-hidden="true">
+                <Icon name="pet" size={22} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ display: 'block', fontSize: 15, fontWeight: 700, color: '#352e4d', overflowWrap: 'anywhere' }}>{preview.manifest.id}</strong>
+                <span style={{ fontSize: 12, color: '#746b8c' }}>
+                  模型大小 {preview.modelBytes < 1024 * 1024 ? `${Math.ceil(preview.modelBytes / 1024)} KB` : `${(preview.modelBytes / 1024 / 1024).toFixed(1)} MB`} · {licenseLabel}
+                </span>
+              </div>
+            </div>
+            <ModalButton size="sm" variant="secondary" disabled={disabled || !!busy} onClick={() => void choose()}>重新选择</ModalButton>
+          </div>
+          <p className="ap-modal-lead">复制到收藏，不改原文件夹，也不更换 Agent 的宠物。</p>
+        </ModalCard>
+        {error && <p className="ap-modal-alert" role="alert">{error}</p>}
+      </Modal>
+    )}
   </>;
 }

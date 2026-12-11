@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { defaultPreferences, type ManagementState, type PreferencePatch, type Preferences } from '../../shared/preferences.js';
 import { Icon, type IconName } from './components/icons.js';
+import { Modal, ModalButton } from './components/Modal.js';
 import './settings.css';
 
 const sections = [
@@ -33,7 +34,6 @@ type SettingsProps = {
 export function SettingsView({ visible, state, busy, onChange, onLogin, onReadState, onReset, error, onOpenProject }: SettingsProps) {
   const scrollArea = useRef<HTMLDivElement>(null);
   const categories = useRef<HTMLElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const resetTrigger = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
   const [section, setSection] = useState<Section>('render');
@@ -46,9 +46,21 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
   const preset = presets.find(item => item.fps === values.fps && item.resolution === values.resolution);
   const [sizeDraft, setSizeDraft] = useState(values.petSize);
   const sizePending = useRef(false);
+  const sizeTimer = useRef<number | undefined>(undefined);
   const sizePercent = Math.round(sizeDraft / 140 * 100);
   useEffect(() => { setSizeDraft(values.petSize); sizePending.current = false; }, [values.petSize, state?.preferenceError]);
+  useEffect(() => () => { if (sizeTimer.current !== undefined) window.clearTimeout(sizeTimer.current); }, []);
+  function previewSize(nextSize: number) {
+    sizePending.current = true;
+    setSizeDraft(nextSize);
+    if (sizeTimer.current !== undefined) window.clearTimeout(sizeTimer.current);
+    sizeTimer.current = window.setTimeout(() => {
+      sizeTimer.current = undefined;
+      if (sizePending.current && !disabled) { sizePending.current = false; update({ petSize: nextSize }); }
+    }, 120);
+  }
   function commitSize() {
+    if (sizeTimer.current !== undefined) { window.clearTimeout(sizeTimer.current); sizeTimer.current = undefined; }
     if (!sizePending.current || disabled) return;
     sizePending.current = false;
     update({ petSize: sizeDraft });
@@ -58,12 +70,6 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
   const turnOffLogin = login === 'on';
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => {
-    if (!resetting) return;
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, [resetting]);
   useEffect(() => { if (!visible) setResetting(false); }, [visible]);
 
   useEffect(() => {
@@ -152,6 +158,7 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
                 <span className="render-preset-selected">{preset === item && <Icon name="check" size={14} />}</span>
               </span>
               <strong>{item.name}</strong>
+              <span className="render-preset-meta">{item.fps} 帧 · {item.resolution}%</span>
             </button>)}
           </div>
           <details className="render-advanced"><summary>自定义画质<Icon name="right" size={16} /></summary><div>
@@ -184,10 +191,10 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
             <output htmlFor="preference-size">{sizePercent}<small>%</small></output>
             <input id="preference-size" type="range" min="60" max="140" step="5" value={sizePercent} disabled={disabled}
               style={{ '--range-progress': `${Math.max(0, Math.min(100, (sizePercent - 60) / 80 * 100))}%` } as CSSProperties}
-              onChange={event => { sizePending.current = true; setSizeDraft(Math.round(Number(event.target.value) * 140 / 100)); }}
+              onChange={event => previewSize(Math.round(Number(event.target.value) * 140 / 100))}
               onPointerUp={commitSize} onBlur={commitSize}
               onKeyUp={event => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) commitSize(); }} />
-            <div className="preference-scale"><span>60% · 小</span><span>100%</span><span>140% · 大</span></div>
+            <div className="preference-scale"><span>60% · 小</span><span>140% · 大</span></div>
           </div>
           <MenuGroup title="桌面显示" icon="pet">
             {toggle('petVisible', '显示桌面宠物')}
@@ -207,28 +214,49 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
               requestAnimationFrame(() => scrollArea.current?.querySelector<HTMLElement>('[role=switch]:not([disabled])')?.focus({ preventScroll: true }));
             }}>开启气泡<Icon name="right" size={15} /></button>
           </div>}
-          <MenuGroup title="任务结果" icon="check">
-            {toggle('completed', '任务完成')}
-            {toggle('error', '任务出错')}
+          <MenuGroup title="任务结果" icon="bell" muted={!values.bubbles}>
+            {toggle('completed', '任务完成', !values.bubbles)}
+            {toggle('error', '任务出错', !values.bubbles)}
           </MenuGroup>
         </>}
       </div>}
       {busy && <p className="preferences-notice" role="status">正在保存偏好…</p>}
       {failure && <p className="preferences-notice is-error" role="alert">{failure}</p>}
     </div>
-    {resetting && <dialog ref={dialog} className="preferences-reset-dialog" aria-labelledby="preferences-reset-title"
-      onKeyDown={trapDialogFocus} onCancel={event => { event.preventDefault(); if (!resetPending) endReset(); }}>
-      <div className="preferences-reset-art"><Icon name="replay" size={24} /></div>
-      <h2 id="preferences-reset-title">{resetError ? '恢复结果' : '恢复默认设置？'}</h2>
-      {!resetError && values.petAssetId !== defaultPreferences.petAssetId && <p>宠物预览会切回内置宠物，已有绑定不变。</p>}
-      {resetError ? <p className="is-error" role="alert">{resetError}</p> : turnOffLogin ? <p>也会关闭「登录时启动」。</p>
-        : login === 'unknown' && <p>「登录时启动」状态未知，这次不改动它。</p>}
-      <div><button autoFocus disabled={resetPending} onClick={endReset}>{resetError ? '关闭' : '取消'}</button>
-        {!resetError && <button className="preferences-reset-confirm" disabled={resetPending} onClick={() => { void confirmReset(); }}>
-          {resetPending ? '正在恢复…' : '恢复默认'}<Icon name="check" size={16} />
-        </button>}
-      </div>
-    </dialog>}
+    {resetting && (
+      <Modal
+        size="sm"
+        icon="replay"
+        title={resetError ? '恢复结果' : '恢复默认设置？'}
+        closeLabel="取消恢复默认"
+        closeDisabled={resetPending}
+        onClose={() => { if (!resetPending) endReset(); }}
+        footer={
+          <>
+            <ModalButton variant="secondary" disabled={resetPending} onClick={endReset}>{resetError ? '关闭' : '取消'}</ModalButton>
+            {!resetError && (
+              <ModalButton variant="primary" disabled={resetPending} onClick={() => { void confirmReset(); }}>
+                {resetPending ? '正在恢复…' : '恢复默认'}
+                <Icon name="check" size={16} />
+              </ModalButton>
+            )}
+          </>
+        }
+      >
+        {!resetError && values.petAssetId !== defaultPreferences.petAssetId && (
+          <p className="ap-modal-lead">宠物预览会切回内置宠物，已有绑定不变。</p>
+        )}
+        {resetError ? (
+          <p className="ap-modal-alert" role="alert">{resetError}</p>
+        ) : turnOffLogin ? (
+          <p className="ap-modal-lead">也会关闭「登录时启动」。</p>
+        ) : login === 'unknown' ? (
+          <p className="ap-modal-lead">「登录时启动」状态未知，这次不改动它。</p>
+        ) : (
+          <p className="ap-modal-lead">将画面、宠物显示与提醒选项恢复为默认状态。</p>
+        )}
+      </Modal>
+    )}
   </section>;
 }
 
@@ -243,8 +271,8 @@ function AboutDocument({ onOpenProject }: { onOpenProject: (() => void) | undefi
   </article>;
 }
 
-function MenuGroup({ title, icon, children }: { title: string; icon: IconName; children: ReactNode }) {
-  return <section className="preference-group" aria-label={title}><header><Icon name={icon} size={18} /><h2>{title}</h2></header><div>{children}</div></section>;
+function MenuGroup({ title, icon, muted = false, children }: { title: string; icon: IconName; muted?: boolean; children: ReactNode }) {
+  return <section className={`preference-group${muted ? ' is-muted' : ''}`} aria-label={title}><header><Icon name={icon} size={18} /><h2>{title}</h2></header><div>{children}</div></section>;
 }
 function PreferenceSwitch({ title, checked, disabled, onChange }: { title: string; checked: boolean; disabled: boolean; onChange: () => void }) {
   return <div className={`preference-row ${disabled ? 'is-disabled' : ''}`}><span><strong>{title}</strong></span>
@@ -266,16 +294,4 @@ function MenuChoice({ label, values, value, suffix, disabled, onChange }: { labe
         (event.currentTarget.parentElement?.children[next] as HTMLElement)?.focus({ preventScroll: true });
       }}>{option}<small>{suffix}</small></button>)}
   </div></div>;
-}
-function trapDialogFocus(event: KeyboardEvent<HTMLDialogElement>) {
-  if (event.key !== 'Tab') return;
-  const controls = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
-  const first = controls[0];
-  const last = controls.at(-1);
-  if (!first || !last) return;
-  if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement as HTMLButtonElement))) {
-    event.preventDefault(); last.focus();
-  } else if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement as HTMLButtonElement))) {
-    event.preventDefault(); first.focus();
-  }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsState } from '../../shared/configurations.js';
 import type { CodexDiscoveryState } from '../../shared/codex-discovery.js';
 import type { ClaudeDiscoveryState } from '../../shared/claude-discovery.js';
@@ -31,20 +31,19 @@ function Identity({ record, onRename, busy, statusRef }: { record: AgentConfigur
   function cancel() { setEditing(false); requestAnimationFrame(() => trigger.current?.focus()); }
   return <div className={`cfg-identity ${editing ? 'is-editing' : ''} ${record.name.length > 18 ? 'is-long' : ''}`}>
     <AgentMark record={record} />
-    {editing ? <form className="cfg-inline-name" onSubmit={event => {
-      event.preventDefault();
-      if (name.trim() && !busy) void onRename(name).then(saved => { if (saved) cancel(); });
-    }}>
-      <input aria-label="连接名称" autoFocus maxLength={40} value={name} onFocus={event => event.target.select()}
-        onChange={event => setName(event.target.value)} onKeyDown={event => {
-          if (event.key === 'Escape') { event.stopPropagation(); cancel(); }
-        }} />
-      <div className="cfg-inline-actions"><button type="button" className="cfg-name-cancel" disabled={busy} onClick={cancel}>取消</button><button className="cfg-name-save" disabled={busy || !name.trim()}>保存</button></div>
-    </form> : <>
-      <div className="cfg-identity-name"><h2 tabIndex={-1}>{record.name}</h2></div>
-      <button ref={trigger} className="cfg-icon-button" aria-label="重命名" disabled={busy} onClick={() => { setName(record.name); setEditing(true); }}><Icon name="edit" /></button>
+    <div className="cfg-identity-main">
+      {editing ? <form className="cfg-inline-name" onSubmit={event => {
+        event.preventDefault();
+        if (name.trim() && !busy) void onRename(name).then(saved => { if (saved) cancel(); });
+      }}>
+        <input aria-label="连接名称" autoFocus maxLength={40} value={name} onFocus={event => event.target.select()}
+          onChange={event => setName(event.target.value)} onKeyDown={event => {
+            if (event.key === 'Escape') { event.stopPropagation(); cancel(); }
+          }} />
+        <div className="cfg-inline-actions"><button type="button" className="cfg-name-cancel" disabled={busy} onClick={cancel}>取消</button><button className="cfg-name-save" disabled={busy || !name.trim()}>保存</button></div>
+      </form> : <div className="cfg-identity-name"><h2 tabIndex={-1}>{record.name}</h2><button ref={trigger} className="cfg-icon-button" aria-label="重命名" disabled={busy} onClick={() => { setName(record.name); setEditing(true); }}><Icon name="edit" size={15} /></button></div>}
       <div className="cfg-identity-meta">{subtitle && <span className="cfg-provider-name">{subtitle}</span>}<h3 ref={statusRef} tabIndex={-1} className={`cfg-status-badge cfg-connection-${summary.tone}`}><span className="cfg-status-dot" aria-hidden="true" />{summary.title}</h3></div>
-    </>}
+    </div>
   </div>;
 }
 
@@ -156,7 +155,8 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const skipped = scans.filter(([, result]) => result?.notice === 'cancelled').map(([name]) => name);
   const browsing = page === 'library' || page === 'agent';
   const emptyTitle = state ? '还没有连接' : loading ? '正在读取连接…' : null;
-  const listNotice = (error || scanError) && <p className="cfg-notice" role="alert">{error || scanError}</p>;
+  const modalOpen = !!(removing || manual || setupConsent || current?.connection?.preview || current?.claude?.preview || current?.codex?.preview || current?.antigravity?.preview);
+  const listNotice = !modalOpen && (error || scanError) && <p className="cfg-notice" role="alert">{error || scanError}</p>;
   return <section hidden={!visible} className="cfg-page co-embedded" aria-label="Agent 配置管理" data-page={page}>
     <article ref={main} className="cfg-menu">
       {folderError && !manual && <p className="cfg-notice" role="alert">{folderError}</p>}
@@ -164,28 +164,56 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
         <header className="cfg-library-head"><div><h1 tabIndex={-1}>连接</h1></div>{recordsReady && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy || picking} onClick={() => void chooseFolder()}><Icon name="plus" size={23} /></GlassButton></div>}</header>
         <div className="cfg-library-body"><nav className="cfg-index" aria-label="已添加连接">{records.map(record => {
           const subtitle = providerSubtitle(record);
-          return <button key={record.id} data-config={record.id} aria-label={[record.name, subtitle, labels[record.availability]].filter(Boolean).join('，')} aria-pressed={current?.id === record.id} onClick={() => { setSelected(record.id); setPage('agent'); }}>
-            <AgentMark record={record} /><span><strong>{record.name}</strong>{subtitle && <small>{subtitle}</small>}</span>{['attention', 'unsupported'].includes(record.availability) && <span className={`cfg-index-state ${record.availability === 'unchecked' ? 'cfg-unchecked' : ''}`}>{record.availability === 'unsupported' ? '未支持' : '需处理'}</span>}
+          const itemSummary = record.provider === 'antigravity' ? antigravityConnectionSummary(record.antigravity) : record.provider === 'codex' ? codexConnectionSummary(record.codex) : record.provider === 'claude' ? claudeConnectionSummary(record.claude) : connectionSummary(record.connection);
+          return <button key={record.id} data-config={record.id} aria-label={[record.name, subtitle, itemSummary.title, labels[record.availability]].filter(Boolean).join('，')} aria-pressed={current?.id === record.id} onClick={() => { setSelected(record.id); setPage('agent'); }}>
+            <AgentMark record={record} /><span><strong>{record.name}</strong>{subtitle && <small>{subtitle}</small>}</span>{['attention', 'unsupported'].includes(record.availability) ? <span className={`cfg-index-state ${record.availability === 'unchecked' ? 'cfg-unchecked' : ''}`}>{record.availability === 'unsupported' ? '未支持' : '需处理'}</span> : <span className={`cfg-index-dot tone-${itemSummary.tone}`} title={itemSummary.title} aria-hidden="true" />}
           </button>;
         })}</nav>
-          <div className="cfg-content-scroll">{current ? <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
-            <Identity record={current} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />
-            <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
-            <section className="cfg-location" aria-label="配置位置"><div className="cfg-location-path"><span className="cfg-folder-emblem"><Icon name="folder" size={20} /></span><code id="config-target-path" title={current.targetPath}>{current.targetPath}</code></div></section>
-            <details className="cfg-more-options" open={current.availability === 'attention' || current.connection?.status === 'failed' || current.claude?.status === 'failed' || current.codex?.status === 'failed' || current.antigravity?.status === 'failed'}>
-              <summary>更多操作<Icon name="down" /></summary>
-              <div className="cfg-options-body">
-                {current.antigravity?.configured && current.antigravity.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.antigravity.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button></div>}
-                {current.codex?.configured && current.codex.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.codex.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button></div>}
-                {current.provider === 'claude' && current.claude?.configured && (!current.claude.canResume || current.claude.mode === 'normal-start') && current.claude.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.claude.busy} onClick={() => { void run(() => bridge.configurations.disable(current.id)).then(saved => { if (saved) requestAnimationFrame(() => statusHeadingRef.current?.focus({ preventScroll: true })); }); }}>暂停连接</button></div>}
-                {current.connection?.canRemove && current.connection.receiving !== 'stopped' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button></div>}
-                {current.provider !== 'claude' && current.provider !== 'codex' && current.provider !== 'antigravity' && <section className="cfg-position-check" aria-label="配置检查"><div className="cfg-option-row"><div><span className={`cfg-position-result cfg-result-${current.availability}`}>{labels[current.availability]}</span></div><button className="cfg-secondary" disabled={busy || current.provider !== 'pi'} onClick={() => void run(() => bridge.configurations.inspect(current.id))}>检查位置</button></div>
-                  {current.inspection?.findings.length ? <div className="cfg-position-findings">{current.inspection.findings.map(finding => <p key={finding}>{findingSummary[finding]}</p>)}</div> : null}
-                </section>}
-                <div className="cfg-option-row"><button className="cfg-secondary" aria-label="更换位置" aria-describedby="config-target-path" disabled={busy || picking || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.antigravity?.configured || current.id === 'legacy-pi'} onClick={() => void chooseFolder(current)}>更换位置</button></div>
-                <div className="cfg-detail-end"><button className="cfg-delete" disabled={busy} aria-label="移除连接" onClick={() => setRemovalId(current.id)}><Icon name="trash" />移除连接</button></div>
+          <div className="cfg-content-scroll">{current ? (() => {
+            const pauseAction = current.antigravity?.configured && current.antigravity.status !== 'disabled'
+              ? <button className="cfg-secondary" disabled={busy || current.antigravity.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button>
+              : current.codex?.configured && current.codex.status !== 'disabled'
+                ? <button className="cfg-secondary" disabled={busy || current.codex.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button>
+                : current.provider === 'claude' && current.claude?.configured && (!current.claude.canResume || current.claude.mode === 'normal-start') && current.claude.status !== 'disabled'
+                  ? <button className="cfg-secondary" disabled={busy || current.claude.busy} onClick={() => { void run(() => bridge.configurations.disable(current.id)).then(saved => { if (saved) requestAnimationFrame(() => statusHeadingRef.current?.focus({ preventScroll: true })); }); }}>暂停连接</button>
+                  : current.connection?.canRemove && current.connection.receiving !== 'stopped'
+                    ? <button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button>
+                    : null;
+            const canChangeLocation = !(busy || picking || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.antigravity?.configured || current.id === 'legacy-pi');
+            const identityNode = <Identity record={current} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />;
+            return <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
+              <div className="cfg-card cfg-hero-card">
+                <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
               </div>
-            </details></section> : <div className="cfg-empty">{emptyTitle && <><Icon name="folder" /><h2 tabIndex={-1}>{emptyTitle}</h2></>}{listNotice}</div>}
+              <div className="cfg-card cfg-info-card">
+                <section className="cfg-card-row" aria-label="配置位置">
+                  <div className="cfg-card-row-info">
+                    <span className="cfg-card-label">配置文件夹</span>
+                    <div className="cfg-location-path"><span className="cfg-folder-emblem"><Icon name="folder" size={16} /></span><code id="config-target-path" title={current.targetPath}>{current.targetPath}</code></div>
+                  </div>
+                  <button className="cfg-secondary cfg-row-btn" aria-label="更换位置" aria-describedby="config-target-path" disabled={!canChangeLocation} onClick={() => void chooseFolder(current)}>更换位置</button>
+                </section>
+                {current.provider !== 'claude' && current.provider !== 'codex' && current.provider !== 'antigravity' && (
+                  <section className="cfg-card-row cfg-position-row" aria-label="配置检查">
+                    <div className="cfg-card-row-info">
+                      <span className="cfg-card-label">配置位置检查</span>
+                      <span className={`cfg-position-result cfg-result-${current.availability}`}>{labels[current.availability]}</span>
+                      {current.inspection?.findings.length ? <div className="cfg-position-findings">{current.inspection.findings.map(finding => <p key={finding}>{findingSummary[finding]}</p>)}</div> : null}
+                    </div>
+                    <button className="cfg-secondary cfg-row-btn" disabled={busy || current.provider !== 'pi'} onClick={() => void run(() => bridge.configurations.inspect(current.id))}>检查位置</button>
+                  </section>
+                )}
+              </div>
+              <div className="cfg-card cfg-danger-card">
+                <div className="cfg-card-row">
+                  <div className="cfg-card-row-info">
+                    <strong className="cfg-danger-title">移除连接</strong>
+                  </div>
+                  <button className="cfg-delete" disabled={busy} aria-label="移除连接" onClick={() => setRemovalId(current.id)}><Icon name="trash" />移除连接</button>
+                </div>
+              </div>
+            </section>;
+          })() : <div className="cfg-empty">{emptyTitle && <><Icon name="folder" /><h2 tabIndex={-1}>{emptyTitle}</h2>{state && <button className="cfg-primary" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button>}</>}{listNotice}</div>}
             {current && listNotice}
           </div></div>
       </> : <>
@@ -194,7 +222,7 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
           {scanning ? <div className="cfg-scan-stage" role="status"><div className="cfg-radar" aria-hidden="true"><span className="cfg-radar-sweep" /><span className="cfg-radar-dot dot-one" /><span className="cfg-radar-dot dot-two" /><span className="cfg-radar-core"><Icon name="scan" /></span></div><h1 tabIndex={-1}>{scanConfigurationId ? (existingAntigravity ? '正在查找 Antigravity CLI' : '正在查找 Codex') : '正在查找安装'}</h1><button className="cfg-secondary" onClick={cancelScan}>取消扫描</button></div> : <>
             <div className="cfg-results">{antigravityScan && antigravityTarget && antigravityScan.installations.length > 0 && <DetectedCliResult provider="antigravity" state={{ ...antigravityScan, targetPath: antigravityTarget }} existing={viewExistingAntigravity} busy={busy} onSelect={installationId => viewExistingAntigravity ? (setSelected(existingAntigravity.id), setPage('agent')) : setSetupConsent({ provider: 'antigravity', installationId, targetPath: antigravityTarget, ...(existingAntigravity ? { configurationId: existingAntigravity.id } : {}) })} />}{codexScan && codexTarget && codexScan.installations.length > 0 && <DetectedCliResult provider="codex" state={{ ...codexScan, targetPath: codexTarget }} existing={viewExistingCodex} busy={busy} onSelect={installationId => viewExistingCodex ? (setSelected(existingCodex.id), setPage('agent')) : setSetupConsent({ provider: 'codex', installationId, standalone: codexScan.installations.some(i => i.id === installationId && i.kind === 'standalone'), targetPath: codexTarget, ...(existingCodex ? { configurationId: existingCodex.id } : {}) })} />}{claudeScan && claudeScan.installations.length > 0 && <DetectedCliResult provider="claude" state={claudeScan} existing={!!claudeToView} busy={busy} onSelect={installationId => claudeToView ? (setSelected(claudeToView.id), setPage('agent')) : setSetupConsent({ provider: 'claude', installationId, targetPath: claudeScan.targetPath })} />}{automatic && <DetectedCliResult provider="pi" state={{ targetPath: automatic.path, installations: detected }} existing={!!piToView} busy={busy} onSelect={installationId => piToView ? (setSelected(piToView.id), setPage('agent')) : setSetupConsent({ installationId, targetPath: automatic.path })} />}
               {piInstalls.filter(installation => installation.compatibility === 'unverified').map(installation => <div className="cfg-result" key={installation.id}><AgentMark record={{ provider: 'pi' }} /><div><strong>pi <span>{installation.version ?? '版本未确认'}</span></strong><code>{installation.path}</code><small>无法确认这是可连接的 pi 程序。</small></div></div>)}</div>
-            {noInstalls && <div className="cfg-empty"><Icon name="scan" /><h2>{scanConfigurationId ? '没有找到 Codex 程序' : '没有找到已安装的 Agent'}</h2></div>}
+            {noInstalls && <div className="cfg-empty"><Icon name="scan" /><h2>{scanConfigurationId ? (existingAntigravity ? '没有找到 Antigravity CLI 程序' : '没有找到 Codex 程序') : '没有找到已安装的 Agent'}</h2><button className="cfg-secondary" disabled={busy || picking} onClick={() => void chooseFolder()}>手动添加</button></div>}
             {!!skipped.length && <p className="cfg-notice" role="status">已跳过：{skipped.join('、')}</p>}
             {scanConfigurationId && !existingCodex && !existingAntigravity && <p role="alert">原配置已移除，请返回连接列表。</p>}
             {!scanError && scans.some(([, result]) => result?.scan === 'limited' && result.notice === 'none') && <p className="cfg-notice" role="status">只检查了部分安装位置。</p>}

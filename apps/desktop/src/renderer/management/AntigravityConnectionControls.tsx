@@ -1,15 +1,13 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { AntigravityConnectionState } from '../../shared/antigravity-connection.js';
-import { Dialog } from './components/Dialog.js';
-import { ConnectionConsent } from './components/ConnectionConsent.js';
-import { Icon } from './components/icons.js';
+import { Modal, ModalButton, ModalCard } from './components/Modal.js';
+import { Icon, type IconName } from './components/icons.js';
 
-const triggerNames: Readonly<Record<string, string>> = {
-  SessionStart: '会话开始',
-  PreInvocation: '任务执行前',
-  Stop: '本轮结束',
-};
+function PreviewLocation({ icon, label, path }: { icon: IconName; label: string; path: string }) {
+  const slash = path.lastIndexOf('/');
+  return <div><dt><Icon name={icon} size={16} />{label}</dt><dd><code>{path.slice(0, slash + 1)}<strong>{path.slice(slash + 1)}</strong></code></dd></div>;
+}
 
 export function antigravityConnectionSummary(
   state: AntigravityConnectionState | undefined,
@@ -34,7 +32,7 @@ const notices: Record<AntigravityConnectionState['notice'], string> = {
   retained: '未能完整移除连接。',
 };
 
-export function AntigravityConnectionControls({ record, api, run, busy, visible, error, statusHeadingRef, onScan }: {
+export function AntigravityConnectionControls({ record, api, run, busy, visible, error, statusHeadingRef, onScan, identity, pauseAction }: {
   record: AgentConfiguration;
   api: ConfigurationsApi;
   run(action: () => Promise<ConfigurationsState>): Promise<boolean>;
@@ -43,6 +41,8 @@ export function AntigravityConnectionControls({ record, api, run, busy, visible,
   error: string;
   statusHeadingRef: RefObject<HTMLHeadingElement | null>;
   onScan(): void;
+  identity?: ReactNode;
+  pauseAction?: ReactNode;
 }) {
   const state = record.antigravity;
   const preview = state?.preview;
@@ -85,67 +85,72 @@ export function AntigravityConnectionControls({ record, api, run, busy, visible,
     void run(() => api.preview(record.id)).finally(() => { openingPreview.current = false; });
   };
 
-  return <div className="cfg-deployment" data-quiet={state?.status === 'observing'}>
-    <div className={`cfg-connection-status cfg-connection-${summary.tone}`}>
-      {state?.canConfigure && !preview && (
-        <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={needsScan ? onScan : openPreview}>
-          {needsScan ? '重新扫描' : '设置连接'}
-        </button>
-      )}
-      {state?.canRebind && (
-        <button className="cfg-secondary" disabled={disabled} onClick={onScan}>更换 Antigravity 程序</button>
-      )}
-      {state?.canResume && (
-        <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.resume(record.id))}>
-          {state.status === 'disabled' ? '继续连接' : '重新连接'}
-        </button>
-      )}
+  const initialWrite = !!preview && !preview.previous && preview.canApply;
+  const title = preview?.previous ? '更换 Antigravity CLI 程序' : `连接「${record.name}」`;
+
+  return <div className="cfg-deployment">
+    <div className="cfg-hero-top">
+      {identity}
+      <div className={`cfg-hero-actions cfg-connection-${summary.tone}`}>
+        {pauseAction}
+        {state?.canRebind && (
+          <button className="cfg-secondary" disabled={disabled} onClick={onScan}>更换 Antigravity 程序</button>
+        )}
+        {state?.canConfigure && !preview && (
+          <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={needsScan ? onScan : openPreview}>
+            {needsScan ? '重新扫描' : '设置连接'}
+          </button>
+        )}
+        {state?.canResume && (
+          <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.resume(record.id))}>
+            {state.status === 'disabled' ? '继续连接' : '重新连接'}
+          </button>
+        )}
+      </div>
     </div>
-    {state && notices[state.notice] && <p role="alert">{notices[state.notice]}</p>}
+    {state && notices[state.notice] && <div className="cfg-callout tone-error" role="alert"><Icon name="alert" size={16} /><p>{notices[state.notice]}</p></div>}
     {visible && preview && (
-      <Dialog
-        label={`连接 ${record.name}`}
-        className="cfg-page cfg-dialog cfg-compact-dialog"
+      <Modal
+        size="md"
+        icon="sparkles"
+        title={title}
+        closeLabel="关闭连接预览"
+        closeDisabled={disabled}
         initialFocusRef={cancelButton}
         onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}
-      >
-        <div className="cfg-dialog-shell">
-          <header className="cfg-dialog-header">
-            <div className="cfg-dialog-title">
-              <span className="cfg-dialog-emblem"><Icon name="sparkles" /></span>
-              <h2>连接「{record.name}」</h2>
-            </div>
-            <button className="cfg-dialog-close" aria-label="关闭连接预览" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>
-              <Icon name="close" />
-            </button>
-          </header>
-          <section className="cfg-dialog-body">
-            <dl className="cfg-write-target">
-              {preview.previous && <><dt>原程序</dt>{preview.previous.map(path => <dd key={path}>{path}</dd>)}</>}
-              <dt>{preview.previous ? '新程序' : '程序'}</dt><dd>{preview.cli ?? preview.executable}</dd>
-              {preview.previous && <><dt>不改动的 Hooks 配置</dt><dd>{preview.path}</dd></>}
-            </dl>
-            {!preview.previous && (
-              <ConnectionConsent target={preview} action={preview.exists ? '修改文件' : '新建文件'}>
-                {preview.addition && <>
-                  <p>新增 {preview.events.length} 条观察规则：{preview.events.map(event => triggerNames[event] ?? event).join('、')}。</p>
-                  <p>每条规则运行本地观察命令（超时 {preview.addition.timeout} 秒）：{preview.addition.command}</p>
-                </>}
-              </ConnectionConsent>
-            )}
-            {!preview.canApply && <p role="alert">无法添加连接规则，原配置未改动。</p>}
-            {error && <p role="alert">{error}</p>}
-          </section>
-          <footer className="cfg-dialog-footer">
-            <div>
-              <button ref={cancelButton} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>取消</button>
-              <button className="cfg-primary" disabled={disabled || !preview.canApply} onClick={() => void run(() => api.confirm(record.id, preview.id))}>
+        footer={
+          <>
+            <ModalButton ref={cancelButton} variant="secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>
+              {preview.canApply ? '取消' : '关闭'}
+            </ModalButton>
+            {preview.canApply && (
+              <ModalButton variant="primary" disabled={disabled} onClick={() => void run(() => api.confirm(record.id, preview.id))}>
                 {disabled ? '正在保存…' : preview.previous ? '更换并重连' : '连接'}
-              </button>
-            </div>
-          </footer>
-        </div>
-      </Dialog>
+              </ModalButton>
+            )}
+          </>
+        }
+      >
+        {initialWrite && <p className="ap-modal-lead">让宠物根据 Antigravity CLI 的会话和任务状态作出反应。</p>}
+        <ModalCard>
+          <dl className="ap-modal-dl">
+            {preview.previous && (
+              <div>
+                <dt><Icon name="sparkles" size={16} />原程序</dt>
+                {preview.previous.map(path => <dd key={path}><code>{path}</code></dd>)}
+              </div>
+            )}
+            <PreviewLocation icon="sparkles" label={preview.previous ? '新程序' : 'Antigravity CLI 程序'} path={preview.cli ?? preview.executable} />
+            <PreviewLocation
+              icon="code"
+              label={preview.previous ? '保留原配置文件' : preview.exists ? '将向这个文件追加观察规则' : '将新建观察规则文件'}
+              path={preview.path}
+            />
+          </dl>
+        </ModalCard>
+        {!preview.canApply && <p className="ap-modal-alert" role="alert">无法添加连接规则，原配置未改动。</p>}
+        {error && <p className="ap-modal-alert" role="alert">{error}</p>}
+      </Modal>
     )}
   </div>;
 }

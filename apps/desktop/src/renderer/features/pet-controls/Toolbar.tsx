@@ -8,8 +8,8 @@ import { GlassToolbar, GlassAction } from '../../shared/ui/Glass.js';
 import { Tooltip } from '../../shared/ui/Tooltip.js';
 import styles from './Toolbar.module.css';
 
-export function Toolbar({ bridge, layout, engaged, hidden, onToggle, pageVisible = true, rect }: {
-  rect?: Rect | undefined; pageVisible?: boolean; bridge: PetBridge; layout: OverlayLayout | null; engaged: boolean; hidden: boolean; onToggle: () => void;
+export function Toolbar({ bridge, layout, engaged, bubblesEnabled = true, hidden, onToggle, pageVisible = true, rect }: {
+  rect?: Rect | undefined; pageVisible?: boolean; bridge: PetBridge; layout: OverlayLayout | null; engaged: boolean; bubblesEnabled?: boolean; hidden: boolean; onToggle: () => void;
 }) {
   const resize = useWindowGesture(bridge, 'resizeWindowBy');
   const [hovered, setHovered] = useState(false);
@@ -56,12 +56,14 @@ export function Toolbar({ bridge, layout, engaged, hidden, onToggle, pageVisible
     onFocusCapture={() => { setSuspended(false); setFocused(true); }} onBlurCapture={() => queueMicrotask(() => {
       if (element.current && !element.current.contains(document.activeElement)) setFocused(false);
     })}>
-    <Tooltip label={label} rect={layout?.pet} disabled={!visible}>
-      <GlassAction iconOnly className="bubble-toggle" aria-label={label} aria-pressed={hidden} onClick={onToggle}>
-        {hidden ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-      </GlassAction>
-    </Tooltip>
-    <span className={styles.divider} aria-hidden="true" />
+    {bubblesEnabled && <>
+      <Tooltip label={label} rect={layout?.pet} disabled={!visible}>
+        <GlassAction iconOnly className="bubble-toggle" aria-label={label} aria-pressed={hidden} onClick={onToggle}>
+          {hidden ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+        </GlassAction>
+      </Tooltip>
+      <span className={styles.divider} aria-hidden="true" />
+    </>}
     <Tooltip label="调整大小（方向键）" rect={layout?.pet} disabled={!visible}>
       <GlassAction iconOnly className={`resize-handle ${styles.resize}`} aria-label="调整宠物窗口大小" {...resize.handlers}>
         <MoveDiagonal2 aria-hidden="true" />

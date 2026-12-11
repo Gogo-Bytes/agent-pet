@@ -3,8 +3,7 @@ import type { AgentConfiguration, ConfigurationProvider, ConfigurationsState } f
 import type { ManagementBridge } from './management-store.js';
 import type { Inspection } from '../../shared/pi-preflight.js';
 import { findingSummary } from './connection-copy.js';
-import { Dialog } from './components/Dialog.js';
-import { Icon } from './components/icons.js';
+import { Modal, ModalButton, ModalCard, ModalSelect } from './components/Modal.js';
 import { providerLabels } from './home-projection.js';
 
 export function ManualConnectionDialog({ existing, path, records, bridge, onChoose, onClose, onSaved, run, busy, error }: {
@@ -18,9 +17,9 @@ export function ManualConnectionDialog({ existing, path, records, bridge, onChoo
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState('');
   const generation = useRef(0);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => () => { generation.current++; }, []);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [naming]);
+  useEffect(() => { if (naming) nameInput.current?.focus({ preventScroll: true }); }, [naming]);
   useEffect(() => { setInspection(null); setCheckError(''); }, [path]);
   const duplicate = records.some(record => record.id !== existing?.id && record.provider === provider && record.targetPath === path);
   const checked = inspection?.target.path === path;
@@ -44,27 +43,101 @@ export function ManualConnectionDialog({ existing, path, records, bridge, onChoo
     });
     if (saved && id) onSaved(id);
   }
-  const title = existing ? `更换「${existing.name}」的配置位置` : naming ? '命名连接' : '选择 Agent';
-  return <Dialog label={title} className="cfg-page cfg-dialog cfg-compact-dialog" onClose={() => { if (!busy) onClose(); }}>
-    <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><Icon name="folder" /><h2 id="manual-step-title" ref={heading} tabIndex={-1}>{title}</h2></div>
-      <button className="cfg-dialog-close" aria-label="关闭手动配置" disabled={busy} onClick={onClose}><Icon name="close" /></button></header>
-      <section className="cfg-dialog-body">
-        {naming ? <div className="cfg-name-field"><input disabled={locked} aria-labelledby="manual-step-title" id="manual-name" maxLength={40} value={name} onChange={event => setName(event.target.value)} /></div> : <>
-          <dl className="cfg-write-target">{existing && <><dt>原位置</dt><dd><code>{existing.targetPath}</code></dd></>}
-            <dt>{existing ? '新位置' : '配置文件夹'}</dt><dd><code>{path}</code></dd></dl>
-          <button className="cfg-text-button" disabled={locked} onClick={onChoose}>换个文件夹</button>
-          {!existing && <select id="manual-provider" aria-labelledby="manual-step-title" value={provider} disabled={locked} onChange={event => { setProvider(event.target.value as ConfigurationProvider); setInspection(null); setCheckError(''); }}><option value="">选择 Agent 类型</option>{Object.entries(providerLabels).map(([id, label]) => <option key={id} value={id}>{label}{!['pi', 'claude', 'codex', 'antigravity'].includes(id) ? '（仅保存记录）' : ''}</option>)}</select>}
-          {duplicate ? <p role="alert">这个文件夹已经添加过了。</p> : provider === 'pi' && <>
-            <p>读取 settings.json 和扩展清单，检查扩展入口和忽略文件。</p>
-            <button className="co-secondary" disabled={locked} onClick={() => void inspect()}>{checking ? '正在检查…' : checked ? '重新检查' : '检查位置'}</button>
-            {checked && [...new Set(inspection.findings.map(finding => findingSummary[finding]))].map(message => <p key={message}>{message}</p>)}
-          </>}
-        </>}
-        {(checkError || error) && <p role="alert">{checkError || error}</p>}
-      </section>
-      <footer className="cfg-dialog-footer"><div>{naming ? <button className="co-secondary" disabled={locked} onClick={() => setNaming(false)}>上一步</button> : <button className="co-secondary" disabled={busy} onClick={onClose}>取消</button>}
-        <button className="co-primary" disabled={locked || !ready || (naming && !name.trim())} onClick={() => void next()}>{existing ? '更换位置' : naming ? '添加连接' : '下一步'}</button>
-      </div></footer>
-    </div>
-  </Dialog>;
+  const title = existing ? `更换「${existing.name}」的配置位置` : naming ? '命名连接' : '手动添加连接';
+  return (
+    <Modal
+      size="md"
+      icon="folder"
+      title={title}
+      closeLabel="关闭手动配置"
+      closeDisabled={busy}
+      onClose={() => { if (!busy) onClose(); }}
+      footer={
+        <>
+          {naming ? (
+            <ModalButton variant="secondary" disabled={locked} onClick={() => setNaming(false)}>上一步</ModalButton>
+          ) : (
+            <ModalButton variant="secondary" disabled={busy} onClick={onClose}>取消</ModalButton>
+          )}
+          <ModalButton variant="primary" disabled={locked || !ready || (naming && !name.trim())} onClick={() => void next()}>
+            {existing ? '更换位置' : naming ? '添加连接' : '下一步'}
+          </ModalButton>
+        </>
+      }
+    >
+      {naming ? (
+        <ModalCard>
+          <div>
+            <label className="ap-modal-label" htmlFor="manual-name">连接名称</label>
+            <input
+              ref={nameInput}
+              className="ap-modal-input"
+              disabled={locked}
+              id="manual-name"
+              maxLength={40}
+              value={name}
+              onChange={event => setName(event.target.value)}
+            />
+          </div>
+        </ModalCard>
+      ) : (
+        <>
+          <ModalCard>
+            {existing && (
+              <div>
+                <span className="ap-modal-label">原位置</span>
+                <code className="ap-modal-code">{existing.targetPath}</code>
+              </div>
+            )}
+            <div className="ap-modal-row">
+              <div>
+                <span className="ap-modal-label">{existing ? '新位置' : '配置文件夹'}</span>
+                <code className="ap-modal-code">{path}</code>
+              </div>
+              <ModalButton size="sm" variant="secondary" disabled={locked} onClick={onChoose}>换个文件夹</ModalButton>
+            </div>
+          </ModalCard>
+          {!existing && (
+            <div>
+              <label className="ap-modal-label" htmlFor="manual-provider">Agent 类型</label>
+              <ModalSelect
+                id="manual-provider"
+                aria-label="选择 Agent 类型"
+                value={provider}
+                disabled={locked}
+                onChange={event => { setProvider(event.target.value as ConfigurationProvider); setInspection(null); setCheckError(''); }}
+              >
+                <option value="">选择 Agent 类型</option>
+                {Object.entries(providerLabels).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}{!['pi', 'claude', 'codex', 'antigravity'].includes(id) ? '（仅保存记录）' : ''}
+                  </option>
+                ))}
+              </ModalSelect>
+            </div>
+          )}
+          {duplicate ? (
+            <p className="ap-modal-alert" role="alert">这个文件夹已经添加过了。</p>
+          ) : provider === 'pi' && (
+            <ModalCard tinted>
+              <div className="ap-modal-row">
+                <div>
+                  <span className="ap-modal-label" style={{ marginBottom: 0 }}>
+                    {checked ? '已完成位置检查' : '添加 pi 前需要先检查文件夹'}
+                  </span>
+                </div>
+                <ModalButton size="sm" variant="ghost" disabled={locked} onClick={() => void inspect()}>
+                  {checking ? '正在检查…' : checked ? '重新检查' : '检查位置'}
+                </ModalButton>
+              </div>
+              {checked && [...new Set(inspection.findings.map(finding => findingSummary[finding]))].map(message => (
+                <p className="ap-modal-lead" key={message}>{message}</p>
+              ))}
+            </ModalCard>
+          )}
+        </>
+      )}
+      {(checkError || error) && <p className="ap-modal-alert" role="alert">{checkError || error}</p>}
+    </Modal>
+  );
 }

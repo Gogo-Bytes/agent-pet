@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ConfigurationsState, DetectedSetupResult } from '../../shared/configurations.js';
 import type { ManagementBridge } from './management-store.js';
-import { Dialog } from './components/Dialog.js';
+import { Modal, ModalButton, ModalCard } from './components/Modal.js';
 import { Icon } from './components/icons.js';
 
 /** Read consent for a Main-resolved target. Closing also revokes in-flight work. */
@@ -56,22 +56,48 @@ export function DetectedSetupDialog({ installationId, targetPath, configurationI
     else setFailure(reason ?? 'failed');
   }
   const label = provider === 'antigravity' ? 'Antigravity CLI' : provider === 'codex' ? 'Codex CLI' : provider === 'claude' ? 'Claude Code' : 'pi';
-  const newRecord = !selectedConfigurationId && !state.records.some(record => record.provider === provider && record.targetPath === targetPath);
-  const readScope = { antigravity: '读取 hooks.json', codex: '读取 hooks.json', claude: '读取 settings.json 并检查插件位置', pi: '读取 settings.json 和扩展清单，检查扩展入口与忽略规则' }[provider];
   const title = `检查 ${label} 配置`;
-  const errors = { 'installation-changed': `刚找到的 ${label} 程序或版本已变更。`, 'installation-unverified': `无法确认刚找到的 ${label} 程序。`,
-    'scan-expired': '这次扫描结果已过期。', 'not-directory': '这个位置经过链接或不是文件夹。', timeout: '检查超时，尚未写入连接文件。', failed: '没能完成这次检查。', cancelled: '' };
+  const icon = provider === 'antigravity' ? 'sparkles' : provider === 'codex' ? 'command' : provider === 'claude' ? 'flower' : 'pi';
+  const errors = { 'installation-changed': `刚找到的 ${label} 程序已变更。`, 'installation-unverified': `无法确认刚找到的 ${label} 程序。`,
+    'scan-expired': '这次扫描结果已过期。', 'not-directory': '这个位置不是有效文件夹。', timeout: '检查超时，尚未修改任何文件。', failed: '没能完成这次检查。', cancelled: '' };
   const rescan = failure === 'installation-changed' || failure === 'installation-unverified' || failure === 'scan-expired';
-  return <Dialog label={title} className="cfg-page cfg-dialog cfg-compact-dialog" onClose={close}>
-    <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name={provider === 'antigravity' ? 'sparkles' : provider === 'codex' ? 'command' : provider === 'claude' ? 'flower' : 'pi'} /></span><h2>{title}</h2></div><button className="cfg-dialog-close" aria-label="取消配置检查" onClick={close}><Icon name="close" /></button></header>
-      <section className="cfg-dialog-body"><code className="cfg-file-path">{targetPath}</code>
-        <p>核对程序，{readScope}。这一步不改动 Agent 配置。</p>
-        {newRecord && <p>预览时会添加一条连接记录；取消预览后记录仍会保留。</p>}
-        {standalone && <label><input type="checkbox" checked={shared} disabled={checking} onChange={e => setShared(e.target.checked)} />同时连接此配置的共享 app-server</label>}
-        {failure && errors[failure] && <p role="alert">{errors[failure]}</p>}
-      </section><footer className="cfg-dialog-footer"><div><button className="co-secondary" onClick={close}>{checking ? '取消检查' : '取消'}</button>
-        {failure === 'not-directory' ? <button className="co-primary" onClick={selectedConfigurationId ? () => onPrepared(selectedConfigurationId) : onManual}>{selectedConfigurationId ? '返回连接' : '手动选择文件夹'}</button>
-          : <button className="co-primary" disabled={checking} onClick={rescan ? onRescan : () => void prepare()}>{rescan ? '重新扫描' : checking ? '正在检查…' : '读取并预览'}<Icon name={rescan ? 'replay' : 'right'} /></button>}</div></footer>
-    </div>
-  </Dialog>;
+  return (
+    <Modal
+      size="md"
+      icon={icon}
+      title={title}
+      closeLabel="取消配置检查"
+      onClose={close}
+      footer={
+        <>
+          <ModalButton variant="secondary" onClick={close}>{checking ? '取消检查' : '取消'}</ModalButton>
+          {failure === 'not-directory' ? (
+            <ModalButton variant="primary" onClick={selectedConfigurationId ? () => onPrepared(selectedConfigurationId) : onManual}>
+              {selectedConfigurationId ? '返回连接' : '手动选择文件夹'}
+            </ModalButton>
+          ) : (
+            <ModalButton variant="primary" disabled={checking} onClick={rescan ? onRescan : () => void prepare()}>
+              {rescan ? '重新扫描' : checking ? '正在检查…' : '读取并预览'}
+              <Icon name={rescan ? 'replay' : 'right'} />
+            </ModalButton>
+          )}
+        </>
+      }
+    >
+      <ModalCard>
+        <div>
+          <span className="ap-modal-label">配置目录</span>
+          <code className="ap-modal-code">{targetPath}</code>
+        </div>
+        <p className="ap-modal-lead">将检查这个配置目录是否可用，不会修改任何文件。</p>
+      </ModalCard>
+      {standalone && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, color: '#4f4668', cursor: 'pointer' }}>
+          <input type="checkbox" checked={shared} disabled={checking} onChange={e => setShared(e.target.checked)} />
+          同时连接此配置的共享 app-server
+        </label>
+      )}
+      {failure && errors[failure] && <p className="ap-modal-alert" role="alert">{errors[failure]}</p>}
+    </Modal>
+  );
 }

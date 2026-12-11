@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GlassAction, GlassSurface } from '../../shared/ui/Glass.js';
 import { Icon } from './icons.js';
 import './drawer.css';
@@ -24,18 +24,6 @@ export function GlassDrawer({ label, reduced, onClose, children }: {
     if (reduced || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) finish();
     else setClosing(true);
   }
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    const host = node.parentElement!;
-    const resize = () => {
-      const bounds = host.getBoundingClientRect();
-      Object.assign(node.style, { left: bounds.left + 'px', top: bounds.top + 'px', width: bounds.width + 'px', height: bounds.height + 'px' });
-    };
-    resize();
-    const observer = new ResizeObserver(resize); observer.observe(host);
-    window.addEventListener('resize', resize);
-    return () => { observer.disconnect(); window.removeEventListener('resize', resize); };
-  }, []);
   useEffect(() => {
     const node = dialog.current!;
     finished.current = false; exiting.current = false;

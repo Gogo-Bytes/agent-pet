@@ -4,23 +4,23 @@ import { Dialog } from './components/Dialog.js';
 import { Icon } from './components/icons.js';
 
 function removalImpact(record: AgentConfiguration): { path: string; text: string } | null {
-  const recordOnly = { path: record.targetPath, text: '只移除 Agent Pet 中的这条连接记录，不改动下方文件夹。' };
+  const recordOnly = { path: record.targetPath, text: '只移除这条连接记录，不改动本地文件。' };
   const { connection: pi, claude, codex, antigravity } = record;
   if (pi) {
     if (pi.deployedPath && pi.canRemove) return { path: pi.deployedPath,
-      text: '移除记录时，只删除未改动的 pi 扩展，并尝试清理为它创建的空文件夹。如果 pi 已加载这个扩展，重载或退出后才会卸载。' };
+      text: '移除这条连接，并撤回为它添加的 pi 扩展。' };
     return pi.canConfigure && pi.mode === 'desktop' && pi.saved === 'none' && pi.receiving === 'stopped' ? recordOnly : null;
   }
   const agent = claude ?? codex ?? antigravity;
   if (!agent) return record.availability === 'unsupported' ? recordOnly : null;
   if (!agent.configured) return agent.canConfigure ? recordOnly : null;
   if (claude?.mode === 'legacy-launcher') return { path: record.targetPath,
-    text: '停用这条连接并移除记录。保留启动器文件，不改动 Claude 的配置文件夹。' };
+    text: '停用并移除这条连接记录，不改动本地配置。' };
   if (claude?.registeredTarget?.kind === 'plugin') return { path: claude.registeredTarget.path,
-    text: '先删除下方的 Agent Pet 插件文件夹，再移除记录。插件被改动过就会保留。' };
+    text: '移除这条连接，并删除对应的观察插件。' };
   const rulesPath = claude?.registeredTarget?.kind === 'rules' ? claude.registeredTarget.path : codex?.registeredHooksPath ?? antigravity?.registeredHooksPath;
   return rulesPath ? { path: rulesPath,
-    text: '先从下方文件撤回 Agent Pet 为这条连接添加的规则，再移除记录。改过的规则、其他设置和文件本身都会保留。' } : null;
+    text: '移除这条连接，并撤回自动添加的观察规则，其他设置不受影响。' } : null;
 }
 
 export function RemoveConnectionDialog({ record, busy, error, onClose, onRemove }: {

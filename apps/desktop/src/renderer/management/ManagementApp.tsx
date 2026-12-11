@@ -30,8 +30,14 @@ function EmptyHome({ state, readFailed, openPage }: { state: ConfigurationsState
   if (state.notice === 'saved-invalid') return <p role="alert">{notices['saved-invalid']}</p>;
   const first = state.records.length === 0;
   const needsPet = state.records.some(record => configurationOnline(record) && !record.pet);
+  const allPaused = !first && state.records.every(record =>
+    record.connection?.status === 'disconnected' ||
+    record.claude?.status === 'disabled' ||
+    record.codex?.status === 'disabled' ||
+    record.antigravity?.status === 'disabled',
+  );
   return <>
-    <h1>{first ? '还没有连接' : needsPet ? '还没给在线的 Agent 选宠物' : '还没有在线宠物'}</h1>
+    <h1>{first ? '还没有连接' : needsPet ? '还没给在线的 Agent 选宠物' : allPaused ? '所有连接都已暂停' : '正在等待 Agent 启动'}</h1>
     <GlassButton flat onClick={() => openPage(needsPet ? 'pets' : 'connections')}>{first ? '去添加连接' : needsPet ? '去选宠物' : '查看连接'}</GlassButton>
   </>;
 }

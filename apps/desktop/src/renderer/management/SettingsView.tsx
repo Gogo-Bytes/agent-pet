@@ -46,9 +46,21 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
   const preset = presets.find(item => item.fps === values.fps && item.resolution === values.resolution);
   const [sizeDraft, setSizeDraft] = useState(values.petSize);
   const sizePending = useRef(false);
+  const sizeTimer = useRef<number | undefined>(undefined);
   const sizePercent = Math.round(sizeDraft / 140 * 100);
   useEffect(() => { setSizeDraft(values.petSize); sizePending.current = false; }, [values.petSize, state?.preferenceError]);
+  useEffect(() => () => { if (sizeTimer.current !== undefined) window.clearTimeout(sizeTimer.current); }, []);
+  function previewSize(nextSize: number) {
+    sizePending.current = true;
+    setSizeDraft(nextSize);
+    if (sizeTimer.current !== undefined) window.clearTimeout(sizeTimer.current);
+    sizeTimer.current = window.setTimeout(() => {
+      sizeTimer.current = undefined;
+      if (sizePending.current && !disabled) { sizePending.current = false; update({ petSize: nextSize }); }
+    }, 120);
+  }
   function commitSize() {
+    if (sizeTimer.current !== undefined) { window.clearTimeout(sizeTimer.current); sizeTimer.current = undefined; }
     if (!sizePending.current || disabled) return;
     sizePending.current = false;
     update({ petSize: sizeDraft });
@@ -152,6 +164,7 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
                 <span className="render-preset-selected">{preset === item && <Icon name="check" size={14} />}</span>
               </span>
               <strong>{item.name}</strong>
+              <span className="render-preset-meta">{item.fps} 帧 · {item.resolution}%</span>
             </button>)}
           </div>
           <details className="render-advanced"><summary>自定义画质<Icon name="right" size={16} /></summary><div>
@@ -184,10 +197,10 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
             <output htmlFor="preference-size">{sizePercent}<small>%</small></output>
             <input id="preference-size" type="range" min="60" max="140" step="5" value={sizePercent} disabled={disabled}
               style={{ '--range-progress': `${Math.max(0, Math.min(100, (sizePercent - 60) / 80 * 100))}%` } as CSSProperties}
-              onChange={event => { sizePending.current = true; setSizeDraft(Math.round(Number(event.target.value) * 140 / 100)); }}
+              onChange={event => previewSize(Math.round(Number(event.target.value) * 140 / 100))}
               onPointerUp={commitSize} onBlur={commitSize}
               onKeyUp={event => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) commitSize(); }} />
-            <div className="preference-scale"><span>60% · 小</span><span>100%</span><span>140% · 大</span></div>
+            <div className="preference-scale"><span>60% · 小</span><span>140% · 大</span></div>
           </div>
           <MenuGroup title="桌面显示" icon="pet">
             {toggle('petVisible', '显示桌面宠物')}
@@ -207,9 +220,9 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
               requestAnimationFrame(() => scrollArea.current?.querySelector<HTMLElement>('[role=switch]:not([disabled])')?.focus({ preventScroll: true }));
             }}>开启气泡<Icon name="right" size={15} /></button>
           </div>}
-          <MenuGroup title="任务结果" icon="check">
-            {toggle('completed', '任务完成')}
-            {toggle('error', '任务出错')}
+          <MenuGroup title="任务结果" icon="bell" muted={!values.bubbles}>
+            {toggle('completed', '任务完成', !values.bubbles)}
+            {toggle('error', '任务出错', !values.bubbles)}
           </MenuGroup>
         </>}
       </div>}
@@ -243,8 +256,8 @@ function AboutDocument({ onOpenProject }: { onOpenProject: (() => void) | undefi
   </article>;
 }
 
-function MenuGroup({ title, icon, children }: { title: string; icon: IconName; children: ReactNode }) {
-  return <section className="preference-group" aria-label={title}><header><Icon name={icon} size={18} /><h2>{title}</h2></header><div>{children}</div></section>;
+function MenuGroup({ title, icon, muted = false, children }: { title: string; icon: IconName; muted?: boolean; children: ReactNode }) {
+  return <section className={`preference-group${muted ? ' is-muted' : ''}`} aria-label={title}><header><Icon name={icon} size={18} /><h2>{title}</h2></header><div>{children}</div></section>;
 }
 function PreferenceSwitch({ title, checked, disabled, onChange }: { title: string; checked: boolean; disabled: boolean; onChange: () => void }) {
   return <div className={`preference-row ${disabled ? 'is-disabled' : ''}`}><span><strong>{title}</strong></span>

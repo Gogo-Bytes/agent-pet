@@ -26,7 +26,7 @@ export function DetectedCliResult({ existing, busy, onSelect, ...result }: {
     </div>
     {!existing && verified.length === 1 && <code className="cfg-file-path">{verified[0]?.text}</code>}
     {!existing && verified.length > 1 && <label className="cfg-installation-choice">选择要连接的程序<select aria-label={`${shortLabel} 程序安装`} value={selected?.id} onChange={event => setSelectedId(event.target.value)}>{verified.map(value => <option key={value.id} value={value.id}>{value.text}</option>)}</select></label>}
-    {result.provider === 'claude' && !existing && result.state.installations.filter(v => v.compatibility !== 'verified').map(v => <p key={v.id} className="cfg-discovery-note"><code>{v.entryPath}</code> · {v.version && `${v.version} · `}{v.kind === 'npm' && v.executable.endsWith('/cli.js') ? '不能用 cli.js 连接。' : '无法确认这个 Claude 程序。'}请选择 npm（bin/claude.exe）、官方独立安装或 Homebrew 的 Claude 程序。</p>)}
+    {result.provider === 'claude' && !existing && result.state.installations.filter(v => v.compatibility !== 'verified').map(v => <p key={v.id} className="cfg-discovery-note"><code>{v.entryPath}</code> · {v.version && `${v.version} · `}无法连接这个安装方式，请使用官方独立安装、Homebrew 或标准 npm 安装。</p>)}
     {result.provider === 'codex' && !existing && result.state.installations.filter(v => v.compatibility !== 'verified').map(v => <p key={v.id} className="cfg-discovery-note"><code>{v.entryPath}</code> · 无法确认这个 Codex 程序。请选择独立安装或已签名的官方程序。</p>)}
     {result.provider === 'antigravity' && !existing && result.state.installations.filter(v => v.compatibility !== 'verified').map(v => <p key={v.id} className="cfg-discovery-note"><code>{v.entryPath}</code> · 无法确认这个 Antigravity CLI 程序。</p>)}
   </article>;

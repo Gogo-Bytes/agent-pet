@@ -44,7 +44,7 @@ export function App({ store }: { store: PetStore }) {
     <div data-pet-controls-region style={{ position: 'absolute', ...rectStyle(groupRect) }}
       onPointerEnter={() => setControlsHovered(true)} onPointerLeave={() => setControlsHovered(false)}>
       <PetCanvas visible={visible} store={store} rect={insideGroup(layout?.pet)} onNotice={setModelNotice} />
-      <Toolbar pageVisible={visible} bridge={store.bridge} layout={layout} rect={insideGroup(layout?.toolbar)} engaged={controlsHovered || !!modelNotice} hidden={hidden} onToggle={() => setHidden(value => !value)} />
+      <Toolbar pageVisible={visible} bridge={store.bridge} layout={layout} rect={insideGroup(layout?.toolbar)} engaged={controlsHovered || !!modelNotice} bubblesEnabled={preferences.bubbles} hidden={hidden} onToggle={() => setHidden(value => !value)} />
     </div>
 
     <p className={`pet-notice ${noticeStyles.notice}`} role="status" style={noticeStyle}>{notice && <GlassSurface as="span" material="panel" data-contrast="high">{notice}</GlassSurface>}</p>

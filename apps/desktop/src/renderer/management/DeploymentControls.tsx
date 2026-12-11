@@ -1,9 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsState, ConfigurationsApi } from '../../shared/configurations.js';
 import { connectionNoticeText, connectionSummary, findingSummary } from './connection-copy.js';
-import { Dialog } from './components/Dialog.js';
+import { Modal, ModalButton, ModalCard } from './components/Modal.js';
 import { FileChanges } from './components/FileChanges.js';
-import { Icon } from './components/icons.js';
 
 export function DeploymentControls({ record, api, run, busy, visible = true, statusHeadingRef, error }: { error: string; statusHeadingRef: RefObject<HTMLHeadingElement | null>; visible?: boolean; record: AgentConfiguration; api: ConfigurationsApi; run: (action: () => Promise<ConfigurationsState>) => Promise<boolean>; busy: boolean }) {
   const state = record.connection;
@@ -39,22 +38,48 @@ export function DeploymentControls({ record, api, run, busy, visible = true, sta
     </div>
     {state?.receiving === 'active' && state.status !== 'connected' && <p>如未启动 pi，照常启动即可；如已启动，请在 pi 会话空闲时输入 <code>/reload</code>。</p>}
     {state && !preview && !routineNotice && <div className="cfg-connection-notice" role={summary.tone === 'error' ? 'alert' : 'status'}><p>{connectionNoticeText[state.notice]}</p></div>}
-    {preview && visible && <Dialog label={title} className="cfg-page cfg-dialog cfg-compact-dialog" initialFocusRef={cancelButton} onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
-      <div className="cfg-dialog-shell">
-        <header className="cfg-dialog-header"><h2>{title}</h2><button className="cfg-dialog-close" aria-label="取消连接设置" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
-        <section className="cfg-dialog-body">
-          {preview.action === 'create' ? <>
-            {preview.executable && <><span className="cfg-section-label">pi 程序</span><code className="cfg-file-path">{preview.executable}</code></>}
-            <FileChanges root={preview.target.path} file={preview.path} directories={preview.createDirectories} />
-          </> : <><code className="cfg-file-path">{preview.findings.includes('existing-extension') ? preview.path : preview.target.path}</code>
-            {[...new Set(preview.findings.filter(f => f !== 'missing-target').map(f => findingSummary[f]))].map(reason => <p key={reason}>{reason}</p>)}
-          </>}
-          {(error || (state && !routineNotice)) && <p role="alert">{error || (state && connectionNoticeText[state.notice])}</p>}
-        </section>
-        <footer className="cfg-dialog-footer"><div><button ref={cancelButton} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>{preview.action === 'create' ? '取消' : '返回'}</button>
-          {preview.action === 'create' && <button className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.confirm(record.id, preview.id))}>连接</button>}
-        </div></footer>
-      </div>
-    </Dialog>}
+    {preview && visible && (
+      <Modal
+        size="md"
+        icon="pi"
+        title={title}
+        closeLabel="取消连接设置"
+        closeDisabled={disabled}
+        initialFocusRef={cancelButton}
+        onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}
+        footer={
+          <>
+            <ModalButton ref={cancelButton} variant="secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>
+              {preview.action === 'create' ? '取消' : '返回'}
+            </ModalButton>
+            {preview.action === 'create' && (
+              <ModalButton variant="primary" disabled={disabled} onClick={() => void run(() => api.confirm(record.id, preview.id))}>连接</ModalButton>
+            )}
+          </>
+        }
+      >
+        <ModalCard>
+          {preview.action === 'create' ? (
+            <>
+              {preview.executable && (
+                <div>
+                  <span className="ap-modal-label">pi 程序</span>
+                  <code className="ap-modal-code">{preview.executable}</code>
+                </div>
+              )}
+              <FileChanges root={preview.target.path} file={preview.path} directories={preview.createDirectories} />
+            </>
+          ) : (
+            <>
+              <code className="ap-modal-code">{preview.findings.includes('existing-extension') ? preview.path : preview.target.path}</code>
+              {[...new Set(preview.findings.filter(f => f !== 'missing-target').map(f => findingSummary[f]))].map(reason => (
+                <p className="ap-modal-lead" key={reason}>{reason}</p>
+              ))}
+            </>
+          )}
+        </ModalCard>
+        {(error || (state && !routineNotice)) && <p className="ap-modal-alert" role="alert">{error || (state && connectionNoticeText[state.notice])}</p>}
+      </Modal>
+    )}
   </div>;
 }

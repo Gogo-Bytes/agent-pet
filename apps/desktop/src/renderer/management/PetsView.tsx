@@ -4,7 +4,7 @@ import type { PetAssetsApi, PetAssetsState } from '../../shared/pet-assets.js';
 import { PetImportControl } from './PetImportControl.js';
 import { GlassAction, GlassSurface, GlassToolbar } from '../shared/ui/Glass.js';
 import { Icon, type IconName } from './components/icons.js';
-import { Dialog } from './components/Dialog.js';
+import { Modal, ModalButton } from './components/Modal.js';
 import { GlassDrawer } from './components/GlassDrawer.js';
 import { petActions } from './ScenePet.js';
 import { normalizePetAction } from '@agent-pet/pet-runtime';
@@ -129,25 +129,44 @@ export function PetsView({ visible, records, assets, importApi, avatarUrls, sele
       {visible && <PetImportControl api={importApi} disabled={busy} onImported={onSelectAsset} />}
       {(error || notice) && <p role={error ? 'alert' : 'status'}>{error || notice}</p>}
     </GlassDrawer>}
-    {panel === 'agents' && <Dialog label={`谁用「${bindingName}」？`} className="pet-dialog" onClose={closeBindings}>
-      <header><h2>谁用「{bindingName}」？</h2><button type="button" aria-label="关闭绑定窗口" onClick={closeBindings}><Icon name="close" /></button></header>
-      <div className="pet-agent-options">{records?.map(record => {
-        const selected = record.pet?.assetId === bindingId, subtitle = providerSubtitle(record);
-        return <button key={record.id} disabled={busy} aria-pressed={selected} onClick={() => onBind(record.id, selected ? null : { assetId: bindingId, name })}>
-          <Icon name="link" /><span>{record.name}{subtitle && <><br /><small>{subtitle}</small></>}
-            {record.pet && !selected && <><br /><small>正在用：{record.pet.assetId === 'starter' ? record.pet.name : record.pet.assetId}</small></>}</span>
-          <small className="pet-agent-action">{selected ? '解除绑定' : record.pet ? '改用这只' : '绑定'}</small></button>;
-      })}</div>
-      {!records?.length && <button className="cfg-text-button" onClick={onOpenConnections}>{records ? '去添加连接' : '查看连接'}</button>}
-      <button className="dialog-done" onClick={closeBindings}>完成</button>{error && <p role="alert">{error}</p>}
-    </Dialog>}
-    {confirmDeleteId && <Dialog label={`删除「${confirmDeleteId}」`} className="pet-dialog" initialFocusRef={deleteCancelRef} onClose={() => setConfirmDeleteId(null)}>
-      <header><h2>删除「{confirmDeleteId}」？</h2><button type="button" aria-label="取消删除" onClick={() => setConfirmDeleteId(null)}><Icon name="close" /></button></header>
-      <p>只会从宠物收藏中移除，原文件夹保持不变。</p>
-      <div className="pet-dialog-actions">
-        <button ref={deleteCancelRef} type="button" className="pet-dialog-cancel" onClick={() => setConfirmDeleteId(null)}>取消</button>
-        <button type="button" className="pet-dialog-danger" disabled={busy} onClick={() => void confirmRemoval()}>删除</button>
-      </div>
-    </Dialog>}
+    {panel === 'agents' && (
+      <Modal
+        size="sm"
+        icon="pet"
+        title={`谁用「${bindingName}」？`}
+        closeLabel="关闭绑定窗口"
+        onClose={closeBindings}
+        footer={<ModalButton variant="secondary" onClick={closeBindings}>完成</ModalButton>}
+      >
+        <div className="pet-agent-options">{records?.map(record => {
+          const selected = record.pet?.assetId === bindingId, subtitle = providerSubtitle(record);
+          return <button key={record.id} disabled={busy} aria-pressed={selected} onClick={() => onBind(record.id, selected ? null : { assetId: bindingId, name })}>
+            <Icon name="link" /><span>{record.name}{subtitle && <><br /><small>{subtitle}</small></>}
+              {record.pet && !selected && <><br /><small>正在用：{record.pet.assetId === 'starter' ? record.pet.name : record.pet.assetId}</small></>}</span>
+            <small className="pet-agent-action">{selected ? '解除绑定' : record.pet ? '改用这只' : '绑定'}</small></button>;
+        })}</div>
+        {!records?.length && <ModalButton variant="ghost" onClick={onOpenConnections}>{records ? '去添加连接' : '查看连接'}</ModalButton>}
+        {error && <p className="ap-modal-alert" role="alert">{error}</p>}
+      </Modal>
+    )}
+    {confirmDeleteId && (
+      <Modal
+        size="sm"
+        icon="trash"
+        tone="danger"
+        title={`删除「${confirmDeleteId}」？`}
+        closeLabel="取消删除"
+        initialFocusRef={deleteCancelRef}
+        onClose={() => setConfirmDeleteId(null)}
+        footer={
+          <>
+            <ModalButton ref={deleteCancelRef} variant="secondary" onClick={() => setConfirmDeleteId(null)}>取消</ModalButton>
+            <ModalButton variant="danger" disabled={busy} onClick={() => void confirmRemoval()}>删除</ModalButton>
+          </>
+        }
+      >
+        <p className="ap-modal-lead">只会从宠物收藏中移除，原文件夹保持不变。</p>
+      </Modal>
+    )}
   </>;
 }

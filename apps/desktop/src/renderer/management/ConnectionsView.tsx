@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsState } from '../../shared/configurations.js';
 import type { CodexDiscoveryState } from '../../shared/codex-discovery.js';
 import type { ClaudeDiscoveryState } from '../../shared/claude-discovery.js';
@@ -22,7 +22,7 @@ const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', code
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }
 const labels = { available: '位置可用', unchecked: '未检查', attention: '需要处理', unsupported: '暂不支持' };
 
-function Identity({ record, onRename, busy, statusRef }: { record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null> }) {
+function Identity({ record, onRename, busy, statusRef, action }: { record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null>; action?: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const summary = record.provider === 'antigravity' ? antigravityConnectionSummary(record.antigravity) : record.provider === 'codex' ? codexConnectionSummary(record.codex) : record.provider === 'claude' ? claudeConnectionSummary(record.claude) : connectionSummary(record.connection);
   const [name, setName] = useState(record.name);
@@ -41,8 +41,11 @@ function Identity({ record, onRename, busy, statusRef }: { record: AgentConfigur
         }} />
       <div className="cfg-inline-actions"><button type="button" className="cfg-name-cancel" disabled={busy} onClick={cancel}>取消</button><button className="cfg-name-save" disabled={busy || !name.trim()}>保存</button></div>
     </form> : <>
-      <div className="cfg-identity-name"><h2 tabIndex={-1}>{record.name}</h2><button ref={trigger} className="cfg-icon-button" aria-label="重命名" disabled={busy} onClick={() => { setName(record.name); setEditing(true); }}><Icon name="edit" size={16} /></button></div>
-      <div className="cfg-identity-meta">{subtitle && <span className="cfg-provider-name">{subtitle}</span>}<h3 ref={statusRef} tabIndex={-1} className={`cfg-status-badge cfg-connection-${summary.tone}`}><span className="cfg-status-dot" aria-hidden="true" />{summary.title}</h3></div>
+      <div className="cfg-identity-main">
+        <div className="cfg-identity-name"><h2 tabIndex={-1}>{record.name}</h2><button ref={trigger} className="cfg-icon-button" aria-label="重命名" disabled={busy} onClick={() => { setName(record.name); setEditing(true); }}><Icon name="edit" size={16} /></button></div>
+        <div className="cfg-identity-meta">{subtitle && <span className="cfg-provider-name">{subtitle}</span>}<h3 ref={statusRef} tabIndex={-1} className={`cfg-status-badge cfg-connection-${summary.tone}`}><span className="cfg-status-dot" aria-hidden="true" />{summary.title}</h3></div>
+      </div>
+      {action && <div className="cfg-identity-action">{action}</div>}
     </>}
   </div>;
 }
@@ -169,24 +172,51 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
             <AgentMark record={record} /><span><strong>{record.name}</strong>{subtitle && <small>{subtitle}</small>}</span>{['attention', 'unsupported'].includes(record.availability) ? <span className={`cfg-index-state ${record.availability === 'unchecked' ? 'cfg-unchecked' : ''}`}>{record.availability === 'unsupported' ? '未支持' : '需处理'}</span> : <span className={`cfg-index-dot tone-${itemSummary.tone}`} title={itemSummary.title} aria-hidden="true" />}
           </button>;
         })}</nav>
-          <div className="cfg-content-scroll">{current ? <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
-            <Identity record={current} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />
-            <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
-            <section className="cfg-location" aria-label="配置位置"><div className="cfg-location-path"><span className="cfg-folder-emblem"><Icon name="folder" size={20} /></span><code id="config-target-path" title={current.targetPath}>{current.targetPath}</code></div></section>
-            <details className="cfg-more-options" open={current.availability === 'attention' || current.connection?.status === 'failed' || current.claude?.status === 'failed' || current.codex?.status === 'failed' || current.antigravity?.status === 'failed'}>
-              <summary>更多操作<Icon name="down" /></summary>
-              <div className="cfg-options-body">
-                {current.antigravity?.configured && current.antigravity.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.antigravity.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button></div>}
-                {current.codex?.configured && current.codex.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.codex.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button></div>}
-                {current.provider === 'claude' && current.claude?.configured && (!current.claude.canResume || current.claude.mode === 'normal-start') && current.claude.status !== 'disabled' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.claude.busy} onClick={() => { void run(() => bridge.configurations.disable(current.id)).then(saved => { if (saved) requestAnimationFrame(() => statusHeadingRef.current?.focus({ preventScroll: true })); }); }}>暂停连接</button></div>}
-                {current.connection?.canRemove && current.connection.receiving !== 'stopped' && <div className="cfg-option-row"><button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button></div>}
-                {current.provider !== 'claude' && current.provider !== 'codex' && current.provider !== 'antigravity' && <section className="cfg-position-check" aria-label="配置检查"><div className="cfg-option-row"><div><span className={`cfg-position-result cfg-result-${current.availability}`}>{labels[current.availability]}</span></div><button className="cfg-secondary" disabled={busy || current.provider !== 'pi'} onClick={() => void run(() => bridge.configurations.inspect(current.id))}>检查位置</button></div>
-                  {current.inspection?.findings.length ? <div className="cfg-position-findings">{current.inspection.findings.map(finding => <p key={finding}>{findingSummary[finding]}</p>)}</div> : null}
-                </section>}
-                <div className="cfg-option-row"><button className="cfg-secondary" aria-label="更换位置" aria-describedby="config-target-path" disabled={busy || picking || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.antigravity?.configured || current.id === 'legacy-pi'} onClick={() => void chooseFolder(current)}>更换位置</button></div>
-                <div className="cfg-detail-end"><button className="cfg-delete" disabled={busy} aria-label="移除连接" onClick={() => setRemovalId(current.id)}><Icon name="trash" />移除连接</button></div>
+          <div className="cfg-content-scroll">{current ? (() => {
+            const pauseAction = current.antigravity?.configured && current.antigravity.status !== 'disabled'
+              ? <button className="cfg-secondary" disabled={busy || current.antigravity.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button>
+              : current.codex?.configured && current.codex.status !== 'disabled'
+                ? <button className="cfg-secondary" disabled={busy || current.codex.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>暂停连接</button>
+                : current.provider === 'claude' && current.claude?.configured && (!current.claude.canResume || current.claude.mode === 'normal-start') && current.claude.status !== 'disabled'
+                  ? <button className="cfg-secondary" disabled={busy || current.claude.busy} onClick={() => { void run(() => bridge.configurations.disable(current.id)).then(saved => { if (saved) requestAnimationFrame(() => statusHeadingRef.current?.focus({ preventScroll: true })); }); }}>暂停连接</button>
+                  : current.connection?.canRemove && current.connection.receiving !== 'stopped'
+                    ? <button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button>
+                    : null;
+            const canChangeLocation = !(busy || picking || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.antigravity?.configured || current.id === 'legacy-pi');
+            return <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
+              <div className="cfg-card cfg-hero-card">
+                <Identity record={current} statusRef={statusHeadingRef} busy={busy} action={pauseAction} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />
+                <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
               </div>
-            </details></section> : <div className="cfg-empty">{emptyTitle && <><Icon name="folder" /><h2 tabIndex={-1}>{emptyTitle}</h2>{state && <button className="cfg-primary" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button>}</>}{listNotice}</div>}
+              <div className="cfg-card cfg-info-card">
+                <section className="cfg-card-row" aria-label="配置位置">
+                  <div className="cfg-card-row-info">
+                    <span className="cfg-card-label">配置文件夹</span>
+                    <div className="cfg-location-path"><span className="cfg-folder-emblem"><Icon name="folder" size={16} /></span><code id="config-target-path" title={current.targetPath}>{current.targetPath}</code></div>
+                  </div>
+                  <button className="cfg-secondary cfg-row-btn" aria-label="更换位置" aria-describedby="config-target-path" disabled={!canChangeLocation} onClick={() => void chooseFolder(current)}>更换位置</button>
+                </section>
+                {current.provider !== 'claude' && current.provider !== 'codex' && current.provider !== 'antigravity' && (
+                  <section className="cfg-card-row cfg-position-row" aria-label="配置检查">
+                    <div className="cfg-card-row-info">
+                      <span className="cfg-card-label">配置位置检查</span>
+                      <span className={`cfg-position-result cfg-result-${current.availability}`}>{labels[current.availability]}</span>
+                      {current.inspection?.findings.length ? <div className="cfg-position-findings">{current.inspection.findings.map(finding => <p key={finding}>{findingSummary[finding]}</p>)}</div> : null}
+                    </div>
+                    <button className="cfg-secondary cfg-row-btn" disabled={busy || current.provider !== 'pi'} onClick={() => void run(() => bridge.configurations.inspect(current.id))}>检查位置</button>
+                  </section>
+                )}
+              </div>
+              <div className="cfg-card cfg-danger-card">
+                <div className="cfg-card-row">
+                  <div className="cfg-card-row-info">
+                    <strong className="cfg-danger-title">移除连接</strong>
+                  </div>
+                  <button className="cfg-delete" disabled={busy} aria-label="移除连接" onClick={() => setRemovalId(current.id)}><Icon name="trash" />移除连接</button>
+                </div>
+              </div>
+            </section>;
+          })() : <div className="cfg-empty">{emptyTitle && <><Icon name="folder" /><h2 tabIndex={-1}>{emptyTitle}</h2>{state && <button className="cfg-primary" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button>}</>}{listNotice}</div>}
             {current && listNotice}
           </div></div>
       </> : <>

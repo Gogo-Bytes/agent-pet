@@ -145,7 +145,6 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
   const configError = savedInvalid ? notices['saved-invalid'] : error || (configurations ? notices[configurations.notice] : '');
   return <div className="management-page"><main className="game-shell" data-reduced={preferences.reduced} data-native-chrome={bridge.nativeWindowControls}>
     <header className="game-topbar">
-      <button className="game-logo" onClick={() => openPage('home')}><span>✦</span>Agent Pet</button>
       <div className="game-titlebar-actions">
         {!bridge.nativeWindowControls && <div className="window-controls" role="group" aria-label="窗口操作">
           {([['minimize', '最小化窗口', 'minus'], ['toggle-maximize', '最大化或还原窗口', 'maximize'], ['close', '关闭窗口', 'close']] as const).map(([action, label, icon]) =>
@@ -189,6 +188,6 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
           }
         }} onOpenProject={() => void bridge.openProject().catch(() => setError('无法打开项目链接。'))} />
     </div>
-    <footer className="game-dock"><nav className="dock-tabs" role="tablist" aria-label="页面导航" style={{ '--dock-index': pages.findIndex(value => value[0] === page) } as CSSProperties}>{<span className="dock-tab-slider" aria-hidden="true" />}{pages.map(([id, icon, label]) => <button key={id} className={`dock-tab ${page === id ? 'active' : ''}`} role="tab" aria-selected={page === id} onClick={() => openPage(id)}><Icon name={icon} /><small>{label}</small></button>)}</nav></footer>
+    <footer className="game-dock"><nav className="dock-tabs" role="tablist" aria-label="页面导航" style={{ '--dock-index': pages.findIndex(value => value[0] === page) } as CSSProperties}>{<span className="dock-tab-slider" aria-hidden="true" />}{pages.map(([id, icon, label]) => <button key={id} className={`dock-tab ${page === id ? 'active' : ''}`} role="tab" aria-selected={page === id} onClick={() => openPage(id)}><Icon name={icon} /><small>{label}</small></button>)}</nav><button className="dock-brand" onClick={() => openPage('home')}><span>✦</span>Agent Pet</button></footer>
   </main></div>;
 }

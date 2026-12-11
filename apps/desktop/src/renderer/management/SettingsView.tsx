@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { defaultPreferences, type ManagementState, type PreferencePatch, type Preferences } from '../../shared/preferences.js';
 import { Icon, type IconName } from './components/icons.js';
+import { Modal, ModalButton } from './components/Modal.js';
 import './settings.css';
 
 const sections = [
@@ -33,7 +34,6 @@ type SettingsProps = {
 export function SettingsView({ visible, state, busy, onChange, onLogin, onReadState, onReset, error, onOpenProject }: SettingsProps) {
   const scrollArea = useRef<HTMLDivElement>(null);
   const categories = useRef<HTMLElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const resetTrigger = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
   const [section, setSection] = useState<Section>('render');
@@ -70,12 +70,6 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
   const turnOffLogin = login === 'on';
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => {
-    if (!resetting) return;
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, [resetting]);
   useEffect(() => { if (!visible) setResetting(false); }, [visible]);
 
   useEffect(() => {
@@ -229,19 +223,40 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
       {busy && <p className="preferences-notice" role="status">正在保存偏好…</p>}
       {failure && <p className="preferences-notice is-error" role="alert">{failure}</p>}
     </div>
-    {resetting && <dialog ref={dialog} className="preferences-reset-dialog" aria-labelledby="preferences-reset-title"
-      onKeyDown={trapDialogFocus} onCancel={event => { event.preventDefault(); if (!resetPending) endReset(); }}>
-      <div className="preferences-reset-art"><Icon name="replay" size={24} /></div>
-      <h2 id="preferences-reset-title">{resetError ? '恢复结果' : '恢复默认设置？'}</h2>
-      {!resetError && values.petAssetId !== defaultPreferences.petAssetId && <p>宠物预览会切回内置宠物，已有绑定不变。</p>}
-      {resetError ? <p className="is-error" role="alert">{resetError}</p> : turnOffLogin ? <p>也会关闭「登录时启动」。</p>
-        : login === 'unknown' && <p>「登录时启动」状态未知，这次不改动它。</p>}
-      <div><button autoFocus disabled={resetPending} onClick={endReset}>{resetError ? '关闭' : '取消'}</button>
-        {!resetError && <button className="preferences-reset-confirm" disabled={resetPending} onClick={() => { void confirmReset(); }}>
-          {resetPending ? '正在恢复…' : '恢复默认'}<Icon name="check" size={16} />
-        </button>}
-      </div>
-    </dialog>}
+    {resetting && (
+      <Modal
+        size="sm"
+        icon="replay"
+        title={resetError ? '恢复结果' : '恢复默认设置？'}
+        closeLabel="取消恢复默认"
+        closeDisabled={resetPending}
+        onClose={() => { if (!resetPending) endReset(); }}
+        footer={
+          <>
+            <ModalButton variant="secondary" disabled={resetPending} onClick={endReset}>{resetError ? '关闭' : '取消'}</ModalButton>
+            {!resetError && (
+              <ModalButton variant="primary" disabled={resetPending} onClick={() => { void confirmReset(); }}>
+                {resetPending ? '正在恢复…' : '恢复默认'}
+                <Icon name="check" size={16} />
+              </ModalButton>
+            )}
+          </>
+        }
+      >
+        {!resetError && values.petAssetId !== defaultPreferences.petAssetId && (
+          <p className="ap-modal-lead">宠物预览会切回内置宠物，已有绑定不变。</p>
+        )}
+        {resetError ? (
+          <p className="ap-modal-alert" role="alert">{resetError}</p>
+        ) : turnOffLogin ? (
+          <p className="ap-modal-lead">也会关闭「登录时启动」。</p>
+        ) : login === 'unknown' ? (
+          <p className="ap-modal-lead">「登录时启动」状态未知，这次不改动它。</p>
+        ) : (
+          <p className="ap-modal-lead">将画面、宠物显示与提醒选项恢复为默认状态。</p>
+        )}
+      </Modal>
+    )}
   </section>;
 }
 
@@ -279,16 +294,4 @@ function MenuChoice({ label, values, value, suffix, disabled, onChange }: { labe
         (event.currentTarget.parentElement?.children[next] as HTMLElement)?.focus({ preventScroll: true });
       }}>{option}<small>{suffix}</small></button>)}
   </div></div>;
-}
-function trapDialogFocus(event: KeyboardEvent<HTMLDialogElement>) {
-  if (event.key !== 'Tab') return;
-  const controls = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
-  const first = controls[0];
-  const last = controls.at(-1);
-  if (!first || !last) return;
-  if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement as HTMLButtonElement))) {
-    event.preventDefault(); last.focus();
-  } else if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement as HTMLButtonElement))) {
-    event.preventDefault(); first.focus();
-  }
 }

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { ClaudeConnectionState } from '../../shared/claude-connection.js';
-import { Dialog } from './components/Dialog.js';
-import { Icon } from './components/icons.js';
+import { Modal, ModalButton, ModalCard } from './components/Modal.js';
 import { ConnectionConsent } from './components/ConnectionConsent.js';
 import './claude-connection.css';
 
@@ -86,22 +85,46 @@ export function ClaudeConnectionControls({ record, api, run, busy, visible, stat
       <label htmlFor="claude-launch-command">终端启动命令</label><div className="cfg-claude-command"><input id="claude-launch-command" readOnly spellCheck={false} value={state.launchCommand} title={state.launchCommand} onFocus={event => event.target.select()} /><button className="cfg-secondary" onClick={() => void copy()}>复制命令</button></div>
       {copyStatus && <p role="status">{copyStatus}</p>}
     </div>}
-    {preview && visible && <Dialog label={rebinding ? '更换 Claude 程序' : upgrading ? '启用任务反馈' : '连接 Claude Code'} initialFocusRef={cancel} className="cfg-page cfg-dialog cfg-compact-dialog cfg-claude-preview" onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}>
-      <div className="cfg-dialog-shell"><header className="cfg-dialog-header"><div className="cfg-dialog-title"><span className="cfg-dialog-emblem"><Icon name="flower" /></span><h2>{rebinding ? '更换 Claude 程序' : upgrading ? '启用任务反馈' : '连接 Claude Code'}</h2></div><button className="cfg-dialog-close" aria-label="取消连接设置" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}><Icon name="close" /></button></header>
-        <section className="cfg-dialog-body">
-          {normal && <dl className="cfg-write-target">
-            {rebinding && <><dt>原程序</dt><dd>{preview.previousExecutable}</dd></>}
-            <dt>{rebinding ? '新程序' : '程序'}</dt><dd>{preview.executable}</dd>
-          </dl>}
-          {normal && preview.settings && <ConnectionConsent target={preview.settings} action={preview.settings.kind === 'plugin' ? '将在这里安装本地插件' : preview.settings.exists ? '将向这个文件追加观察规则' : '将新建配置文件并添加观察规则'}>
-            {upgrading ? '下次新开 Claude 会话时，宠物也能反映任务活动。' : '让宠物感知新开的 Claude 会话和任务活动。'}
-          </ConnectionConsent>}
-          {rebinding && <p>不改动 Claude Code 配置。</p>}
-          {!normal && <p>仅通过启动命令观察 Claude Code 是否在线，不改动其配置。</p>}
-          {blocked && <p role="alert">{preview.settings?.reason || '无法安全更新配置文件。'}</p>}
-          {(error || notice) && <p role="alert">{error || notice}</p>}
-        </section><footer className="cfg-dialog-footer"><div><button ref={cancel} className="cfg-secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>{blocked ? '关闭' : '取消'}</button>{!blocked && <button className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.confirm(record.id, preview.id))}>{disabled ? '正在保存…' : rebinding ? '更换并重连' : upgrading ? '启用任务反馈' : normal ? '连接' : '生成启动命令'}</button>}</div></footer>
-      </div>
-    </Dialog>}
+    {preview && visible && (
+      <Modal
+        size="md"
+        icon="flower"
+        title={rebinding ? '更换 Claude 程序' : upgrading ? '启用任务反馈' : '连接 Claude Code'}
+        closeLabel="取消连接设置"
+        closeDisabled={disabled}
+        initialFocusRef={cancel}
+        onClose={() => { if (!disabled) void run(() => api.cancel(record.id)); }}
+        footer={
+          <>
+            <ModalButton ref={cancel} variant="secondary" disabled={disabled} onClick={() => void run(() => api.cancel(record.id))}>
+              {blocked ? '关闭' : '取消'}
+            </ModalButton>
+            {!blocked && (
+              <ModalButton variant="primary" disabled={disabled} onClick={() => void run(() => api.confirm(record.id, preview.id))}>
+                {disabled ? '正在保存…' : rebinding ? '更换并重连' : upgrading ? '启用任务反馈' : normal ? '连接' : '生成启动命令'}
+              </ModalButton>
+            )}
+          </>
+        }
+      >
+        <ModalCard>
+          {normal && (
+            <dl className="ap-modal-dl">
+              {rebinding && <div><dt>原程序</dt><dd><code>{preview.previousExecutable}</code></dd></div>}
+              <div><dt>{rebinding ? '新程序' : 'Claude Code 程序'}</dt><dd><code>{preview.executable}</code></dd></div>
+            </dl>
+          )}
+          {normal && preview.settings && (
+            <ConnectionConsent target={preview.settings} action={preview.settings.kind === 'plugin' ? '将在这里安装本地插件' : preview.settings.exists ? '将向这个文件追加观察规则' : '将新建配置文件并添加观察规则'}>
+              {upgrading ? '下次新开 Claude 会话时，宠物也能反映任务活动。' : '让宠物感知新开的 Claude 会话和任务活动。'}
+            </ConnectionConsent>
+          )}
+          {rebinding && <p className="ap-modal-lead">不改动 Claude Code 配置。</p>}
+          {!normal && <p className="ap-modal-lead">仅通过启动命令观察 Claude Code 是否在线，不改动其配置。</p>}
+        </ModalCard>
+        {blocked && <p className="ap-modal-alert" role="alert">{preview.settings?.reason || '无法安全更新配置文件。'}</p>}
+        {(error || notice) && <p className="ap-modal-alert" role="alert">{error || notice}</p>}
+      </Modal>
+    )}
   </div>;
 }

@@ -43,6 +43,13 @@ export class PiPreflight {
     } finally { if (timer) clearTimeout(timer); }
     // A timed-out OS call cannot be forcibly cancelled; the single reader stays occupied until it settles.
   }
+  invalidateScan(): void {
+    if (this.closed) return;
+    this.begin();
+    this.state.installations = [];
+    this.state.selectedInstallation = null;
+    this.state.scan = 'not-run';
+  }
   async detect(): Promise<PreflightState> {
     const generation = this.begin();
     if (this.reading) { this.state.notice = 'busy'; return this.snapshot(); }

@@ -41,13 +41,22 @@ export function createConnectionDemoBridge(scene: ConnectionSceneId): Management
     value.connection = { ...fresh, preview: { id: 'demo-plan', path: `${value.targetPath}/extensions/agent-pet.ts`, target: { path: value.targetPath, source: 'chosen' }, action: scene === 'preview-blocked' ? 'blocked' : 'create', findings: scene === 'preview-blocked' ? ['existing-extension'] : [], createDirectories: [] } };
     return push();
   }
+  async function detectPi(): Promise<PreflightState> {
+    if (scene === 'scan-loading') return waiting();
+    if (scene === 'scan-error') throw new Error('Demo scan error');
+    return preflight;
+  }
   return { ...bridge,
     locations: {
       choose: async () => { if (scene === 'manual-picker-error') throw new Error('Demo picker error'); return scene === 'manual-duplicate' ? folder : '/示例/我的项目/pi'; },
       inspect: async (path, provider) => scene === 'manual-checking' ? waiting() : provider === 'pi' ? { target: { path, source: 'chosen' }, findings: scene === 'manual-blocked' ? ['settings-unknown'] : [] } : null,
     },
-    piPreflight: { ...bridge.piPreflight, getState: async () => preflight, detect: async () => { if (scene === 'scan-loading') return waiting(); if (scene === 'scan-error') throw new Error('Demo scan error'); return preflight; } },
+    piPreflight: { ...bridge.piPreflight, getState: async () => preflight, detect: detectPi },
     configurations: { ...bridge.configurations,
+      scanInstallations: async (request, target) => {
+        const result = await bridge.configurations.scanInstallations(request, target);
+        return result && !target ? { ...result, pi: await detectPi() } : result;
+      },
       getState: async () => state, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
       prepareDetected: async () => {
         if (scene === 'detected-checking') return waiting();

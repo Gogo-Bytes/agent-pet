@@ -12,6 +12,7 @@ import { configurationOnline, type ConfigurationsState } from '../shared/configu
 import { registerConfigurationIpc } from './configuration-ipc.js';
 import { PreferenceStore } from './preferences.js';
 import { PiPreflight } from './pi-preflight.js';
+import type { PreflightState } from '../shared/pi-preflight.js';
 import { CodexDiscovery } from './codex-discovery.js';
 import { AntigravityDiscovery } from './antigravity-discovery.js';
 import { ClaudeDiscovery } from './claude-discovery.js';
@@ -88,7 +89,8 @@ export function createManagement(options: {
   const codexDiscovery = new CodexDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '', ...(process.env.CODEX_HOME ? { codexHome: process.env.CODEX_HOME } : {}) });
   const claudeDiscovery = new ClaudeDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '' });
   const antigravityDiscovery = new AntigravityDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '' });
-  const configurationIpc = registerConfigurationIpc({ window: () => window, configurations, preflight, claudeDiscovery, codexDiscovery, antigravityDiscovery,
+  const configurationIpc = registerConfigurationIpc({ window: () => window, configurations, preflight,
+    detectPi: async () => runPreflight(() => preflight.detect()), claudeDiscovery, codexDiscovery, antigravityDiscovery,
     sessions: () => options.sessions?.() ?? { sessions: {}, bubbles: [] }, quitting: () => quitting });
   let tray: Tray | undefined;
   let runtimeError: string | null = null;
@@ -328,19 +330,20 @@ export function createManagement(options: {
     'management:pi-default-target': () => preflight.useDefaultTarget(),
     'management:pi-inspect': () => preflight.inspect(),
   };
-  for (const [channel, handle] of Object.entries(preflightHandlers)) ipcMain.handle(channel, (event, ...args: unknown[]) => {
-    assertWindowSender(window, event);
-    if (quitting || args.length) throw new Error('Invalid preflight request');
-    if (channel !== 'management:pi-state') {
-      if (connection.snapshot().busy) throw new Error('Connection operation busy');
-      connection.invalidate();
-    }
+  function runPreflight(handle: () => PreflightState | Promise<PreflightState>) {
+    if (connection.snapshot().busy) throw new Error('Connection operation busy');
+    connection.invalidate();
     const result = handle();
     if (result instanceof Promise) {
       preflightPending++;
       return result.finally(() => { preflightPending--; connection.invalidate(); });
     }
     return result;
+  }
+  for (const [channel, handle] of Object.entries(preflightHandlers)) ipcMain.handle(channel, (event, ...args: unknown[]) => {
+    assertWindowSender(window, event);
+    if (quitting || args.length) throw new Error('Invalid preflight request');
+    return channel === 'management:pi-state' ? handle() : runPreflight(handle);
   });
   ipcMain.handle('management:pi-select-installation', (event, ...args: unknown[]) => {
     assertWindowSender(window, event);

@@ -63,6 +63,7 @@ export function createReviewBridge(scenario: string): ManagementBridge {
   const importManifest = { id: 'artist-pet', version: '1.0', model: 'pet.glb', license: 'CC0-1.0', animations: { idle: 'Idle', working: 'Work', success: 'Success', error: 'Error' } };
   let importPending = false;
   const preflight: PreflightState = { revision: 0, installations: [], automaticTarget: { path: '/test/AgentPet/default', source: 'default' }, selectedInstallation: null, target: { path: '/test/AgentPet', source: 'chosen' }, inspection: null, scan: 'complete', notice: 'none' };
+  const detectPi = async () => ({ ...preflight, installations: ['v22.22.3', 'v24.20.0'].map(version => ({ id: `pi-${version}`, path: `/test/AgentPet/.nvm/versions/node/${version}/bin/pi`, compatibility: 'verified-layout' as const, version: '0.85.1' })) });
   function pushConfigs() { configs = { ...configs, revision: configs.revision + 1 }; configListeners.forEach(listener => listener(configs)); return Promise.resolve(configs); }
   function subscribe<T>(listeners: Set<(value: T) => void>, listener: (value: T) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
   function record(id: string) { const value = configs.records.find(value => value.id === id); if (!value) throw new Error('Record missing'); return value; }
@@ -98,26 +99,30 @@ export function createReviewBridge(scenario: string): ManagementBridge {
       stateListeners.forEach(listener => listener(state)); return state;
     }, setLogin: async () => state,
     locations: { choose: async () => '/test/AgentPet/new', inspect: async (path, provider) => provider === 'pi' ? { target: { path, source: 'chosen' }, findings: [] } : null },
-    piPreflight: { getState: async () => preflight, detect: async () => ({ ...preflight, installations: ['v22.22.3', 'v24.20.0'].map(version => ({ id: `pi-${version}`, path: `/test/AgentPet/.nvm/versions/node/${version}/bin/pi`, compatibility: 'verified-layout' as const, version: '0.85.1' })) }), chooseInstallation: async () => preflight, chooseTarget: async () => preflight, selectInstallation: async () => preflight, useDefaultTarget: async () => preflight, inspect: async () => preflight },
+    piPreflight: { getState: async () => preflight, detect: detectPi, chooseInstallation: async () => preflight, chooseTarget: async () => preflight, selectInstallation: async () => preflight, useDefaultTarget: async () => preflight, inspect: async () => preflight },
     piConnection: { getState: async () => base, preview: async () => base, cancel: async () => base, confirm: async () => base, resume: async () => base, disable: async () => base, remove: async () => base, subscribe: () => () => {} },
     configurations: {
       getState: async () => configs, subscribe: listener => subscribe(configListeners, listener),
-      detectCodex: async () => ({ installations: scenario === 'codex-scan-new' ? [
-        { id: 'review-codex-standalone', entryPath: '/示例/.codex/packages/standalone/current/bin/codex', executable: '/示例/.codex/packages/standalone/releases/0.163.0-aarch64-apple-darwin/bin/codex', kind: 'standalone' as const, version: null, compatibility: 'verified' as const },
-        { id: 'review-codex-npm', entryPath: '/示例/.nvm/versions/node/v22.18.0/bin/codex', executable: '/示例/npm/bin/codex.js', kind: 'npm' as const, version: '0.163.0', compatibility: 'unverified' as const },
-      ] : [], targetPath: '/示例/.codex', scan: 'complete', notice: 'none' }),
-      cancelCodexScan: async () => {},
+      scanInstallations: async (_request, configurationId) => {
+        const provider = configs.records.find(record => record.id === configurationId)?.provider;
+        return {
+          pi: configurationId ? null : await detectPi(),
+          codex: !configurationId || provider === 'codex' ? { installations: scenario === 'codex-scan-new' ? [
+            { id: 'review-codex-standalone', entryPath: '/示例/.codex/packages/standalone/current/bin/codex', executable: '/示例/.codex/packages/standalone/releases/0.163.0-aarch64-apple-darwin/bin/codex', kind: 'standalone' as const, version: null, compatibility: 'verified' as const },
+            { id: 'review-codex-npm', entryPath: '/示例/.nvm/versions/node/v22.18.0/bin/codex', executable: '/示例/npm/bin/codex.js', kind: 'npm' as const, version: '0.163.0', compatibility: 'unverified' as const },
+          ] : [], targetPath: '/示例/.codex', scan: 'complete', notice: 'none' } : null,
+          antigravity: !configurationId || provider === 'antigravity' ? { installations: [], targetPath: '/示例/.gemini/config', scan: 'complete', notice: 'none' } : null,
+          claude: configurationId ? null : { installations: scenario.startsWith('claude-scan') ? [
+            { id: 'review-claude-npm', entryPath: '/示例/.nvm/versions/node/v22.18.0/bin/claude', executable: '/示例/npm/bin/claude.exe', kind: 'npm', version: '2.1.301', compatibility: 'verified' },
+            ...(scenario === 'claude-scan-multiple' ? [{ id: 'review-claude-other', entryPath: '/示例/.nvm/versions/node/v24.20.0/bin/claude', executable: '/示例/npm-other/bin/claude.exe', kind: 'npm' as const, version: '2.1.301', compatibility: 'verified' as const }] : []),
+            { id: 'review-claude-native', entryPath: '/示例/.local/bin/claude', executable: '/示例/.local/share/claude/versions/2.1.301', kind: 'native', version: null, compatibility: 'unverified' },
+            { id: 'review-claude-brew', entryPath: '/示例/homebrew/bin/claude', executable: '/示例/homebrew/Caskroom/claude-code/2.1.286/claude', kind: 'homebrew', version: null, compatibility: 'unverified' },
+          ] : [], targetPath: '/示例/.claude', scan: 'complete', notice: 'none' },
+        };
+      },
+      cancelScan: async () => {},
       prepareDetectedCodex: async () => ({ state: configs, configurationId: null }),
-      detectAntigravity: async () => ({ installations: [], targetPath: '/示例/.gemini/config', scan: 'complete', notice: 'none' }),
-      cancelAntigravityScan: async () => {},
       prepareDetectedAntigravity: async () => ({ state: configs, configurationId: null }),
-      detectClaude: async () => ({ installations: scenario.startsWith('claude-scan') ? [
-        { id: 'review-claude-npm', entryPath: '/示例/.nvm/versions/node/v22.18.0/bin/claude', executable: '/示例/npm/bin/claude.exe', kind: 'npm', version: '2.1.301', compatibility: 'verified' },
-        ...(scenario === 'claude-scan-multiple' ? [{ id: 'review-claude-other', entryPath: '/示例/.nvm/versions/node/v24.20.0/bin/claude', executable: '/示例/npm-other/bin/claude.exe', kind: 'npm' as const, version: '2.1.301', compatibility: 'verified' as const }] : []),
-        { id: 'review-claude-native', entryPath: '/示例/.local/bin/claude', executable: '/示例/.local/share/claude/versions/2.1.301', kind: 'native', version: null, compatibility: 'unverified' },
-        { id: 'review-claude-brew', entryPath: '/示例/homebrew/bin/claude', executable: '/示例/homebrew/Caskroom/claude-code/2.1.286/claude', kind: 'homebrew', version: null, compatibility: 'unverified' },
-      ] : [], targetPath: '/示例/.claude', scan: 'complete', notice: 'none' }),
-      cancelClaudeScan: async () => {},
       prepareDetectedClaude: async id => {
         if (!scenario.startsWith('claude-scan')) throw new Error('Browser fixture cannot authorize real locations.');
         const directory = '/示例/AgentPet/private/claude';

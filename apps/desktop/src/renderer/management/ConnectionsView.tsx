@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { AgentConfiguration, ConfigurationsState } from '../../shared/configurations.js';
-import type { CodexDiscoveryState } from '../../shared/codex-discovery.js';
-import type { ClaudeDiscoveryState } from '../../shared/claude-discovery.js';
-import type { AntigravityDiscoveryState } from '../../shared/antigravity-discovery.js';
+import type { AgentConfiguration, ConfigurationsState, InstallationScan } from '../../shared/configurations.js';
 import { DetectedCliResult } from './DetectedCliResult.js';
-import type { PreflightState } from '../../shared/pi-preflight.js';
 import { connectionSummary, findingSummary } from './connection-copy.js';
 import type { ManagementBridge } from './management-store.js';
 import { Icon, type IconName } from './components/icons.js';
@@ -58,16 +54,13 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const [picking, setPicking] = useState(false);
   const [folderError, setFolderError] = useState('');
   const folderRequest = useRef(0);
-  const [scan, setScan] = useState<PreflightState | null>(null);
-  const [codexScan, setCodexScan] = useState<CodexDiscoveryState | null>(null);
-  const [claudeScan, setClaudeScan] = useState<ClaudeDiscoveryState | null>(null);
-  const [antigravityScan, setAntigravityScan] = useState<AntigravityDiscoveryState | null>(null);
+  const [results, setResults] = useState<InstallationScan | null>(null);
+  const { pi: scan, claude: claudeScan, codex: codexScan, antigravity: antigravityScan } = results ?? {};
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState('');
   const [scanConfigurationId, setScanConfigurationId] = useState<string | null>(null);
   const [setupConsent, setSetupConsent] = useState<{ installationId: string; targetPath: string; configurationId?: string; standalone?: boolean; provider?: 'pi' | 'claude' | 'codex' | 'antigravity' } | null>(null);
-  const generation = useRef(0);
-  const scanRequest = useRef<{ id: string; codexOnly: boolean } | null>(null);
+  const scanRequest = useRef<string | null>(null);
   const main = useRef<HTMLElement>(null);
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
   const removedFocus = useRef(false);
@@ -92,7 +85,7 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
   const recordsReady = !!state;
   const page = !recordsReady || (requestedPage === 'agent' && !selectedRecord) ? 'library' : requestedPage;
   const current = selectedRecord ?? (page === 'library' ? records[0] : undefined);
-  useEffect(() => () => { generation.current++; folderRequest.current++; cancelCliScan(); }, []);
+  useEffect(() => () => { folderRequest.current++; cancelCliScan(); }, []);
   useEffect(() => { if (!visible || !recordsReady) { folderRequest.current++; setPicking(false); setFolderError(''); setManual(null); setSetupConsent(null); setRemovalId(null); } }, [visible, recordsReady]);
   const previewRecordId = current && (current.connection?.preview || current.claude?.preview || current.codex?.preview) ? current.id : null;
   useEffect(() => {
@@ -118,38 +111,29 @@ export function ConnectionsView({ visible, state, loading, bridge, run, busy, er
     finally { if (request === folderRequest.current) setPicking(false); }
   }
   async function detect(configurationId: string | null = null) {
-    setFolderError(''); setScanConfigurationId(configurationId); cancelCliScan(); const scanId = crypto.randomUUID();
-    scanRequest.current = { id: scanId, codexOnly: configurationId !== null };
-    const request = ++generation.current; setScanning(true); setScanError(''); setPage('discover');
-    setScan(null); setClaudeScan(null); setCodexScan(null); setAntigravityScan(null);
+    cancelCliScan();
+    const request = crypto.randomUUID();
+    scanRequest.current = request;
+    setFolderError(''); setScanConfigurationId(configurationId); setResults(null);
+    setScanning(true); setScanError(''); setPage('discover');
     try {
-      const targetProvider = configurationId ? records.find(record => record.id === configurationId)?.provider : undefined;
-      const results = await Promise.allSettled([
-        configurationId ? null : bridge.piPreflight.detect(),
-        configurationId ? null : bridge.configurations.detectClaude(scanId),
-        !configurationId || targetProvider === 'codex' ? bridge.configurations.detectCodex(scanId) : null,
-        !configurationId || targetProvider === 'antigravity' ? bridge.configurations.detectAntigravity(scanId) : null,
-      ]);
-      if (request !== generation.current) return;
-      const [pi, claude, codex, antigravity] = results;
-      setScan(pi.status === 'fulfilled' ? pi.value : null);
-      setClaudeScan(claude.status === 'fulfilled' ? claude.value : null);
-      setCodexScan(codex.status === 'fulfilled' ? codex.value : null);
-      setAntigravityScan(antigravity.status === 'fulfilled' ? antigravity.value : null);
-      if (results.some(value => value.status === 'rejected' || (value.value && ['failed', 'busy'].includes(value.value.notice))))
-        setScanError(configurationId ? `没能完成${targetProvider === 'antigravity' ? ' Antigravity CLI' : ' Codex'} 扫描。` : '部分程序没能检查完。');
-    }
-    catch { if (request === generation.current) setScanError('没能完成扫描。'); }
-    finally { if (request === generation.current) setScanning(false); if (scanRequest.current?.id === scanId) scanRequest.current = null; }
+      const result = await bridge.configurations.scanInstallations(request, configurationId);
+      if (scanRequest.current !== request) return;
+      if (!result) { setPage(configurationId ? 'agent' : 'library'); return; }
+      setResults(result);
+      const target = configurationId ? records.find(record => record.id === configurationId)?.provider : null;
+      const requested = target === 'codex' || target === 'antigravity' ? [result[target]] : Object.values(result);
+      if (requested.some(value => !value || value.notice === 'failed' || value.notice === 'busy'))
+        setScanError(configurationId ? `没能完成${target === 'antigravity' ? ' Antigravity CLI' : ' Codex'} 扫描。` : '部分程序没能检查完。');
+    } catch { if (scanRequest.current === request) setScanError('没能完成扫描。'); }
+    finally { if (scanRequest.current === request) { setScanning(false); scanRequest.current = null; } }
   }
   function cancelCliScan() {
-    const job = scanRequest.current; scanRequest.current = null;
-    if (!job) return;
-    const cancellations = [bridge.configurations.cancelCodexScan(job.id), bridge.configurations.cancelAntigravityScan(job.id)];
-    if (!job.codexOnly) cancellations.push(bridge.configurations.cancelClaudeScan(job.id));
-    void Promise.allSettled(cancellations).then(results => { if (results.some(value => value.status === 'rejected')) setScanError('未能确认扫描已取消。'); });
+    const request = scanRequest.current;
+    scanRequest.current = null;
+    if (request) void bridge.configurations.cancelScan(request).catch(() => setScanError('未能确认扫描已取消。'));
   }
-  function cancelScan() { cancelCliScan(); generation.current++; setScanning(false); setPage('library'); }
+  function cancelScan() { cancelCliScan(); setScanning(false); setPage(scanConfigurationId ? 'agent' : 'library'); }
   const scans = Object.entries(scanConfigurationId ? (existingAntigravity ? { 'Antigravity CLI': antigravityScan } : { Codex: codexScan }) : { pi: scan, 'Claude Code': claudeScan, Codex: codexScan, 'Antigravity CLI': antigravityScan });
   const noInstalls = scans.every(([, result]) => result?.scan === 'complete' && result.notice === 'none' && !result.installations.length);
   const skipped = scans.filter(([, result]) => result?.notice === 'cancelled').map(([name]) => name);

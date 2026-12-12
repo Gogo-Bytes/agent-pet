@@ -1,25 +1,25 @@
 import { lstat, realpath } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron';
 import type { SessionState } from '@agent-pet/domain';
 import type { LocationSelection } from '../shared/configuration-locations.js';
 import type { Configurations } from './configurations.js';
 import type { PiPreflight } from './pi-preflight.js';
 import { inspectClaudeInstallation, type ClaudeDiscovery } from './claude-discovery.js';
-import { dirname } from 'node:path';
 import { inspectCodexInstallation, type CodexDiscovery } from './codex-discovery.js';
 import { inspectAntigravityInstallation, type AntigravityDiscovery } from './antigravity-discovery.js';
 import { configurationName, configurationPath } from './configurations-store.js';
 import { assertWindowSender } from './window-trust.js';
 import { recheckPiInstallation, inspectTarget, limits, ReadBudget } from './pi-preflight-files.js';
-import { configurationProviders, type CreateConfiguration, type DetectedSetupResult, type PetBinding } from '../shared/configurations.js';
+import { configurationProviders, type CreateConfiguration, type DetectedSetupResult, type InstallationScan, type PetBinding } from '../shared/configurations.js';
 
-export function registerConfigurationIpc({ window, configurations, sessions, quitting, preflight, claudeDiscovery, codexDiscovery, antigravityDiscovery }: {
+export function registerConfigurationIpc({ window, configurations, sessions, quitting, preflight, detectPi, claudeDiscovery, codexDiscovery, antigravityDiscovery }: {
   window: () => BrowserWindow | undefined; configurations: Configurations; sessions: () => SessionState; quitting: () => boolean;
-  preflight?: Pick<PiPreflight, 'detectedConfiguration'>;
-  claudeDiscovery?: Pick<ClaudeDiscovery, 'detect' | 'candidate' | 'targetPath' | 'invalidate'>;
-  codexDiscovery?: Pick<CodexDiscovery, 'detect' | 'candidate' | 'targetPath' | 'invalidate'>;
-  antigravityDiscovery?: Pick<AntigravityDiscovery, 'detect' | 'candidate' | 'targetPath' | 'invalidate'>;
+  preflight: Pick<PiPreflight, 'detectedConfiguration' | 'invalidateScan'>;
+  detectPi: PiPreflight['detect'];
+  claudeDiscovery: Pick<ClaudeDiscovery, 'detect' | 'candidate' | 'targetPath' | 'invalidate'>;
+  codexDiscovery: Pick<CodexDiscovery, 'detect' | 'candidate' | 'targetPath' | 'invalidate'>;
+  antigravityDiscovery: Pick<AntigravityDiscovery, 'detect' | 'candidate' | 'targetPath' | 'invalidate'>;
 }) {
   const chosen = new Set<string>();
   let inspectionPending = false;
@@ -90,53 +90,72 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       if (prepared?.requestId === requestId) prepared = undefined;
     }
   });
+  const scannedTargets = { codex: new Map<string, string>(), antigravity: new Map<string, string>() };
+  let scanJob: { requestId: string; pending: boolean; invalidate(): void } | undefined;
+  ipcMain.handle('management:configurations-scan', async (event, request: unknown, target: unknown): Promise<InstallationScan | null> => {
+    assert(event);
+    const requestId = id(request);
+    if (scanJob?.pending) throw new Error('扫描正在进行，请稍候。');
+    // A missing or removed target must never broaden a directed scan to every provider.
+    const configurationId = target === null ? null : id(target);
+    const scope = configurationId === null ? 'all' : configurations.snapshot().records.find(record => record.id === configurationId)?.provider;
+    if (scope !== 'all' && scope !== 'codex' && scope !== 'antigravity') throw new Error('Invalid scan target');
+    const all = scope === 'all';
+    const scanCodex = all || scope === 'codex';
+    const scanAntigravity = all || scope === 'antigravity';
+    const current = window()!, revision = generation;
+    const job = {
+      requestId, pending: true,
+      invalidate() {
+        if (all) { preflight.invalidateScan(); claudeDiscovery.invalidate(); }
+        if (scanCodex) { codexDiscovery.invalidate(); scannedTargets.codex.clear(); }
+        if (scanAntigravity) { antigravityDiscovery.invalidate(); scannedTargets.antigravity.clear(); }
+      },
+    };
+    scanJob = job;
+    job.invalidate();
+    const active = () => scanJob === job && revision === generation && !quitting() && window() === current && !current.isDestroyed() && current.isVisible();
+    try {
+      const label = all ? 'pi、Claude Code、Codex CLI 和 Antigravity CLI' : scanCodex ? 'Codex CLI' : 'Antigravity CLI';
+      const extra = scanCodex ? `也检查 ${join(codexDiscovery.targetPath, 'packages/standalone/current')} 中的独立安装${process.platform === 'darwin' ? '和 ChatGPT.app 内置的 Codex' : ''}。` : '';
+      const consent = await dialog.showMessageBox(current, { type: 'question', title: '查找安装',
+        message: `允许检查本机的 ${label} 安装？`,
+        detail: `在 PATH、用户和系统命令目录以及 nvm 中查找程序。${extra}`,
+        buttons: ['取消', '允许扫描'], defaultId: 0, cancelId: 0 });
+      if (consent.response !== 1 || !active()) return null;
+      assert(event);
+      const [pi, claude, codex, antigravity] = await Promise.all([
+        all ? detectPi().catch(() => null) : null,
+        all ? claudeDiscovery.detect().catch(() => null) : null,
+        scanCodex ? codexDiscovery.detect().catch(() => null) : null,
+        scanAntigravity ? antigravityDiscovery.detect().catch(() => null) : null,
+      ]);
+      if (!active()) return null;
+      const result = { pi, claude, codex, antigravity };
+      for (const record of configurations.snapshot().records) {
+        const provider = record.provider;
+        if (provider !== 'codex' && provider !== 'antigravity') continue;
+        if (!result[provider]) continue;
+        if (record[provider]?.canConfigure || record[provider]?.canRebind) scannedTargets[provider].set(record.id, record.targetPath);
+      }
+      return result;
+    } finally { job.pending = false; }
+  });
+  ipcMain.handle('management:configurations-cancel-scan', (event, value: unknown) => {
+    assert(event);
+    if (scanJob?.requestId !== id(value)) return;
+    scanJob.invalidate();
+    scanJob = undefined;
+  });
   for (const provider of ['claude', 'codex', 'antigravity'] as const) {
     const discovery = provider === 'claude' ? claudeDiscovery : provider === 'codex' ? codexDiscovery : antigravityDiscovery;
     const label = provider === 'claude' ? 'Claude Code' : provider === 'codex' ? 'Codex CLI' : 'Antigravity CLI';
-    const cliCommand = provider === 'antigravity' ? 'agy' : provider;
+    const targets = provider === 'claude' ? undefined : scannedTargets[provider];
     const inspect = provider === 'claude'
       ? inspectClaudeInstallation
       : provider === 'codex'
         ? (entry: string, _home: string, budget: ReadBudget) => inspectCodexInstallation(entry, budget)
         : (entry: string, _home: string, budget: ReadBudget) => inspectAntigravityInstallation(entry, budget);
-    let scanPending = false;
-    let scanJob: { requestId: string; cancelled: boolean } | undefined;
-    let completedScanId: string | undefined;
-    let scannedTargets = new Map<string, string>();
-  ipcMain.handle(`management:configurations-detect-${provider}`, async (event, ...args: unknown[]) => {
-    assert(event); if (args.length !== 1 || !discovery) throw new Error('Installation discovery unavailable');
-    const requestId = id(args[0]);
-    if (scanPending) throw new Error('扫描正在进行，请稍候。');
-    scanPending = true; discovery.invalidate();
-    completedScanId = undefined; scannedTargets.clear();
-    const job = { requestId, cancelled: false }; scanJob = job;
-    const current = window()!, revision = generation;
-    try {
-      const consent = await dialog.showMessageBox(current, { type: 'question', title: `查找 ${label}`,
-        message: `允许检查本机的 ${label} 安装？`,
-        detail: `在 PATH、用户和系统命令目录以及 nvm 中查找 ${label}。${provider === 'codex' ? `也检查 ${join(discovery.targetPath, 'packages/standalone/current')} 中的独立安装${process.platform === 'darwin' ? '和 ChatGPT.app 内置的 Codex' : ''}。` : ''}`,
-        buttons: ['取消', '允许扫描'], defaultId: 0, cancelId: 0 });
-      if (job.cancelled || consent.response !== 1 || revision !== generation || quitting() || window() !== current || current.isDestroyed() || !current.isVisible()) {
-        return { installations: [], targetPath: discovery.targetPath, scan: 'complete', notice: 'cancelled' };
-      }
-      assert(event); const result = await discovery.detect();
-      if (!job.cancelled && revision === generation) {
-        completedScanId = requestId;
-        if (provider === 'codex') scannedTargets = new Map(configurations.snapshot().records
-          .filter(record => record.provider === 'codex' && (record.codex?.canConfigure || record.codex?.canRebind)).map(record => [record.id, record.targetPath]));
-        if (provider === 'antigravity') scannedTargets = new Map(configurations.snapshot().records
-          .filter(record => record.provider === 'antigravity' && (record.antigravity?.canConfigure || record.antigravity?.canRebind)).map(record => [record.id, record.targetPath]));
-      }
-      return result;
-    } finally { scanPending = false; if (scanJob === job) scanJob = undefined; }
-  });
-  ipcMain.handle(`management:configurations-cancel-${provider}-scan`, (event, value: unknown) => {
-    assert(event); const requestId = id(value);
-    if (scanJob?.requestId === requestId) scanJob.cancelled = true;
-    if (scanJob?.requestId === requestId || completedScanId === requestId) {
-      discovery?.invalidate(); completedScanId = undefined;
-    }
-  });
   ipcMain.handle(`management:configurations-prepare-detected-${provider}`, async (event, ...args: unknown[]) => {
     assert(event);
     const validArgs = provider === 'codex'
@@ -154,12 +173,12 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
         ? !!(selectedRecord?.antigravity?.canConfigure || selectedRecord?.antigravity?.canRebind)
         : !!selectedRecord?.claude?.canConfigure;
     if (configurationId && (!selectedRecord || selectedRecord.provider !== provider || !canPrepareSelected ||
-        scannedTargets.get(configurationId) !== selectedRecord.targetPath)) throw new Error(`${label} 配置已变化，请重新扫描。`);
-    const candidate = discovery?.candidate(candidateId);
+        targets?.get(configurationId) !== selectedRecord.targetPath)) throw new Error(`${label} 配置已变化，请重新扫描。`);
+    const candidate = discovery.candidate(candidateId);
     if (!candidate) return { state: configurations.snapshot(), configurationId: null, reason: 'scan-expired' } satisfies DetectedSetupResult;
     if (setupWorkPending) throw new Error('配置检查正在结束，请稍候重试。');
     setupWorkPending = true;
-    const current = window()!, revision = generation, target = selectedRecord?.targetPath ?? discovery!.targetPath;
+    const current = window()!, revision = generation, target = selectedRecord?.targetPath ?? discovery.targetPath;
     const controller = new AbortController(); let cancelled = false;
     let settle!: (value: DetectedSetupResult) => void;
     const cancellation = new Promise<DetectedSetupResult>(done => { settle = done; });
@@ -169,7 +188,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     setup = job;
     const active = () => {
       if (cancelled || revision !== generation || quitting() || window() !== current || current.isDestroyed() || !current.isVisible()) return false;
-      assert(event); const latest = discovery?.candidate(candidateId);
+      assert(event); const latest = discovery.candidate(candidateId);
       return latest?.executable === candidate.executable && latest.entryPath === candidate.entryPath &&
         (!configurationId || configurations.snapshot().records.some(record => record.id === configurationId && record.provider === provider && record.targetPath === target));
     };
@@ -232,7 +251,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     assert(event);
     if (args.length !== 2 || typeof args[1] !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(args[1])) throw new TypeError('Invalid detected configuration');
     const candidateId = id(args[0]), requestId = args[1];
-    const candidate = preflight?.detectedConfiguration(candidateId);
+    const candidate = preflight.detectedConfiguration(candidateId);
     if (!candidate) return { state: configurations.snapshot(), configurationId: null, reason: 'scan-expired' } satisfies DetectedSetupResult;
     if (setupWorkPending) throw new Error('配置检查正在结束，请稍候重试。');
     setupWorkPending = true;
@@ -249,7 +268,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     const active = () => {
       if (cancelled || revision !== generation || quitting() || window() !== current || current.isDestroyed() || !current.isVisible()) return false;
       assert(event);
-      const latest = preflight?.detectedConfiguration(candidateId);
+      const latest = preflight.detectedConfiguration(candidateId);
       return latest?.installation.path === candidate.installation.path && latest.targetPath === candidate.targetPath;
     };
     // The trusted renderer presents Main's fixed read scope before invoking this action.
@@ -290,5 +309,8 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     disable: (value: string) => configurations.disable(value), remove: (value: string) => configurations.remove(value) };
   for (const [action, operation] of Object.entries(operations)) ipcMain.handle(`management:configurations-${action}`, (event, value: unknown) => { assert(event); return operation(id(value)); });
   ipcMain.handle('management:configurations-confirm', (event, value: unknown, plan: unknown) => { assert(event); return configurations.confirm(id(value), id(plan)); });
-  return { invalidate() { generation++; setup?.cancel(); claudeDiscovery?.invalidate(); codexDiscovery?.invalidate(); antigravityDiscovery?.invalidate(); } };
+  return { invalidate() {
+    generation++; setup?.cancel(); scanJob = undefined;
+    preflight.invalidateScan(); claudeDiscovery.invalidate(); codexDiscovery.invalidate(); antigravityDiscovery.invalidate();
+  } };
 }

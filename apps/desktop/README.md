@@ -109,8 +109,11 @@ user data directory to clean up a single connection.
 
 Check the version and relevant changes before repeating an earlier acceptance.
 For a real target, agree on the paths, reads, writes and cleanup before starting.
-The connection scan can also inspect pi installation locations; Claude and Codex
-show separate consent prompts.
+Automatic scanning requests one confirmation before checking the installation
+locations for pi, Claude Code, Codex CLI and Antigravity CLI. Scans from an
+existing Codex or Antigravity connection cover only that provider. Cancelling
+the prompt returns to the connection view. Target inspection and configuration
+changes still require separate confirmation.
 
 Use the intended app's full path, then verify its process, isolated data paths
 and management window URL. Refresh the accessibility tree after each action and

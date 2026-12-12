@@ -31,13 +31,15 @@
 
 只有取得已支持版本的官方字段条件或可定位的原生分类实现，能区分输出上限、上下文容量、请求参数、限流和未知错误后，才可新增精确 occurrence/capability；不能用付费模型试错代替契约。
 
-## 候选宿主：Antigravity CLI
+## Antigravity CLI
 
 Google 的[迁移公告](https://developers.googleblog.com/en/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)确认 Antigravity CLI 是独立终端产品，不等同于 Gemini CLI 或 Antigravity IDE。[官方下载页](https://antigravity.google/download/)列出 CLI v1.5.9；下述 [Hooks 契约](https://antigravity.google/docs/hooks/#input-and-output-contract)是滚动文档，不能据此认定每个字段已在 v1.5.9 验证。
 
 `SessionStart` 表示新对话开始，不是进程在线心跳；`PostInvocation` 是一次模型调用结束，不是整轮完成。`Stop` 的 `fullyIdle` 区分是否还有后台活动，本身不表示成功。`conversationId` 标识对话，不能单独证明哪个本机进程或配置拥有它。
 
-**不采用当前文档描述的完整 JSON 输入。** 公共输入字段包含 `lastUserInput` 和 `transcriptPath`；工具事件还可携带工具参数。先解析完整载荷再删字段不能满足不读取正文的要求。重新评估的前提是：有绑定到具体 CLI 版本、无需读取正文即可识别事件和可信宿主的方案，且不参与审批、不改变执行结果。此结论不否认 Hooks 存在，也不作为桌面宿主的支持声明。
+**当前映射**　CLI 已接入 `SessionStart`、`PreInvocation` 和 `Stop`。[映射层](../integrations/antigravity-hooks/observations.ts)只处理已空闲且没有续跑的终止事件，按 `NO_TOOL_CALL`、`ERROR`、`USER_CANCELED` 区分完成、出错和取消。其他终止原因回到空闲。[官方 Stop 输入](https://antigravity.google/docs/hooks/#stop)要求提供 `fullyIdle`。目前[输入处理](../integrations/antigravity-hooks/normalize.ts)遇到缺失或类型不符的字段时，将 `fullyIdle` 默认设为 `true`，将 `continuationActive` 默认设为 `false`。缺少有效空闲信息时可能过早显示结果。实机范围见 [#28](https://github.com/Gogo-Bytes/agent-pet/issues/28)。
+
+**输入边界**　[公共输入字段](https://antigravity.google/docs/hooks/#common-input-fields)可包含 `lastUserInput` 和 `transcriptPath`。当前[本地观察程序](../integrations/antigravity-hooks/native-hook-entry.ts)拒绝超过 64 KiB 的输入，对限额内的完整 JSON 进行解析。转发给应用的 `fact` 只带会话标识、事件类型及相应的调用序号或终止状态，不包含提示、原始错误或 transcript 路径。先解析再筛选仍不满足输入端不读取正文的要求。CLI 的事件送达和显示验收不涵盖这一点，也不涵盖桌面宿主。
 
 ## 候选宿主：Codex 桌面端
 

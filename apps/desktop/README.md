@@ -18,8 +18,9 @@ See [product requirements](../../PRODUCT-REQUIREMENTS.md),
 [security and data retention](../../docs/SECURITY-BOUNDARIES.md), and
 [current priorities](../../docs/MVP-EXECUTION-PLAN.md). Provider behavior and
 supported versions are documented for [pi](../../integrations/pi-extension/README.md),
-[Claude Code](../../integrations/claude-hooks/README.md), and
-[Codex](../../integrations/codex-hooks/README.md). Current task status belongs in
+[Claude Code](../../integrations/claude-hooks/README.md),
+[Codex](../../integrations/codex-hooks/README.md), and
+[Antigravity CLI](../../integrations/antigravity-hooks/README.md). Current task status belongs in
 the linked Issue.
 
 ## Inspect animation starts in development
@@ -51,8 +52,9 @@ Discovery checks a bounded set of installation locations; reading a target requi
 separate consent. The Provider guides define supported versions and setup steps.
 
 Preferences are stored separately from connection credentials. Resetting preferences
-preserves connections, assets, bindings and pet names. pi requires an explicit resume;
-Claude and Codex can restore unpaused connections. See
+preserves connections, assets, bindings and pet names. On startup, normal pi, Claude,
+Codex and Antigravity CLI connections attempt to restore unpaused observation
+after validation. Manually paused connections stay paused. See
 [connection identity and restart](../../docs/ARCHITECTURE-DESIGN.md#durable-connection-identity-and-restart)
 for persistence and recovery.
 

@@ -1,12 +1,12 @@
 # Agent Pet 产品需求（多 Agent 产品方向 / 当前本地 MVP）
 
-本文是产品定位、交互原则与行为的统一契约；当前优先级与任务入口见 [MVP 执行计划](docs/MVP-EXECUTION-PLAN.md)，不把已规划能力当作交付事实。pi、Claude Code、Codex CLI 已有有界接入，不等于三者观察能力或验收深度相同。
+本文是产品定位、交互原则与行为的统一契约；当前优先级与任务入口见 [MVP 执行计划](docs/MVP-EXECUTION-PLAN.md)，不把已规划能力当作交付事实。pi、Claude Code、Codex CLI 和 Antigravity CLI 均有被动接入，各自的观察能力和验收范围不同。
 
 动画触发只表达有来源的任务状态或本地交互。Agent 没有独立“休眠”状态，空闲使用 `idle`；删除原先仅预留的 `sleeping`，不根据静默时长新增休眠行为。旧宠物包的该可选字段忽略，其余映射和 fallback 不变。
 
 ## 1. 产品目标
 
-在单用户本机 macOS 上交付可独立运行的桌宠应用，观察用户已经安装并明确配置的 Agent Session。每个在线且显式绑定的配置有独立的可拖拽 3D 宠物和所属 Session 气泡。当前完善 pi、Claude Code、Codex CLI；Windows、其他 Provider 和桌面宿主另行验证，不从 CLI 接入推导支持。
+在单用户本机 macOS 上交付可独立运行的桌宠应用，观察用户已经安装并明确配置的 Agent Session。每个在线且显式绑定的配置有独立的可拖拽 3D 宠物和所属 Session 气泡。当前完善 pi、Claude Code、Codex CLI 和 Antigravity CLI；Windows、其他 Provider 和桌面宿主另行验证，不从 CLI 接入推导支持。
 
 最终产品必须让非专业用户以接近“选择 AI 伙伴并允许陪伴”的方式完成接入，不要求用户理解 Agent 专用目录、协议、凭据、权限位或终端操作。技术细节放入次级诊断信息。
 
@@ -98,7 +98,7 @@ error-unread -> acknowledged -> hidden
 
 支持已安装并已配置 Adapter 的 Agent Session，不承诺自动发现机器上所有任意 Agent 进程。
 
-- pi、Claude Code、Codex CLI 均复用被动观察边界。当前版本/字段契约分别见 [pi](integrations/pi-extension/README.md)、[Claude](integrations/claude-hooks/README.md)、[Codex](integrations/codex-hooks/README.md)，真实验收按版本与场景记录，不宣称完整支持所有事件。
+- 四类 CLI 复用被动观察边界。版本与字段契约见 [pi](integrations/pi-extension/README.md)、[Claude](integrations/claude-hooks/README.md)、[Codex](integrations/codex-hooks/README.md)、[Antigravity](integrations/antigravity-hooks/README.md)，真实验收按版本与场景记录，不宣称完整支持所有事件。
 - pi 的 Open Session 当前为 `unsupported`，不以新建终端或启动 pi 冒充打开原窗口。
 - Claude 的工具结果仅用于确认对应轮次执行过；Codex 的工具返回同样不触发独立动作，两者都不证明持续工作或整轮完成；来源不足的等待、重试和错误细分类保持未知或已有通用反馈。生产 managed 核心仍未开放，不能用它替代真实接入证据。
 

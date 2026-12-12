@@ -19,7 +19,7 @@
 **安装与验收范围**
 
 - [三类 CLI 实测记录](https://github.com/Gogo-Bytes/agent-pet/issues/25#issuecomment-7586990220)包括 pi 0.85.1 / 1.5.2、Claude npm 2.1.301 / 2.1.330 / 2.1.332 和 Codex standalone 0.167.1 / 0.171.0 等，覆盖的场景各不相同。升级换绑见 [#35](https://github.com/Gogo-Bytes/agent-pet/issues/35)。
-- Claude 新连接中，npm 默认配置使用具备自动加载能力的用户级 `skills` 插件。自定义配置、官方独立安装和 Homebrew Cask 使用 `settings.json` hooks。已有连接不自动迁移。默认插件和两种新增安装方式的真实送达待验，见 [#25](https://github.com/Gogo-Bytes/agent-pet/issues/25)。
+- Claude 新连接中，npm 默认配置使用可自动加载的用户级 `skills` 插件。自定义配置、官方独立安装和 Homebrew Cask 使用 `settings.json` hooks。已有连接不自动迁移。隔离运行 Claude Code 2.1.332（npm）时，插件自动加载，首页显示绑定的宠物，CLI 退出后宠物消失。各安装方式的验收范围见 [#25](https://github.com/Gogo-Bytes/agent-pet/issues/25)，WebFetch 专项见 [#32](https://github.com/Gogo-Bytes/agent-pet/issues/32)。
 - [Antigravity CLI 1.4.0 单轮记录](https://github.com/Gogo-Bytes/agent-pet/issues/28#issuecomment-7608059815)覆盖在线、工作、完成和下线。Codex 与 Antigravity 桌面宿主单独核验，见 [#28](https://github.com/Gogo-Bytes/agent-pet/issues/28)。
 - Claude Desktop 本地 Code 会话尚未实测。Codex CLI 和桌面端首次设置时是否主动提示审核，也尚未确认。
 

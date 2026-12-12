@@ -53,6 +53,7 @@
 .cfg-card-row+.cfg-card-row{border-top:1px solid #eeeaf7}
 .cfg-card-row-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}
 .cfg-card-label{font-size:12px;font-weight:600;color:var(--menu-muted);line-height:1.4}
+.cfg-pet-name{font-size:14px;font-weight:600;overflow-wrap:anywhere}
 .cfg-row-btn{flex:none;min-height:36px;padding:7px 14px;border-radius:10px;font-size:12.5px!important}
 .cfg-danger-title{font-size:13.5px;font-weight:600;color:#5a4654}
 .cfg-identity{display:flex;align-items:center;gap:14px;padding:0;position:relative;min-width:0;flex:1}

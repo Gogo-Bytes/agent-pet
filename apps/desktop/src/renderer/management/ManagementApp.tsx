@@ -31,13 +31,13 @@ function EmptyHome({ state, readFailed, openPage }: { state: ConfigurationsState
   const first = state.records.length === 0;
   const needsPet = state.records.some(record => configurationOnline(record) && !record.pet);
   const allPaused = !first && state.records.every(record =>
-    record.connection?.status === 'disconnected' ||
+    (record.connection?.saved === 'disabled' && record.connection.receiving === 'stopped') ||
     record.claude?.status === 'disabled' ||
     record.codex?.status === 'disabled' ||
     record.antigravity?.status === 'disabled',
   );
   return <>
-    <h1>{first ? '还没有连接' : needsPet ? '还没给在线的 Agent 选宠物' : allPaused ? '所有连接都已暂停' : '正在等待 Agent 启动'}</h1>
+    <h1>{first ? '还没有连接' : needsPet ? '还没给在线的 Agent 选宠物' : allPaused ? '所有连接都已暂停' : '还没有在线宠物'}</h1>
     <GlassButton flat onClick={() => openPage(needsPet ? 'pets' : 'connections')}>{first ? '去添加连接' : needsPet ? '去选宠物' : '查看连接'}</GlassButton>
   </>;
 }
@@ -175,7 +175,8 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
           }}
           onAction={value => { setAction(value); setReplay(previous => previous + 1); }} />
       </CompanionScene>
-      <ConnectionsView visible={page === 'connections'} state={readableConfigurations} loading={!configurations && !snapshot.error} bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
+      <ConnectionsView visible={page === 'connections'} state={readableConfigurations} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
+        bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
       <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error} onReadState={() => { setError(''); void store.retry(); }}
         onChange={(patch: PreferencePatch) => void change(() => bridge.updatePreferences(patch))} onLogin={enabled => void change(() => bridge.setLogin(enabled), true)}
         onReset={async turnOffLogin => {

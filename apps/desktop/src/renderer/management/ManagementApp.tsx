@@ -175,7 +175,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
           }}
           onAction={value => { setAction(value); setReplay(previous => previous + 1); }} />
       </CompanionScene>
-      <ConnectionsView visible={page === 'connections'} state={readableConfigurations} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
+      <ConnectionsView visible={page === 'connections'} state={readableConfigurations} sessions={snapshot.sessions} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
         bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
       <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error} onReadState={() => { setError(''); void store.retry(); }}
         onChange={(patch: PreferencePatch) => void change(() => bridge.updatePreferences(patch))} onLogin={enabled => void change(() => bridge.setLogin(enabled), true)}

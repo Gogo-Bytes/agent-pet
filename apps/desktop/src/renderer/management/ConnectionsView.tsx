@@ -12,7 +12,7 @@ import { DeploymentControls } from './DeploymentControls.js';
 import { CodexConnectionControls, codexConnectionSummary } from './CodexConnectionControls.js';
 import { ClaudeConnectionControls, claudeConnectionSummary } from './ClaudeConnectionControls.js';
 import { AntigravityConnectionControls, antigravityConnectionSummary } from './AntigravityConnectionControls.js';
-import { DetectedSetupDialog } from './DetectedSetupDialog.js';
+import type { DiscoveryActions } from './useDetectedSetup.js';
 import { RemoveConnectionDialog } from './RemoveConnectionDialog.js';
 import { petLabel, providerSubtitle } from './home-projection.js';
 import './connections.css';
@@ -63,7 +63,6 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState('');
   const [scanConfigurationId, setScanConfigurationId] = useState<string | null>(null);
-  const [setupConsent, setSetupConsent] = useState<{ installationId: string; targetPath: string; configurationId?: string; standalone?: boolean; provider?: 'pi' | 'claude' | 'codex' | 'antigravity' } | null>(null);
   const scanRequest = useRef<string | null>(null);
   const main = useRef<HTMLElement>(null);
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -73,16 +72,12 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
   const detected = piInstalls.filter(value => value.compatibility === 'verified-layout');
   const automatic = detected.length ? scan?.automaticTarget : undefined;
   const existingDetected = automatic ? records.find(record => record.provider === 'pi' && record.targetPath === automatic.path) : undefined;
-  const piToView = existingDetected?.connection?.canConfigure ? undefined : existingDetected;
   const existingClaude = claudeScan ? records.find(record => record.provider === 'claude' && record.targetPath === claudeScan.targetPath) : undefined;
-  const claudeToView = existingClaude?.claude?.mode === 'normal-start' && existingClaude.claude.canConfigure ? undefined : existingClaude;
   const existingCodex = records.find(record => record.provider === 'codex' &&
     (scanConfigurationId ? record.id === scanConfigurationId : record.targetPath === codexScan?.targetPath));
-  const viewExistingCodex = !!existingCodex && !existingCodex.codex?.canConfigure && !existingCodex.codex?.canRebind;
   const codexTarget = scanConfigurationId ? existingCodex?.targetPath : codexScan?.targetPath;
   const existingAntigravity = records.find(record => record.provider === 'antigravity' &&
     (scanConfigurationId ? record.id === scanConfigurationId : record.targetPath === antigravityScan?.targetPath));
-  const viewExistingAntigravity = !!existingAntigravity && !existingAntigravity.antigravity?.canConfigure && !existingAntigravity.antigravity?.canRebind;
   const antigravityTarget = scanConfigurationId ? existingAntigravity?.targetPath : antigravityScan?.targetPath;
   const removing = records.find(record => record.id === removalId);
   const binding = records.find(record => record.id === bindingId);
@@ -91,7 +86,7 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
   const page = !recordsReady || (requestedPage === 'agent' && !selectedRecord) ? 'library' : requestedPage;
   const current = selectedRecord ?? (page === 'library' ? records[0] : undefined);
   useEffect(() => () => { folderRequest.current++; cancelCliScan(); }, []);
-  useEffect(() => { if (!visible || !recordsReady) { folderRequest.current++; setPicking(false); setFolderError(''); setManual(null); setSetupConsent(null); setRemovalId(null); setBindingId(null); } }, [visible, recordsReady]);
+  useEffect(() => { if (!visible || !recordsReady) { folderRequest.current++; setPicking(false); setFolderError(''); setManual(null); setRemovalId(null); setBindingId(null); } }, [visible, recordsReady]);
   const previewRecordId = current && (current.connection?.preview || current.claude?.preview || current.codex?.preview || current.antigravity?.preview) ? current.id : null;
   useEffect(() => {
     // Narrow layouts hide the unselected detail, including a modal opened there before resizing.
@@ -144,7 +139,14 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
   const skipped = scans.filter(([, result]) => result?.notice === 'cancelled').map(([name]) => name);
   const browsing = page === 'library' || page === 'agent';
   const emptyTitle = state ? '还没有连接' : loading ? '正在读取连接…' : null;
-  const modalOpen = !!(binding || removing || manual || setupConsent || previewRecordId);
+  const discovery: DiscoveryActions | null = state && {
+    visible, busy: busy || picking, state, bridge, run,
+    onCancelError: setScanError,
+    onRescan: () => void detect(scanConfigurationId),
+    onManual: () => void chooseFolder(),
+    onSelect: id => { setSelected(id); setPage('agent'); },
+  };
+  const modalOpen = !!(binding || removing || manual || previewRecordId);
   const listNotice = !modalOpen && (error || scanError) && <p className="cfg-notice" role="alert">{error || scanError}</p>;
   return <section hidden={!visible} className="cfg-page co-embedded" aria-label="Agent 配置管理" data-page={page}>
     <article ref={main} className="cfg-menu">
@@ -223,16 +225,30 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
             {current && listNotice}
           </div></div>
       </> : <>
-        <header className="cfg-subpage-head"><button className="cfg-text-button" onClick={cancelScan}><Icon name="left" />我的连接</button></header>
-        <div className="cfg-content-scroll"><section className="cfg-discovery">{!scanning && <div className="cfg-discovery-heading"><div><h1 tabIndex={-1}>{scanConfigurationId ? (existingAntigravity ? '查找 Antigravity CLI 程序' : '查找 Codex 程序') : '自动扫描'}</h1></div><button className="cfg-secondary" disabled={scanning || busy} onClick={() => void detect(scanConfigurationId)}><Icon name="replay" />重新扫描</button></div>}
+        <header className="cfg-subpage-head">
+          <button className="cfg-text-button" onClick={cancelScan}><Icon name="left" />我的连接</button>
+          {!scanning && <>
+            <h1 tabIndex={-1}>{scanConfigurationId ? (existingAntigravity ? '查找 Antigravity CLI 程序' : '查找 Codex 程序') : '自动扫描'}</h1>
+            <button className="cfg-secondary" disabled={busy || picking} onClick={() => void detect(scanConfigurationId)}><Icon name="replay" />重新扫描</button>
+          </>}
+        </header>
+        <div className="cfg-content-scroll"><section className="cfg-discovery">
           {scanning ? <div className="cfg-scan-stage" role="status"><div className="cfg-radar" aria-hidden="true"><span className="cfg-radar-sweep" /><span className="cfg-radar-dot dot-one" /><span className="cfg-radar-dot dot-two" /><span className="cfg-radar-core"><Icon name="scan" /></span></div><h1 tabIndex={-1}>{scanConfigurationId ? (existingAntigravity ? '正在查找 Antigravity CLI' : '正在查找 Codex') : '正在查找安装'}</h1><button className="cfg-secondary" onClick={cancelScan}>取消扫描</button></div> : <>
-            <div className="cfg-results">{antigravityScan && antigravityTarget && antigravityScan.installations.length > 0 && <DetectedCliResult provider="antigravity" state={{ ...antigravityScan, targetPath: antigravityTarget }} existing={viewExistingAntigravity} busy={busy} onSelect={installationId => viewExistingAntigravity ? (setSelected(existingAntigravity.id), setPage('agent')) : setSetupConsent({ provider: 'antigravity', installationId, targetPath: antigravityTarget, ...(existingAntigravity ? { configurationId: existingAntigravity.id } : {}) })} />}{codexScan && codexTarget && codexScan.installations.length > 0 && <DetectedCliResult provider="codex" state={{ ...codexScan, targetPath: codexTarget }} existing={viewExistingCodex} busy={busy} onSelect={installationId => viewExistingCodex ? (setSelected(existingCodex.id), setPage('agent')) : setSetupConsent({ provider: 'codex', installationId, standalone: codexScan.installations.some(i => i.id === installationId && i.kind === 'standalone'), targetPath: codexTarget, ...(existingCodex ? { configurationId: existingCodex.id } : {}) })} />}{claudeScan && claudeScan.installations.length > 0 && <DetectedCliResult provider="claude" state={claudeScan} existing={!!claudeToView} busy={busy} onSelect={installationId => claudeToView ? (setSelected(claudeToView.id), setPage('agent')) : setSetupConsent({ provider: 'claude', installationId, targetPath: claudeScan.targetPath })} />}{automatic && <DetectedCliResult provider="pi" state={{ targetPath: automatic.path, installations: detected }} existing={!!piToView} busy={busy} onSelect={installationId => piToView ? (setSelected(piToView.id), setPage('agent')) : setSetupConsent({ installationId, targetPath: automatic.path })} />}
+            <div className="cfg-results">
+              {discovery && antigravityScan && antigravityTarget && antigravityScan.installations.length > 0 &&
+                <DetectedCliResult provider="antigravity" state={{ ...antigravityScan, targetPath: antigravityTarget }} record={existingAntigravity} actions={discovery} />}
+              {discovery && codexScan && codexTarget && codexScan.installations.length > 0 &&
+                <DetectedCliResult provider="codex" state={{ ...codexScan, targetPath: codexTarget }} record={existingCodex} actions={discovery} />}
+              {discovery && claudeScan && claudeScan.installations.length > 0 &&
+                <DetectedCliResult provider="claude" state={claudeScan} record={existingClaude} actions={discovery} />}
+              {discovery && automatic &&
+                <DetectedCliResult provider="pi" state={{ targetPath: automatic.path, installations: detected }} record={existingDetected} actions={discovery} />}
               {piInstalls.filter(installation => installation.compatibility === 'unverified').map(installation => <div className="cfg-result" key={installation.id}><AgentMark record={{ provider: 'pi' }} /><div><strong>pi <span>{installation.version ?? '版本未确认'}</span></strong><code>{installation.path}</code><small>无法确认这是可连接的 pi 程序。</small></div></div>)}</div>
             {noInstalls && <div className="cfg-empty"><Icon name="scan" /><h2>{scanConfigurationId ? (existingAntigravity ? '没有找到 Antigravity CLI 程序' : '没有找到 Codex 程序') : '没有找到已安装的 Agent'}</h2><button className="cfg-secondary" disabled={busy || picking} onClick={() => void chooseFolder()}>手动添加</button></div>}
             {!!skipped.length && <p className="cfg-notice" role="status">已跳过：{skipped.join('、')}</p>}
             {scanConfigurationId && !existingCodex && !existingAntigravity && <p role="alert">原配置已移除，请返回连接列表。</p>}
             {!scanError && scans.some(([, result]) => result?.scan === 'limited' && result.notice === 'none') && <p className="cfg-notice" role="status">只检查了部分安装位置。</p>}
-            <div className="cfg-discovery-manual"><button className="cfg-text-button" disabled={busy || picking} onClick={() => void chooseFolder()}>手动添加<Icon name="right" /></button></div>{listNotice}
+            {!noInstalls && <div className="cfg-discovery-manual"><button className="cfg-text-button" disabled={busy || picking} onClick={() => void chooseFolder()}>手动添加<Icon name="right" /></button></div>}{listNotice}
           </>}
         </section></div>
       </>}
@@ -255,6 +271,5 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
     )}
     {removing && visible && <RemoveConnectionDialog record={removing} busy={busy} error={error} onClose={() => setRemovalId(null)} onRemove={() => void run(() => bridge.configurations.remove(removing.id)).then(removed => { if (removed) { removedFocus.current = true; setRemovalId(null); setSelected(null); setPage('library'); } })} />}
     {manual && visible && <ManualConnectionDialog {...manual} records={records} bridge={bridge} run={run} busy={busy || picking} error={folderError || error} onChoose={() => void chooseFolder(manual.existing)} onClose={() => setManual(null)} onSelect={id => { setManual(null); setSelected(id); setPage('agent'); }} />}
-    {setupConsent && state && visible && <DetectedSetupDialog {...setupConsent} state={state} bridge={bridge} run={run} onCancelError={setScanError} onRescan={() => { setSetupConsent(null); void detect(scanConfigurationId); }} onManual={() => { setSetupConsent(null); void chooseFolder(); }} onClose={() => setSetupConsent(null)} onPrepared={id => { setSetupConsent(null); setSelected(id); setPage('agent'); }} />}
   </section>;
 }

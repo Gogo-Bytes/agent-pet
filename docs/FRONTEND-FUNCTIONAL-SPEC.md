@@ -191,8 +191,8 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 自动扫描 → 一次原生授权 → 正在查找安装
   ├─ 用户取消 → 返回连接列表
   ├─ 无安装 / 部分扫描受限 / 扫描失败 → 重试或手动添加
-  └─ 找到候选 → 选择安装/查看已有连接
-       → 明确目标，读取并预览 → 检查中
+  └─ 找到候选 → 查看已有连接，或在结果卡片中核对安装与配置目录
+       → 读取并预览 → 检查中（可取消）
        → 展示精确连接变更 → 取消 或 确认连接
 ```
 
@@ -203,7 +203,8 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 - 可以取消扫描、重新扫描，部分 Provider 扫描失败不等于所有结果无效。从 Codex 或 Antigravity CLI 详情发起的扫描及重扫只请求和检查该 Agent；macOS 的 Codex 扫描范围包括 ChatGPT.app 内置入口。
 - Codex 自定义目标继续使用原连接位置，不能静默回退到默认配置。
 - 安装/目标发生变化，要求重新扫描或重新预览；不得确认过期计划。
-- 读取授权显示完整目标、该 Agent 的检查范围，以及不改动 Agent 配置的边界。目标尚无记录时说明预览会添加记录，取消写入不撤销记录；已有记录不重复提示。
+- 结果卡片直接显示完整目标、该 Agent 的检查范围，以及不改动 Agent 配置的边界。目标尚无记录时说明预览会添加记录，取消写入不撤销记录。已有记录不重复提示。
+- 选择安装不会读取配置。Codex 独立安装可选同时连接共享 app-server，默认关闭，切换安装后清除勾选。只有点击「读取并预览」才开始检查目标。确认写入仍需单独查看变更预览。
 
 ### 7.3 手动添加 / 更换位置
 
@@ -373,7 +374,7 @@ Codex 和 Antigravity CLI 在新建连接时可从「查找程序」进入定向
 | 扫描 Claude/Codex 安装 | 原生授权框 | 是否允许检查指定安装范围 |
 | 选择配置文件夹 | 原生目录选择器 | 哪个目录是目标 |
 | 路径读取授权能力 | 原生授权框；当前手动流程主要用选择器 | 是否读取这个明确目标；不是写入许可 |
-| 自动发现后的读取预览 | 应用弹窗 | 对候选配置进行检查并生成变更预览 |
+| 自动发现后的读取预览 | 扫描结果卡片 | 对候选配置进行检查并生成变更预览 |
 | Claude 手动程序选择分支 | 原生文件选择器 | 哪个受支持的 Claude 安装；Codex 不沿用此设计 |
 | 连接写入预览 | Provider 对应应用弹窗 | 是否应用这次精确变更 |
 | 移除连接 | 应用确认弹窗 | 是否撤回这条连接，接受对应后果 |
@@ -526,7 +527,7 @@ Codex 和 Antigravity CLI 在新建连接时可从「查找程序」进入定向
 | 正式入口、导航、资产选择、恢复默认 | [ManagementApp.tsx](../apps/desktop/src/renderer/management/ManagementApp.tsx) |
 | 首页可见条件、状态、聚焦 | [home-projection.ts](../apps/desktop/src/renderer/management/home-projection.ts)、[CompanionScene.tsx](../apps/desktop/src/renderer/management/CompanionScene.tsx) |
 | 宠物、收藏、绑定、试播、导入 | [PetsView.tsx](../apps/desktop/src/renderer/management/PetsView.tsx)、[PetImportControl.tsx](../apps/desktop/src/renderer/management/PetImportControl.tsx) |
-| 连接、扫描、手动添加 | [ConnectionsView.tsx](../apps/desktop/src/renderer/management/ConnectionsView.tsx)、[ManualConnectionDialog.tsx](../apps/desktop/src/renderer/management/ManualConnectionDialog.tsx)、[DetectedSetupDialog.tsx](../apps/desktop/src/renderer/management/DetectedSetupDialog.tsx) |
+| 连接、扫描、手动添加 | [ConnectionsView.tsx](../apps/desktop/src/renderer/management/ConnectionsView.tsx)、[ManualConnectionDialog.tsx](../apps/desktop/src/renderer/management/ManualConnectionDialog.tsx)、[DetectedCliResult.tsx](../apps/desktop/src/renderer/management/DetectedCliResult.tsx)、[useDetectedSetup.ts](../apps/desktop/src/renderer/management/useDetectedSetup.ts) |
 | Provider 预览与维护 | [DeploymentControls.tsx](../apps/desktop/src/renderer/management/DeploymentControls.tsx)、[ClaudeConnectionControls.tsx](../apps/desktop/src/renderer/management/ClaudeConnectionControls.tsx)、[CodexConnectionControls.tsx](../apps/desktop/src/renderer/management/CodexConnectionControls.tsx)、[RemoveConnectionDialog.tsx](../apps/desktop/src/renderer/management/RemoveConnectionDialog.tsx) |
 | 设置选项、默认值、范围 | [SettingsView.tsx](../apps/desktop/src/renderer/management/SettingsView.tsx)、[preferences.ts](../apps/desktop/src/shared/preferences.ts) |
 | 桌面实例、工具栏、气泡 | [desktop-pets.ts](../apps/desktop/src/main/desktop-pets.ts)、[App.tsx](../apps/desktop/src/renderer/app/App.tsx)、[Toolbar.tsx](../apps/desktop/src/renderer/features/pet-controls/Toolbar.tsx)、[BubbleStack.tsx](../apps/desktop/src/renderer/features/session-bubbles/BubbleStack.tsx) |

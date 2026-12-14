@@ -1,8 +1,8 @@
 import { app, ipcMain, powerMonitor, screen } from 'electron';
 import { join } from 'node:path';
-import type { AdapterHandle, SessionRef } from '@agent-pet/adapter-core';
+import type { AdapterHandle } from '@agent-pet/adapter-core';
 import { PiBridgeAdapter } from '@agent-pet/adapter-pi';
-import { createApplication } from '@agent-pet/application';
+import { createApplication, type BubbleRef } from '@agent-pet/application';
 import { createDevObservationEvidence } from './dev-observation-evidence.js';
 import { createManagement } from './management.js';
 import { createDesktopPets } from './desktop-pets.js';
@@ -48,19 +48,19 @@ function startPrimaryInstance(): void {
 
   ipcMain.handle('pet:request-snapshot', event => pets.requestSnapshot(event));
 
-  function parseSessionRef(value: unknown): SessionRef {
+  function parseSessionRef(value: unknown): BubbleRef {
     if (!value || typeof value !== 'object') {
       throw new TypeError('Invalid session reference');
     }
-    const ref = value as { provider?: unknown; sessionId?: unknown };
+    const ref = value as { provider?: unknown; sessionId?: unknown; notificationId?: unknown };
     if (
       !['codex', 'pi', 'claude', 'antigravity'].includes(String(ref.provider)) ||
       typeof ref.sessionId !== 'string' ||
-      ref.sessionId.length === 0
+      ref.sessionId.length === 0 || typeof ref.notificationId !== 'number' || !Number.isSafeInteger(ref.notificationId)
     ) {
       throw new TypeError('Invalid session reference');
     }
-    return { provider: ref.provider as SessionRef['provider'], sessionId: ref.sessionId };
+    return { notificationId: ref.notificationId, provider: ref.provider as BubbleRef['provider'], sessionId: ref.sessionId };
   }
 
   ipcMain.handle('pet:acknowledge-and-open', async (event, value: unknown) => {
@@ -110,7 +110,7 @@ function startPrimaryInstance(): void {
     powerMonitor.on('resume', () => pets.setSystemSuspended(false));
     powerMonitor.on('unlock-screen', () => pets.setSystemSuspended(false));
     management = createManagement({
-      sessions: () => application.snapshot(),
+      sessions: () => application.snapshot(), acknowledgeResult: application.acknowledgeResult,
       pi: { adapter: piAdapter, publish: observation => application.observe(observation), developmentEnvironment },
       configurationsChanged: snapshot => pets.updateConfigurations(snapshot),
       applyPreferences: preferences => {

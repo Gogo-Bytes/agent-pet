@@ -51,6 +51,7 @@ type SessionMeta = {
 };
 
 export type SessionBubble = {
+  notificationId: number;
   sessionId: string;
   name: string;
   status: DisplayStatus;
@@ -59,6 +60,7 @@ export type SessionBubble = {
 
 export type SessionState = {
   behaviorSequence?: number;
+  notificationSequence?: number;
   sessions: Readonly<Record<string, SessionRecord>>;
   bubbles: readonly SessionBubble[];
   sessionMeta?: Readonly<Record<string, SessionMeta>>;
@@ -81,7 +83,8 @@ export function applyObservation(
   // held by this Application. A fresh process with no result stays idle.
   const previous = state.sessions[observation.sessionId];
   const disconnected = observation.connected === false || observation.status === 'offline';
-  const unread = state.bubbles.find(bubble => bubble.sessionId === observation.sessionId && bubble.unread);
+  const existing = state.bubbles.find(bubble => bubble.sessionId === observation.sessionId);
+  const unread = existing?.unread ? existing : undefined;
   if ((disconnected || (observation.baseline && observation.status === 'idle') ||
       (observation.status === 'unknown' && observation.workId === previous?.workId)) && previous &&
       unread) {
@@ -89,7 +92,7 @@ export function applyObservation(
     observation = { ...update, status: previous.status, ...(previous.workId ? { workId: previous.workId } : {}),
       ...(disconnected ? { connected: false } : {}) };
   }
-  const name = getSessionName(observation);
+  const name = disconnected && previous ? previous.name : getSessionName(observation);
   const behavior = standardBehavior(observation);
   const previousBehavior = previous && standardBehavior(previous);
   const terminal = behavior === 'completed' || behavior === 'error';
@@ -127,20 +130,33 @@ export function applyObservation(
     ...state.sessionMeta,
     [observation.sessionId]: metadata,
   };
-  const bubbles = state.bubbles.filter(
-    (bubble) => bubble.sessionId !== observation.sessionId,
-  );
-  const nextBubbles = !displayStatus || isAcknowledgedTerminal(previousMeta, observation) ? bubbles : [
-    ...bubbles,
-    {
-      sessionId: observation.sessionId,
-      name,
-      status: displayStatus,
-      unread: displayStatus !== 'working',
-    },
-  ];
-  const retained = retainSessions(sessions, meta, nextBubbles);
-  return { behaviorSequence, sessions: retained.sessions, bubbles: nextBubbles, sessionMeta: retained.meta };
+  let notificationSequence = state.notificationSequence ?? 0;
+  let bubbles = state.bubbles;
+  if (!displayStatus || isAcknowledgedTerminal(previousMeta, observation)) {
+    if (existing) bubbles = bubbles.filter(bubble => bubble !== existing);
+  } else {
+    // Metadata, disconnects and duplicate results keep the same place in the stack.
+    const same = existing?.status === displayStatus && previous?.workId === observation.workId;
+    const label = existing && previous?.name === name ? existing.name : bubbleName(name, observation, state);
+    if (!same) {
+      bubbles = [...bubbles.filter(bubble => bubble !== existing), {
+        notificationId: ++notificationSequence, sessionId: observation.sessionId,
+        name: label, status: displayStatus, unread: displayStatus !== 'working',
+      }];
+    } else if (existing.name !== label) {
+      bubbles = bubbles.map(bubble => bubble === existing ? { ...bubble, name: label } : bubble);
+    }
+  }
+  const retained = retainSessions(sessions, meta, bubbles);
+  return { behaviorSequence, notificationSequence, sessions: retained.sessions, bubbles, sessionMeta: retained.meta };
+}
+
+function bubbleName(name: string, observation: SessionObservation, state: SessionState): string {
+  const taken = new Set(state.bubbles.filter(bubble => bubble.sessionId !== observation.sessionId &&
+    state.sessions[bubble.sessionId]?.configurationId === observation.configurationId).map(bubble => bubble.name));
+  let label = name;
+  for (let n = 2; taken.has(label); n++) label = `${name} · ${n}`;
+  return label;
 }
 
 export function acknowledgeBubble(

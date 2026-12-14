@@ -31,6 +31,7 @@ export function createManagement(options: {
   onlineChanged?(online: boolean): void;
   configurationsChanged?(snapshot: ConfigurationsState): void;
   sessions?(): SessionState;
+  acknowledgeResult(notificationId: number): void;
   pi: { adapter: PiBridgeAdapter; publish: ObservationSink['publish']; developmentEnvironment: boolean };
 }) {
   const preferences = new PreferenceStore(join(app.getPath('userData'), 'preferences.json'));
@@ -228,6 +229,11 @@ export function createManagement(options: {
     else if (action === 'toggle-maximize') {
       if (window!.isMaximized()) window!.unmaximize(); else window!.maximize();
     } else window!.close(); // Existing close handler owns background/quit and preview invalidation.
+  });
+  ipcMain.handle('management:acknowledge-result', (event, notificationId: unknown) => {
+    assertWindowSender(window, event);
+    if (quitting || typeof notificationId !== 'number' || !Number.isSafeInteger(notificationId)) throw new Error('Invalid notification');
+    options.acknowledgeResult(notificationId);
   });
   ipcMain.handle('management:get-state', event => { assertWindowSender(window, event); return state(); });
   ipcMain.handle('management:pet-assets-state', event => { assertWindowSender(window, event); return petAssets.snapshot(); });

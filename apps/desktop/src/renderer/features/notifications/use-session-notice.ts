@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SessionRef } from '@agent-pet/adapter-core';
+import type { BubbleRef } from '@agent-pet/application';
 import type { PetBridge } from '../../app/bridge/pet-store.js';
 
 const messages = {
@@ -17,7 +17,7 @@ export function useSessionNotice(bridge: PetBridge) {
     setMessage(null);
     return () => { ++generation.current; clearTimeout(timer.current); };
   }, [bridge]);
-  const openSession = useCallback(async (session: SessionRef) => {
+  const openSession = useCallback(async (session: BubbleRef) => {
     const current = generation.current;
     const latest = ++request.current;
     let text: string;

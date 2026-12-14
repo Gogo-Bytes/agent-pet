@@ -49,6 +49,9 @@
 .cfg-callout.tone-error{background:#fdf2f5;border:1px solid #f4d2dc;color:#9c3d57}
 .cfg-callout.tone-info{background:#f5f2fc;border:1px solid #e4dcf6;color:#5b4d82}
 .cfg-info-card{padding:4px 22px}
+.cfg-unread{max-height:248px;overflow-y:auto;scrollbar-width:thin}
+.cfg-unread .cfg-card-label{display:flex;align-items:center;gap:5px}
+.cfg-unread .cfg-row-btn{white-space:nowrap}
 .cfg-danger-card{padding:4px 22px;border-color:#f0dce4;background:#fffcfd}
 .cfg-card-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:15px 0}
 .cfg-card-row+.cfg-card-row{border-top:1px solid #eeeaf7}

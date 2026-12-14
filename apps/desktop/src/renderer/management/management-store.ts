@@ -3,7 +3,7 @@ import type { ConfigurationsState } from '../../shared/configurations.js';
 import type { ManagementState } from '../../shared/preferences.js';
 import type { PetAssetsApi, PetAssetsState } from '../../shared/pet-assets.js';
 
-export type ManagementBridge = Omit<Window['management'], 'petAssets'> & { petAssets?: PetAssetsApi };
+export type ManagementBridge = Omit<Window['management'], 'petAssets' | 'acknowledgeResult'> & Partial<Pick<Window['management'], 'petAssets' | 'acknowledgeResult'>>;
 export type ManagementSnapshot = { state: ManagementState | null; configurations: ConfigurationsState | null; petAssets: PetAssetsState | null; sessions: SessionState; error: string };
 /** One listener per IPC channel across all pages and Three.js. Initial replies never replace a newer push. */
 export function createManagementStore(bridge: ManagementBridge) {

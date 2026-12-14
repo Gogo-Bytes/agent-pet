@@ -78,6 +78,9 @@ const managementApi = {
   nativeWindowControls: process.platform === 'darwin',
   piPreflight, piConnection, configurations, locations, petAssets,
   windowAction(action: ManagementWindowAction): Promise<void> { return ipcRenderer.invoke('management:window-action', action); },
+  acknowledgeResult(notificationId: number): Promise<void> {
+    return ipcRenderer.invoke('management:acknowledge-result', notificationId);
+  },
   getSessions(): Promise<SessionState> { return ipcRenderer.invoke('management:sessions'); },
   openProject(): Promise<void> { return ipcRenderer.invoke('management:project'); },
   subscribeSessions(listener: (sessions: SessionState) => void): () => void {

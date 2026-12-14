@@ -47,6 +47,7 @@ type SessionMeta = {
   lastRevision?: number;
   lastObservedAt?: string;
   acknowledgedTerminal?: string;
+  suspended?: { behavior: 'working' | 'waiting_input'; order: number; workId: string | undefined };
 };
 
 export type SessionBubble = {
@@ -79,10 +80,14 @@ export function applyObservation(
   // A reconnect baseline cannot invent history or erase an unread result already
   // held by this Application. A fresh process with no result stays idle.
   const previous = state.sessions[observation.sessionId];
-  if (((observation.baseline && observation.status === 'idle') ||
+  const disconnected = observation.connected === false || observation.status === 'offline';
+  const unread = state.bubbles.find(bubble => bubble.sessionId === observation.sessionId && bubble.unread);
+  if ((disconnected || (observation.baseline && observation.status === 'idle') ||
       (observation.status === 'unknown' && observation.workId === previous?.workId)) && previous &&
-    state.bubbles.some(bubble => bubble.sessionId === observation.sessionId && bubble.unread)) {
-    observation = { ...observation, status: previous.status, ...(previous.workId ? { workId: previous.workId } : {}) };
+      unread) {
+    const { workId: _current, ...update } = observation;
+    observation = { ...update, status: previous.status, ...(previous.workId ? { workId: previous.workId } : {}),
+      ...(disconnected ? { connected: false } : {}) };
   }
   const name = getSessionName(observation);
   const behavior = standardBehavior(observation);
@@ -90,7 +95,12 @@ export function applyObservation(
   const terminal = behavior === 'completed' || behavior === 'error';
   // Closing a prompt can expose an old unread result; that is not a new completion.
   const retainedResult = terminal && previous?.status === behavior && previous.workId === observation.workId;
-  const changed = behavior !== 'idle' && !retainedResult && !(terminal && isAcknowledgedTerminal(previousMeta, observation)) &&
+  // Reconnecting peers can arrive in either order. A matching baseline restores
+  // the old turn's priority without overtaking a later action in another session.
+  const suspended = previousMeta?.suspended;
+  const restoredOrder = observation.baseline && suspended && suspended.behavior === behavior &&
+    suspended.workId === observation.workId ? suspended.order : undefined;
+  const changed = behavior !== 'idle' && !restoredOrder && !retainedResult && !(terminal && isAcknowledgedTerminal(previousMeta, observation)) &&
     (previousBehavior !== behavior || previous?.workId !== observation.workId);
   const behaviorSequence = (state.behaviorSequence ?? 0) + Number(changed);
   const sessions = { ...state.sessions };
@@ -104,13 +114,18 @@ export function applyObservation(
       }
     }
   }
-  sessions[observation.sessionId] = { ...observation, name,
-    behaviorOrder: changed ? behaviorSequence : behavior === previousBehavior ? previous?.behaviorOrder ?? 0 : 0 };
-  const displayStatus = observation.connected === false && observation.status === 'working'
-    ? undefined : toDisplayStatus(observation.status);
+  const behaviorOrder = restoredOrder ?? (changed ? behaviorSequence : behavior === previousBehavior ? previous?.behaviorOrder ?? 0 : 0);
+  sessions[observation.sessionId] = { ...observation, name, behaviorOrder };
+  const displayStatus = disconnected ? unread?.status : toDisplayStatus(observation.status);
+  const metadata = nextMeta(previousMeta, observation);
+  if (disconnected) {
+    if (previous?.behaviorOrder && (previousBehavior === 'working' || previousBehavior === 'waiting_input')) {
+      metadata.suspended = { behavior: previousBehavior, order: previous.behaviorOrder, workId: previous.workId };
+    } else if (suspended) metadata.suspended = suspended;
+  }
   const meta = {
     ...state.sessionMeta,
-    [observation.sessionId]: nextMeta(previousMeta, observation),
+    [observation.sessionId]: metadata,
   };
   const bubbles = state.bubbles.filter(
     (bubble) => bubble.sessionId !== observation.sessionId,
@@ -162,7 +177,7 @@ function retainSessions(
 ): { sessions: Record<string, SessionRecord>; meta: Record<string, SessionMeta> } {
   const ids = Object.keys(sessions);
   const protectedIds = new Set(bubbles.map(bubble => bubble.sessionId));
-  const removable = ids.filter(id => !protectedIds.has(id) && sessions[id]?.status !== 'working' && standardBehavior(sessions[id]!) !== 'waiting_input');
+  const removable = ids.filter(id => !protectedIds.has(id) && standardBehavior(sessions[id]!) === 'idle');
   const removeCount = Math.min(removable.length, Math.max(0, ids.length - MAX_RETAINED_SESSIONS));
   const removed = new Set(removable.slice(0, removeCount));
   const metaIds = Object.keys(meta);

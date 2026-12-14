@@ -12,6 +12,7 @@ export interface PiDeploymentPreview {
 export interface PiConnectionState {
   revision: number;
   status: 'not-configured' | 'configured-waiting' | 'connected' | 'disconnected' | 'failed';
+  observedSessions?: number;
   mode: 'desktop' | 'development-env';
   busy: boolean;
   canConfigure: boolean;

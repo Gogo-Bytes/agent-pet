@@ -41,7 +41,7 @@ export function DeploymentControls({ record, api, run, busy, visible = true, sta
         {state?.canConfigure && !preview && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.preview(record.id))}>设置连接</button>}
       </div>
     </div>
-    {state?.receiving === 'active' && state.status !== 'connected' && <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>如未启动 pi，照常启动即可；如已启动，请在 pi 会话空闲时输入 <code>/reload</code>。</p></div>}
+    {state?.receiving === 'active' && state.status === 'configured-waiting' && <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>如未启动 pi，照常启动即可；如已启动，请在 pi 会话空闲时输入 <code>/reload</code>。</p></div>}
     {state && !preview && !routineNotice && <div className={`cfg-callout ${summary.tone === 'error' ? 'tone-error' : 'tone-info'}`} role={summary.tone === 'error' ? 'alert' : 'status'}><Icon name={summary.tone === 'error' ? 'alert' : 'info'} size={16} /><p>{connectionNoticeText[state.notice]}</p></div>}
     {preview && visible && (
       <Modal

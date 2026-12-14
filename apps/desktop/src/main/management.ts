@@ -396,6 +396,9 @@ export function createManagement(options: {
       const bytes = readPetAssetFile(id, 'pet.glb');
       return bytes ? { bytes, ...(record?.manifest.animations ? { animations: record.manifest.animations } : {}) } : null;
     },
-    publishSessions(snapshot: SessionState) { if (window && !window.isDestroyed()) window.webContents.send('management:sessions', snapshot); },
+    publishSessions(snapshot: SessionState) {
+      configurations.retainSessionBindings(snapshot.sessions);
+      if (window && !window.isDestroyed()) window.webContents.send('management:sessions', snapshot);
+    },
     preferences: () => preferences.snapshot(), isQuitting: () => quitting };
 }

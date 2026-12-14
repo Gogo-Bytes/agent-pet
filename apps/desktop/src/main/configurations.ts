@@ -169,6 +169,12 @@ export class Configurations {
     if (this.closed || !this.entries.has('legacy-pi') || typeof sessionId !== 'string' || sessionId.length > 8192) return;
     this.sessionConfigurations[sessionId] = 'legacy-pi'; this.emit();
   }
+  /** Follow the domain's retention policy, including unread results of disconnected sessions. */
+  retainSessionBindings(sessions: Readonly<Record<string, unknown>>): void {
+    for (const id of Object.keys(this.sessionConfigurations)) {
+      if (!Object.hasOwn(sessions, id)) delete this.sessionConfigurations[id];
+    }
+  }
   /** Window/navigation teardown revokes transient deployment consent; it does not stop active agents. */
   invalidateAll(): void {
     for (const entry of this.entries.values()) { entry.controller?.abort(); entry.connection?.invalidate(); entry.claude?.invalidate(); entry.codex?.invalidate(); entry.antigravity?.invalidate(); }

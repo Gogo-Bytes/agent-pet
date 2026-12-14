@@ -27,7 +27,7 @@ export type AdapterConfig = Readonly<Record<string, unknown>>;
 
 export type ObservationSink = {
   publish(observation: SessionObservation): void;
-  connectionChanged(state: 'connected' | 'degraded' | 'disconnected'): void;
+  connectionChanged(state: 'connected' | 'degraded' | 'disconnected', observedSessions?: number): void;
 };
 
 export type AdapterHandle = {

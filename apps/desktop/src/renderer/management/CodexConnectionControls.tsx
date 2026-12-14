@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { CodexConnectionState } from '../../shared/codex-connection.js';
-import { dataDirectoryNotice } from './connection-copy.js';
+import { connectedTitle, dataDirectoryNotice } from './connection-copy.js';
 import { Modal, ModalButton, ModalCard } from './components/Modal.js';
 import { Icon, type IconName } from './components/icons.js';
 
@@ -13,7 +13,7 @@ function PreviewLocation({ icon, label, path }: { icon: IconName; label: string;
 
 export function codexConnectionSummary(state: CodexConnectionState | undefined): { title: string; tone: 'online' | 'waiting' | 'quiet' | 'error' } {
   switch (state?.status) {
-    case 'observing': return { title: '已连接', tone: 'online' };
+    case 'observing': return { title: connectedTitle(state.observedSessions), tone: 'online' };
     case 'waiting': return { title: state.canResume ? '等待重新连接' : '等待活动', tone: 'waiting' };
     case 'disabled': return { title: '已暂停', tone: 'quiet' };
     case 'failed': return { title: '连接需要处理', tone: 'error' };

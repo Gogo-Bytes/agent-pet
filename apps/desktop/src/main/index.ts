@@ -91,8 +91,8 @@ function startPrimaryInstance(): void {
     try {
       piHandle = await piAdapter.start(piConfig, {
         publish: observation => { management?.configurations.registerLegacySession(observation.sessionId); application.observe(observation); },
-        connectionChanged: state => {
-          management?.connection.connectionChanged(state);
+        connectionChanged: (state, count) => {
+          management?.connection.connectionChanged(state, count);
         },
       });
       management?.connection.developmentStarted(true);

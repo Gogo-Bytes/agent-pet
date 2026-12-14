@@ -27,12 +27,16 @@ export const connectionNoticeText: Record<PiConnectionState['notice'], string> =
   stopped: '连接已暂停，配置文件会保留。',
 };
 
+export function connectedTitle(count: number | undefined): string {
+  return count ? `已连接 · ${count} 个会话` : '已连接';
+}
+
 export function connectionSummary(state: PiConnectionState | null): { title: string; tone: 'online' | 'waiting' | 'quiet' | 'error' } {
   if (!state) return { title: '暂不支持连接', tone: 'quiet' };
   if (state.receiving === 'unknown' || state.status === 'failed' || state.saved === 'invalid' || state.saved === 'uncertain') {
     return { title: '连接需要处理', tone: 'error' };
   }
-  if (state.status === 'connected' && state.receiving === 'active') return { title: '已连接', tone: 'online' };
+  if (state.status === 'connected' && state.receiving === 'active') return { title: connectedTitle(state.observedSessions), tone: 'online' };
   if (state.canResume) return state.saved === 'disabled'
     ? { title: '已暂停', tone: 'quiet' }
     : { title: '等待重新连接', tone: 'waiting' };

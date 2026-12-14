@@ -1,6 +1,10 @@
 import type { Readable } from 'node:stream';
 
-export function readHookInput(input: Readable, maxBytes: number): Promise<string | undefined> {
+export async function readHookInput(input: Readable, maxBytes: number): Promise<string | undefined> {
+  return (await readHookBytes(input, maxBytes))?.toString('utf8');
+}
+
+export function readHookBytes(input: Readable, maxBytes: number): Promise<Buffer | undefined> {
   return new Promise(resolve => {
     const chunks: Buffer[] = [];
     let size = 0, settled = false;
@@ -24,7 +28,7 @@ export function readHookInput(input: Readable, maxBytes: number): Promise<string
       input.on('error', ignoreError);
       input.once('close', closed);
       input.destroy();
-      const message = accepted ? Buffer.concat(chunks).toString('utf8') : undefined;
+      const message = accepted ? Buffer.concat(chunks) : undefined;
       chunks.length = 0;
       resolve(message);
     };

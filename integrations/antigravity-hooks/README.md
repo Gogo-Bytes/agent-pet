@@ -19,8 +19,8 @@ Based on the Antigravity customization hooks specification (`hooks.json`, `type:
 
 ## Privacy & limitations
 
-- `normalize.ts` parses the complete hook JSON locally before selecting the fields sent to the app. The forwarded fact excludes `lastUserInput`, `toolCall`, `transcriptPath`, `artifactDirectoryPath`, `workspacePaths`, `cwd`, `modelName` and raw `error` strings. The local helper can still receive user text.
-- The [Stop contract](https://antigravity.google/docs/hooks/#stop) requires `fullyIdle`. The current normalizer defaults missing or non-boolean `fullyIdle` to `true` and `continuationActive` to `false`. Incomplete events can therefore produce a premature terminal state. See [#28](https://github.com/Gogo-Bytes/agent-pet/issues/28) for observed behavior.
+- The helper receives up to 64 KiB of hook input. [fields.ts](fields.ts) walks the JSON structure as bytes and decodes top-level keys and six selected scalar values. User input, raw errors, tool payloads and paths are skipped without decoding their contents. The helper clears the combined buffer after normalization. The host may still deliver those bytes.
+- The [Stop contract](https://antigravity.google/docs/hooks/#stop) requires a boolean `fullyIdle`. The optional `continuationActive` defaults to `false` only when absent. Invalid flags reject the event before it reaches the mapper. See [#28](https://github.com/Gogo-Bytes/agent-pet/issues/28) for observed behavior.
 - `native-hook-entry.ts` always emits `{}\n` on stdout and exits `0` within a bounded 800ms timeout so observation never blocks `agy`.
 - Antigravity `hooks.json` currently has no `SessionEnd` event; host exit is detected by bounded 1-second OS process identity polling.
 - Antigravity 2.0 Desktop / IDE hosts share the `hooks.json` format but have distinct executables and lifecycles; CLI support does not imply desktop host support.

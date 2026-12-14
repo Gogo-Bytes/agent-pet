@@ -37,9 +37,9 @@ Google 的[迁移公告](https://developers.googleblog.com/en/an-important-updat
 
 `SessionStart` 表示新对话开始，不是进程在线心跳；`PostInvocation` 是一次模型调用结束，不是整轮完成。`Stop` 的 `fullyIdle` 区分是否还有后台活动，本身不表示成功。`conversationId` 标识对话，不能单独证明哪个本机进程或配置拥有它。
 
-**当前映射**　CLI 已接入 `SessionStart`、`PreInvocation` 和 `Stop`。[映射层](../integrations/antigravity-hooks/observations.ts)只处理已空闲且没有续跑的终止事件，按 `NO_TOOL_CALL`、`ERROR`、`USER_CANCELED` 区分完成、出错和取消。其他终止原因回到空闲。[官方 Stop 输入](https://antigravity.google/docs/hooks/#stop)要求提供 `fullyIdle`。目前[输入处理](../integrations/antigravity-hooks/normalize.ts)遇到缺失或类型不符的字段时，将 `fullyIdle` 默认设为 `true`，将 `continuationActive` 默认设为 `false`。缺少有效空闲信息时可能过早显示结果。实机范围见 [#28](https://github.com/Gogo-Bytes/agent-pet/issues/28)。
+**当前映射**　CLI 接入 `SessionStart`、`PreInvocation` 和 `Stop`。[官方 Stop 输入](https://antigravity.google/docs/hooks/#stop)要求提供 `fullyIdle`。[输入处理](../integrations/antigravity-hooks/normalize.ts)拒绝缺少此字段或字段类型异常的终止事件。`continuationActive` 省略时按 `false` 处理，显式传入时必须是布尔值。[映射层](../integrations/antigravity-hooks/observations.ts)仅在已空闲且没有续跑时按 `NO_TOOL_CALL`、`ERROR`、`USER_CANCELED` 区分完成、出错和取消，其他终止原因回到空闲。实机范围见 [#28](https://github.com/Gogo-Bytes/agent-pet/issues/28)。
 
-**输入边界**　[公共输入字段](https://antigravity.google/docs/hooks/#common-input-fields)可包含 `lastUserInput` 和 `transcriptPath`。当前[本地观察程序](../integrations/antigravity-hooks/native-hook-entry.ts)拒绝超过 64 KiB 的输入，对限额内的完整 JSON 进行解析。转发给应用的 `fact` 只带会话标识、事件类型及相应的调用序号或终止状态，不包含提示、原始错误或 transcript 路径。先解析再筛选仍不满足输入端不读取正文的要求。CLI 的事件送达和显示验收不涵盖这一点，也不涵盖桌面宿主。
+**输入边界**　[公共输入字段](https://antigravity.google/docs/hooks/#common-input-fields)可包含 `lastUserInput` 和 `transcriptPath`。[本地观察程序](../integrations/antigravity-hooks/native-hook-entry.ts)仍接收宿主送来的字节，拒绝超过 64 KiB 的输入。[字段读取器](../integrations/antigravity-hooks/fields.ts)按字节检查 JSON 结构，解码顶层键名，只提取事件名、会话标识、调用序号、终止原因和两个布尔标志。用户输入、工具正文、原始错误和路径的值不解码、不转发。处理完成后清零合并的输入缓冲区。此范围仅限 Antigravity CLI，不能推断宿主在发送前已移除正文。
 
 ## 候选宿主：Codex 桌面端
 

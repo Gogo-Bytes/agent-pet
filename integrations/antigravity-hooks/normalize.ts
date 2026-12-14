@@ -1,3 +1,5 @@
+import { readEventFields } from './fields.js';
+
 export const MAX_ANTIGRAVITY_HOOK_BYTES = 64 * 1024;
 
 export const antigravityTerminationReasons = [
@@ -37,21 +39,14 @@ function validId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 128 && !/[\u0000-\u001f\u007f]/u.test(value);
 }
 
-/**
- * Pure boundary normalization for Antigravity hooks.json stdin payloads.
- * Discards lastUserInput, toolCall, transcriptPath, artifactDirectoryPath,
- * workspacePaths, cwd, modelName and raw error text.
- */
-export function normalizeAntigravityHook(raw: string): AntigravityHookNormalization {
-  if (Buffer.byteLength(raw, 'utf8') > MAX_ANTIGRAVITY_HOOK_BYTES) return { status: 'rejected' };
-  let parsed: unknown;
+export function normalizeAntigravityHook(raw: Buffer): AntigravityHookNormalization {
+  if (raw.length > MAX_ANTIGRAVITY_HOOK_BYTES) return { status: 'rejected' };
+  let record: Record<string, unknown>;
   try {
-    parsed = JSON.parse(raw);
+    record = readEventFields(raw);
   } catch {
     return { status: 'rejected' };
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { status: 'rejected' };
-  const record = parsed as Record<string, unknown>;
   const event = record.hookEventName;
   if (typeof event !== 'string' || !event) return { status: 'rejected' };
   if (event !== 'SessionStart' && event !== 'PreInvocation' && event !== 'Stop') {
@@ -70,12 +65,13 @@ export function normalizeAntigravityHook(raw: string): AntigravityHookNormalizat
     }
     return { status: 'accepted', fact: { kind: 'invocation-started', providerSessionId, invocationNum: num ?? 0 } };
   }
+  // Stop requires positive idle evidence. The optional continuation flag may be absent.
+  const { fullyIdle, continuationActive = false } = record;
+  if (typeof fullyIdle !== 'boolean' || typeof continuationActive !== 'boolean') return { status: 'rejected' };
   const rawReason = typeof record.terminationReason === 'string' ? record.terminationReason : 'UNKNOWN';
   const terminationReason: AntigravityTerminationReason = terminationReasonSet.has(rawReason)
     ? (rawReason as AntigravityTerminationReason)
     : 'UNKNOWN';
-  const fullyIdle = typeof record.fullyIdle === 'boolean' ? record.fullyIdle : true;
-  const continuationActive = typeof record.continuationActive === 'boolean' ? record.continuationActive : false;
   return {
     status: 'accepted',
     fact: { kind: 'turn-stopped', providerSessionId, terminationReason, fullyIdle, continuationActive },

@@ -1,5 +1,6 @@
 import type { Finding } from '../../shared/pi-preflight.js';
 import type { PiConnectionState } from '../../shared/pi-connection.js';
+export const dataDirectoryNotice = '无法验证 Agent Pet 数据目录。请确认只有当前用户可读写该目录，再重新检查。';
 export const connectionNoticeText: Record<PiConnectionState['notice'], string> = {
   none: '', 'choose-target': '请先选择 pi 使用的配置文件夹。', busy: '还有一项操作正在进行，请稍候。',
   'installation-changed': '预览中的 pi 程序已变化。请重新扫描并核对程序。',

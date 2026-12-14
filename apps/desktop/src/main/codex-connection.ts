@@ -28,15 +28,35 @@ export class CodexConnection {
   private discover: (() => Promise<string | null>) | undefined;
   private plan: ({ id: string; cli: string; executable: string } & ({ source: string; hook: CodexHookPlan } | { previous: string; previousCli?: string })) | undefined;
   private status: CodexConnectionState['status'] = 'not-configured';
-  private notice: CodexConnectionState['notice'] = 'rescan-required';
+  private notice: CodexConnectionState['notice'] = 'scan-required';
   private busy = false; private closed = false; private configured = false; private generation = 0; private revision = 0;
   constructor(private readonly options: CodexConnectionOptions) {
     this.runtimeDirectory = join(options.directory, `codex-normal-${options.configurationId}`);
     this.store = new CodexRegistrationStore(join(options.directory, `codex-registration-${options.configurationId}`), options.configurationId, options.targetDirectory);
-    const saved = this.store.read(); this.configured = !!saved;
-    if (this.store.error) { this.status = 'failed'; this.notice = 'saved-invalid'; }
-    else if (saved) { this.status = saved.disabled || saved.removed ? 'disabled' : 'waiting'; this.notice = 'none'; }
+    this.loadRegistration();
   }
+
+  private loadRegistration(recheckDirectory = false): void {
+    const saved = this.store.read(recheckDirectory);
+    this.configured = !!saved;
+    if (this.store.error) {
+      this.status = 'failed';
+      this.notice = this.store.error;
+    } else if (saved) {
+      this.status = saved.disabled || saved.removed ? 'disabled' : 'waiting';
+      this.notice = 'none';
+    } else {
+      this.status = 'not-configured';
+      this.notice = 'scan-required';
+    }
+  }
+
+  recheckDirectory(): void {
+    if (this.closed || this.busy || this.notice !== 'data-directory') return;
+    this.loadRegistration(true);
+    this.emit();
+  }
+
   snapshot(): CodexConnectionState {
     const current = this.observer?.snapshot(), hooksPath = join(this.options.targetDirectory, 'hooks.json');
     return { revision: this.revision, status: this.status === 'waiting' || this.status === 'observing' ?

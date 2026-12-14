@@ -92,7 +92,7 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
   const current = selectedRecord ?? (page === 'library' ? records[0] : undefined);
   useEffect(() => () => { folderRequest.current++; cancelCliScan(); }, []);
   useEffect(() => { if (!visible || !recordsReady) { folderRequest.current++; setPicking(false); setFolderError(''); setManual(null); setSetupConsent(null); setRemovalId(null); setBindingId(null); } }, [visible, recordsReady]);
-  const previewRecordId = current && (current.connection?.preview || current.claude?.preview || current.codex?.preview) ? current.id : null;
+  const previewRecordId = current && (current.connection?.preview || current.claude?.preview || current.codex?.preview || current.antigravity?.preview) ? current.id : null;
   useEffect(() => {
     // Narrow layouts hide the unselected detail, including a modal opened there before resizing.
     if (visible && page === 'library' && previewRecordId) { setSelected(previewRecordId); setPage('agent'); }
@@ -144,13 +144,13 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
   const skipped = scans.filter(([, result]) => result?.notice === 'cancelled').map(([name]) => name);
   const browsing = page === 'library' || page === 'agent';
   const emptyTitle = state ? '还没有连接' : loading ? '正在读取连接…' : null;
-  const modalOpen = !!(binding || removing || manual || setupConsent || current?.connection?.preview || current?.claude?.preview || current?.codex?.preview || current?.antigravity?.preview);
+  const modalOpen = !!(binding || removing || manual || setupConsent || previewRecordId);
   const listNotice = !modalOpen && (error || scanError) && <p className="cfg-notice" role="alert">{error || scanError}</p>;
   return <section hidden={!visible} className="cfg-page co-embedded" aria-label="Agent 配置管理" data-page={page}>
     <article ref={main} className="cfg-menu">
       {folderError && !manual && <p className="cfg-notice" role="alert">{folderError}</p>}
       {browsing ? <>
-        <header className="cfg-library-head"><div><h1 tabIndex={-1}>连接</h1></div>{recordsReady && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy || picking} onClick={() => void chooseFolder()}><Icon name="plus" size={23} /></GlassButton></div>}</header>
+        <header className="cfg-library-head"><div><h1 tabIndex={-1}>连接</h1></div>{recordsReady && records.length > 0 && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy || picking} onClick={() => void chooseFolder()}><Icon name="plus" size={23} /></GlassButton></div>}</header>
         <div className="cfg-library-body"><nav className="cfg-index" aria-label="已添加连接">{records.map(record => {
           const subtitle = providerSubtitle(record);
           const itemSummary = record.provider === 'antigravity' ? antigravityConnectionSummary(record.antigravity) : record.provider === 'codex' ? codexConnectionSummary(record.codex) : record.provider === 'claude' ? claudeConnectionSummary(record.claude) : connectionSummary(record.connection);
@@ -168,7 +168,7 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
                   : current.connection?.canRemove && current.connection.receiving !== 'stopped'
                     ? <button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button>
                     : null;
-            const canChangeLocation = !(busy || picking || !!current.connection?.deployedPath || current.claude?.configured || current.codex?.configured || current.antigravity?.configured || current.id === 'legacy-pi');
+            const canChangeLocation = !(busy || picking || !!current.connection?.deployedPath || current.claude?.configured || (current.codex && !current.codex.canConfigure) || (current.antigravity && !current.antigravity.canConfigure) || current.id === 'legacy-pi');
             const identityNode = <Identity record={current} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />;
             return <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
               <div className="cfg-card cfg-hero-card">
@@ -212,7 +212,14 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
                 </div>
               </div>
             </section>;
-          })() : <div className="cfg-empty">{emptyTitle && <><Icon name="folder" /><h2 tabIndex={-1}>{emptyTitle}</h2>{state && <button className="cfg-primary" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button>}</>}{listNotice}</div>}
+          })() : <div className="cfg-empty">
+            {emptyTitle && <><Icon name="folder" /><h2 tabIndex={-1}>{emptyTitle}</h2></>}
+            {state && <div className="cfg-add-actions">
+              <button className="cfg-primary" disabled={busy || picking} onClick={() => void detect()}><Icon name="scan" />自动扫描</button>
+              <button className="cfg-secondary" disabled={busy || picking} onClick={() => void chooseFolder()}><Icon name="folder" />手动添加</button>
+            </div>}
+            {listNotice}
+          </div>}
             {current && listNotice}
           </div></div>
       </> : <>
@@ -247,7 +254,7 @@ export function ConnectionsView({ visible, state, loading, assets, petName, brid
       </Modal>
     )}
     {removing && visible && <RemoveConnectionDialog record={removing} busy={busy} error={error} onClose={() => setRemovalId(null)} onRemove={() => void run(() => bridge.configurations.remove(removing.id)).then(removed => { if (removed) { removedFocus.current = true; setRemovalId(null); setSelected(null); setPage('library'); } })} />}
-    {manual && visible && <ManualConnectionDialog {...manual} records={records} bridge={bridge} run={run} busy={busy || picking} error={folderError || error} onChoose={() => void chooseFolder(manual.existing)} onClose={() => setManual(null)} onSaved={id => { setManual(null); setSelected(id); setPage('agent'); }} />}
+    {manual && visible && <ManualConnectionDialog {...manual} records={records} bridge={bridge} run={run} busy={busy || picking} error={folderError || error} onChoose={() => void chooseFolder(manual.existing)} onClose={() => setManual(null)} onSelect={id => { setManual(null); setSelected(id); setPage('agent'); }} />}
     {setupConsent && state && visible && <DetectedSetupDialog {...setupConsent} state={state} bridge={bridge} run={run} onCancelError={setScanError} onRescan={() => { setSetupConsent(null); void detect(scanConfigurationId); }} onManual={() => { setSetupConsent(null); void chooseFolder(); }} onClose={() => setSetupConsent(null)} onPrepared={id => { setSetupConsent(null); setSelected(id); setPage('agent'); }} />}
   </section>;
 }

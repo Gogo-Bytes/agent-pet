@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron';
 import type { SessionState } from '@agent-pet/domain';
 import type { LocationSelection } from '../shared/configuration-locations.js';
+import type { Inspection } from '../shared/pi-preflight.js';
 import type { Configurations } from './configurations.js';
 import type { PiPreflight } from './pi-preflight.js';
 import { inspectClaudeInstallation, type ClaudeDiscovery } from './claude-discovery.js';
@@ -22,6 +23,8 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
   antigravityDiscovery: Pick<AntigravityDiscovery, 'detect' | 'candidate' | 'targetPath' | 'invalidate'>;
 }) {
   const chosen = new Set<string>();
+  // Carry the last manual check into its record. Never accept inspection results from the renderer.
+  let manualInspection: Inspection | null = null;
   let inspectionPending = false;
   let setupWorkPending = false;
   let setup: { requestId: string; cancel(reason?: 'cancelled' | 'timeout'): void } | undefined;
@@ -63,6 +66,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     const result = await dialog.showOpenDialog(current, { title: '选择 Agent 配置文件夹', properties: ['openDirectory', 'dontAddToRecent'] });
     if (quitting() || window() !== current || result.canceled) return null;
     const selected = configurationPath(result.filePaths[0]);
+    manualInspection = null;
     return selected ? approveLocation(selected) : null;
   });
   ipcMain.handle('management:location-inspect', async (event, location: unknown, provider: unknown) => {
@@ -73,13 +77,17 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     const controller = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined;
     const target = { path: targetPath, source: 'chosen' as const };
     const read = inspectTarget(target, new ReadBudget(controller.signal)).catch(() => ({ target, findings: ['unreadable' as const] })).finally(() => { inspectionPending = false; });
-    try { return await Promise.race([read, new Promise<typeof read extends Promise<infer T> ? T : never>(resolve => {
-      timer = setTimeout(() => { controller.abort(); resolve({ target, findings: ['budget'] }); }, limits.milliseconds);
-    })]); } finally { if (timer) clearTimeout(timer); }
+    try {
+      manualInspection = await Promise.race([read, new Promise<Inspection>(resolve => {
+        timer = setTimeout(() => { controller.abort(); resolve({ target, findings: ['budget'] }); }, limits.milliseconds);
+      })]);
+      return manualInspection;
+    } finally { if (timer) clearTimeout(timer); }
   });
   ipcMain.handle('management:configurations-create', (event, input: CreateConfiguration) => {
     assert(event); if (!input || typeof input !== 'object') throw new TypeError('Invalid configuration');
-    const targetPath = path(input.targetPath); return configurations.create({ name: input.name, provider: input.provider, targetPath });
+    const targetPath = path(input.targetPath);
+    return configurations.create({ name: input.name, provider: input.provider, targetPath }, manualInspection);
   });
   ipcMain.handle('management:configurations-cancel-detected', async (event, value: unknown) => {
     assert(event); const requestId = id(value);
@@ -302,7 +310,9 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
   ipcMain.handle('management:configurations-rename', (event, value: unknown, name: unknown) => {
     assert(event); const valid = configurationName(name); if (!valid) throw new TypeError('Invalid name'); return configurations.rename(id(value), valid);
   });
-  ipcMain.handle('management:configurations-target', (event, value: unknown, target: unknown) => { assert(event); return configurations.changeTarget(id(value), path(target)); });
+  ipcMain.handle('management:configurations-target', (event, value: unknown, target: unknown) => {
+    assert(event); return configurations.changeTarget(id(value), path(target), manualInspection);
+  });
   ipcMain.handle('management:configurations-pet', (event, value: unknown, pet: PetBinding | null) => { assert(event); return configurations.bindPet(id(value), pet); });
   const operations = { inspect: (value: string) => configurations.inspect(value), preview: (value: string) => configurations.preview(value),
     cancel: (value: string) => configurations.cancel(value), resume: (value: string) => configurations.resume(value),

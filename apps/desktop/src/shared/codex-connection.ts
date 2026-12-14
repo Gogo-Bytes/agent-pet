@@ -11,6 +11,6 @@ export interface CodexConnectionState {
   canConfigure: boolean;
   canRebind?: boolean;
   canResume: boolean;
-  notice: 'none' | 'rescan-required' | 'unsupported-installation' | 'host-missing' | 'host-unverified' | 'hook-profile-changed' | 'hooks-disabled' | 'preview-failed' | 'stale-preview' | 'save-failed' | 'saved-invalid' | 'retained';
+  notice: 'none' | 'scan-required' | 'rescan-required' | 'unsupported-installation' | 'host-missing' | 'host-unverified' | 'hook-profile-changed' | 'hooks-disabled' | 'preview-failed' | 'stale-preview' | 'save-failed' | 'data-directory' | 'saved-invalid' | 'retained';
   preview: { id: string; cli?: string; previous?: string[]; hooksDisabled?: boolean; executable: string; path: string; canApply: boolean; exists: boolean; events: readonly string[]; addition: CodexHookAddition | null } | null;
 }

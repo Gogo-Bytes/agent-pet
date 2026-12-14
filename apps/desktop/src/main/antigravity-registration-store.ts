@@ -20,14 +20,17 @@ const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).dige
 
 /** App-private ownership and original hook evidence. Never restore the original over later edits. */
 export class AntigravityRegistrationStore {
-  error = false;
+  error: 'data-directory' | 'saved-invalid' | null = null;
   private readonly sources = new WeakMap<AntigravityRegistration, Buffer>();
 
   constructor(readonly directory: string, private readonly id: string, private readonly target: string) {}
 
-  read(): AntigravityRegistration | null {
+  read(recheckDirectory = false): AntigravityRegistration | null {
+    try { verifyPrivateDirectory(dirname(this.directory)); }
+    catch { this.error ??= 'data-directory'; return null; }
+    // A successful directory check cannot clear a damaged registration.
+    if (recheckDirectory && this.error === 'data-directory') this.error = null;
     try {
-      verifyPrivateDirectory(dirname(this.directory));
       try { fs.lstatSync(this.directory); }
       catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
@@ -58,7 +61,7 @@ export class AntigravityRegistrationStore {
       this.sources.set(v, Buffer.from(bytes));
       return v;
     } catch {
-      this.error = true;
+      this.error = 'saved-invalid';
       return null;
     }
   }
@@ -71,7 +74,7 @@ export class AntigravityRegistrationStore {
       this.commit(value, false);
       return !!this.read();
     } catch {
-      this.error = true;
+      this.error = 'saved-invalid';
       return false;
     }
   }
@@ -84,7 +87,7 @@ export class AntigravityRegistrationStore {
       this.commit({ ...saved, ...binding, disabled, removed }, true, this.sources.get(saved));
       return !!this.read();
     } catch {
-      this.error = true;
+      this.error = 'saved-invalid';
       return false;
     }
   }

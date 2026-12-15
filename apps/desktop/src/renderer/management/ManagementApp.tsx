@@ -9,6 +9,7 @@ import { SettingsView } from './SettingsView.js';
 import { Icon } from './components/icons.js';
 import { GlassButton } from '../shared/ui/Glass.js';
 import { releaseModelUrl } from '../shared/release-model-url.js';
+import { projectConnectionTasks } from './connection-tasks.js';
 import { projectHomePets } from './home-projection.js';
 import { connectionNoticeText } from './connection-copy.js';
 
@@ -147,6 +148,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
   const configurations = snapshot.configurations;
   const savedInvalid = configurations?.notice === 'saved-invalid';
   const readableConfigurations = savedInvalid ? null : configurations;
+  const tasks = useMemo(() => projectConnectionTasks(readableConfigurations, snapshot.sessions), [readableConfigurations, snapshot.sessions]);
   const failures = readableConfigurations?.records.filter(record => recordSummary(record).tone === 'error').map(record => record.id) ?? [];
   const configError = savedInvalid ? notices['saved-invalid'] : error || (configurations ? notices[configurations.notice] : '');
   return <div className="management-page"><main className="game-shell" data-reduced={preferences.reduced} data-native-chrome={bridge.nativeWindowControls}>
@@ -182,7 +184,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
           }}
           onAction={value => { setAction(value); setReplay(previous => previous + 1); }} />
       </CompanionScene>
-      <ConnectionsView failures={failures} reviewId={reviewId} visible={page === 'connections'} state={readableConfigurations} sessions={snapshot.sessions} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
+      <ConnectionsView tasks={tasks} failures={failures} reviewId={reviewId} visible={page === 'connections'} state={readableConfigurations} sessions={snapshot.sessions} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
         bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
       <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error} onReadState={() => { setError(''); void store.retry(); }}
         onChange={(patch: PreferencePatch) => void change(() => bridge.updatePreferences(patch))} onLogin={enabled => void change(() => bridge.setLogin(enabled), true)}
@@ -196,6 +198,8 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
           }
         }} onOpenProject={() => void bridge.openProject().catch(() => setError('无法打开项目链接。'))} />
     </div>
-    <footer className="game-dock"><nav className="dock-tabs" role="tablist" aria-label="页面导航" style={{ '--dock-index': pages.findIndex(value => value[0] === page) } as CSSProperties}>{<span className="dock-tab-slider" aria-hidden="true" />}{pages.map(([id, icon, label]) => <button key={id} className={`dock-tab ${page === id ? 'active' : ''}`} role="tab" aria-selected={page === id} onClick={() => openPage(id)}><Icon name={icon} /><small>{label}</small></button>)}</nav><button className="dock-brand" onClick={() => openPage('home')}><span>✦</span>Agent Pet</button></footer>
+    <footer className="game-dock"><nav className="dock-tabs" role="tablist" aria-label="页面导航" style={{ '--dock-index': pages.findIndex(value => value[0] === page) } as CSSProperties}>{<span className="dock-tab-slider" aria-hidden="true" />}{pages.map(([id, icon, label]) => <button key={id} className={`dock-tab ${page === id ? 'active' : ''}`} role="tab" aria-selected={page === id} onClick={() => openPage(id)}><Icon name={icon} /><small>{label}</small>
+      {id === 'connections' && tasks.unreadCount > 0 && <span className="dock-unread" aria-label={`${tasks.unreadCount} 条未读`}>{tasks.unreadCount}</span>}
+    </button>)}</nav><button className="dock-brand" onClick={() => openPage('home')}><span>✦</span>Agent Pet</button></footer>
   </main></div>;
 }

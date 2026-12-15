@@ -16,7 +16,11 @@ import { AntigravityConnectionControls, antigravityConnectionSummary } from './A
 import type { DiscoveryActions } from './useDetectedSetup.js';
 import { RemoveConnectionDialog } from './RemoveConnectionDialog.js';
 import { activeSessionLabel, connectionLabels, onlineSessions, petLabel, providerSubtitle } from './home-projection.js';
+import { taskKinds, type ConnectionTasks, type TaskKind } from './connection-tasks.js';
 import './connections.css';
+
+const taskLabels = { waiting_input: '等你处理', 'error-unread': '错误未读', 'completed-unread': '完成未读', working: '工作中' };
+
 const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', codex: 'command', claude: 'flower', antigravity: 'sparkles', opencode: 'code', gemini: 'sparkles', cursor: 'diagonal' };
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }
 const labels = { available: '位置可用', unchecked: '未检查', attention: '需要处理', unsupported: '暂不支持' };
@@ -78,7 +82,7 @@ function UnreadResults({ results, acknowledge, statusRef }: {
     {results.map(({ notificationId, status, name }, index) => {
       const error = status === 'error-unread';
       const label = error ? '发生错误' : '已完成';
-      return <div key={notificationId} className="cfg-card-row">
+      return <div key={notificationId} data-task={status} tabIndex={-1} className="cfg-card-row">
         <div className="cfg-card-row-info">
           <span className="cfg-card-label"><Icon name={error ? 'alert' : 'check'} size={14} />{label}</span>
           <strong className="cfg-pet-name">{name}</strong>
@@ -92,8 +96,8 @@ function UnreadResults({ results, acknowledge, statusRef }: {
   </section>;
 }
 
-export function ConnectionsView({ visible, failures, reviewId, state, sessions, loading, assets, petName, bridge, run, busy, error }: {
-  visible: boolean; failures: string[]; reviewId: string | undefined; state: ConfigurationsState | null; sessions: SessionState; loading: boolean; bridge: ManagementBridge;
+export function ConnectionsView({ visible, tasks, failures, reviewId, state, sessions, loading, assets, petName, bridge, run, busy, error }: {
+  visible: boolean; tasks: ConnectionTasks; failures: string[]; reviewId: string | undefined; state: ConfigurationsState | null; sessions: SessionState; loading: boolean; bridge: ManagementBridge;
   assets: PetAssetsState; petName: string;
   run: (action: () => Promise<ConfigurationsState>) => Promise<boolean>; busy: boolean; error: string;
 }) {
@@ -116,24 +120,8 @@ export function ConnectionsView({ visible, failures, reviewId, state, sessions, 
   const removedFocus = useRef(false);
   const records = state?.records ?? [];
   const names = connectionLabels(records);
-  const byConnection = new Map<string, Record<string, SessionState['sessions'][string]>>();
-  const unread = new Map<string, SessionBubble[]>();
-  if (visible && state) {
-    for (const [key, session] of Object.entries(sessions.sessions)) {
-      const id = state.sessionConfigurations[key];
-      if (!id) continue;
-      const group = byConnection.get(id) ?? {};
-      group[key] = session;
-      byConnection.set(id, group);
-    }
-    for (const bubble of [...sessions.bubbles].reverse()) {
-      const id = state.sessionConfigurations[bubble.sessionId];
-      if (!id || !bubble.unread) continue;
-      const results = unread.get(id);
-      if (results) results.push(bubble);
-      else unread.set(id, [bubble]);
-    }
-  }
+  const [jump, setJump] = useState<TaskKind | null>(null);
+  const kinds = taskKinds.filter(kind => tasks.totals[kind].count > 0);
   const piInstalls = scan?.notice === 'none' ? scan.installations : [];
   const detected = piInstalls.filter(value => value.compatibility === 'verified-layout');
   const automatic = detected.length ? scan?.automaticTarget : undefined;
@@ -177,6 +165,21 @@ export function ConnectionsView({ visible, failures, reviewId, state, sessions, 
     const frame = requestAnimationFrame(() => { main.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); removedFocus.current = false; });
     return () => cancelAnimationFrame(frame);
   }, [removalId, visible]);
+  useEffect(() => {
+    if (!jump) return;
+    const target = main.current?.querySelector<HTMLElement>(`[data-task="${jump}"]`);
+    target?.scrollIntoView({ block: 'nearest' });
+    target?.focus({ preventScroll: true });
+    setJump(null);
+  }, [jump]);
+
+  function showTask(kind: TaskKind) {
+    const { connections } = tasks.totals[kind];
+    const index = page === 'agent' ? connections.indexOf(current?.id ?? '') : -1;
+    setSelected(connections[(index + 1) % connections.length]!);
+    setPage('agent');
+    setJump(kind);
+  }
   async function chooseFolder(existing: AgentConfiguration | null = null) {
     if (busy || picking) return;
     const request = ++folderRequest.current;
@@ -240,13 +243,19 @@ export function ConnectionsView({ visible, failures, reviewId, state, sessions, 
             setPage('agent');
           }}>{failures.length} 需处理<Icon name="right" size={14} /></button>}
         </div>{recordsReady && records.length > 0 && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy || picking} onClick={() => void chooseFolder()}><Icon name="plus" size={23} /></GlassButton></div>}</header>
+        {records.length > 1 && kinds.length > 0 && <nav className="cfg-tasks" aria-label="任务概览">
+          {kinds.map(kind => <button key={kind} data-kind={kind} onClick={() => showTask(kind)}>
+            {taskLabels[kind]} <strong>{tasks.totals[kind].count}</strong><Icon name="right" size={14} />
+          </button>)}
+        </nav>}
         <div className="cfg-library-body"><nav className="cfg-index" aria-label="已添加连接">{records.map(record => {
           const subtitle = providerSubtitle(record);
-          const count = unread.get(record.id)?.length;
+          const group = tasks.groups.get(record.id)!;
+          const count = group.unread.length;
           const unreadLabel = count ? `${count} 条未读` : null;
           const itemSummary = recordSummary(record);
           const label = names.get(record.id)!;
-          const activity = configurationOnline(record) ? activeSessionLabel(byConnection.get(record.id) ?? {}) : '';
+          const activity = configurationOnline(record) ? activeSessionLabel(group.sessions) : '';
           const countOnline = record.connection?.observedSessions ?? record.codex?.observedSessions ?? record.antigravity?.observedSessions;
           const detail = activity || (itemSummary.tone === 'online' && countOnline ? `${countOnline} 个会话` : itemSummary.title);
           const needsAttention = itemSummary.tone === 'error' || record.availability === 'attention';
@@ -273,21 +282,20 @@ export function ConnectionsView({ visible, failures, reviewId, state, sessions, 
                     ? <button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button>
                     : null;
             const canChangeLocation = !(busy || picking || !!current.connection?.deployedPath || current.claude?.configured || (current.codex && !current.codex.canConfigure) || (current.antigravity && !current.antigravity.canConfigure) || current.id === 'legacy-pi');
-            const group = byConnection.get(current.id) ?? {};
+            const { sessions: group, unread: results } = tasks.groups.get(current.id)!;
             const activity = activeSessionLabel(group);
             const live = configurationOnline(current) ? onlineSessions(group, sessions.bubbles) : [];
-            const results = unread.get(current.id);
             const displayRecord = { ...current, name: names.get(current.id)! };
             const identityNode = <Identity label={displayRecord.name} record={current} activity={activity} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />;
             return <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
               <div className="cfg-card cfg-hero-card">
                 <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
               </div>
-              {results && bridge.acknowledgeResult && <UnreadResults results={results}
+              {results.length > 0 && bridge.acknowledgeResult && <UnreadResults results={results}
                 acknowledge={bridge.acknowledgeResult} statusRef={statusHeadingRef} />}
               {live.length > 0 && <section className="cfg-card cfg-sessions" aria-label="在线会话">
                 <h3>在线会话</h3>
-                {live.map(session => <div key={session.id} className="cfg-card-row">
+                {live.map(session => <div key={session.id} data-task={session.behavior} tabIndex={session.behavior ? -1 : undefined} className="cfg-card-row">
                   <strong>{session.name}</strong><span>{session.status}</span>
                 </div>)}
               </section>}

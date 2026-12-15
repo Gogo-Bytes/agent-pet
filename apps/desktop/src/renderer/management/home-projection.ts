@@ -1,5 +1,6 @@
 import { projectPetPresentation, petActionCatalog } from '@agent-pet/pet-runtime';
-import { standardBehavior, type SessionState } from '@agent-pet/domain';
+import { sessionActivity } from './connection-tasks.js';
+import type { SessionState } from '@agent-pet/domain';
 import { configurationOnline, type AgentConfiguration, type ConfigurationsState } from '../../shared/configurations.js';
 import type { HomePet } from './CompanionScene.js';
 export function petLabel(assetId: string, name: string): string {
@@ -45,9 +46,9 @@ export function onlineSessions(records: SessionState['sessions'], bubbles: Sessi
     return session?.agentName || session?.projectName;
   }).map(bubble => [bubble.sessionId, bubble.name])));
   return live.map(record => {
-    const behavior = standardBehavior(record);
+    const behavior = sessionActivity(record);
     const status = behavior === 'waiting_input' ? '等你处理' : behavior === 'working' ? '工作中' : '在线';
-    return { id: record.sessionId, name: labels.get(record.sessionId)!, status };
+    return { id: record.sessionId, name: labels.get(record.sessionId)!, status, behavior };
   });
 }
 
@@ -56,7 +57,7 @@ export function activeSessionLabel(records: SessionState['sessions']): string {
   let working = 0, waiting = 0, latestWork = 0, latestWait = 0;
   for (const record of Object.values(records)) {
     if (!record.behaviorOrder) continue;
-    const behavior = standardBehavior(record);
+    const behavior = sessionActivity(record);
     if (behavior === 'working') {
       working++;
       latestWork = Math.max(latestWork, record.behaviorOrder);

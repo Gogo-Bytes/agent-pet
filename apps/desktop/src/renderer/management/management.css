@@ -36,3 +36,4 @@ dialog::backdrop { background:#2d224044;backdrop-filter:blur(5px); }
 @media(max-width:540px) { .dock-brand { display:none; } }
 @media(max-height:480px) { .game-dock { min-height:54px;padding:5px 20px; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important;transition:none!important;scroll-behavior:auto!important; } }
+.dock-unread { position:absolute;top:0;right:-1px;min-width:17px;padding:0 4px;border-radius:10px;background:#ad3859;color:#fff;font-size:11px;line-height:17px;font-weight:700;font-variant-numeric:tabular-nums; }

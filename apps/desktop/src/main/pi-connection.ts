@@ -10,7 +10,7 @@ import type { PreflightState } from '../shared/pi-preflight.js';
 import type { PiConnectionState } from '../shared/pi-connection.js';
 import { PiTemporaryDeployment, type TemporaryDeploymentPreview, type TemporaryDeploymentReceipt } from './pi-temp-deployment.js';
 
-import { recheckPiInstallation, type DetectedPiInstallation } from './pi-preflight-files.js';
+import { ReadBudget, recheckPiInstallation, type DetectedPiInstallation } from './pi-preflight-files.js';
 import { PiConnectionStore, sameIdentity, type SavedConnection } from './pi-connection-store.js';
 import { saveStat, type SavedStat } from './pi-temp-deployment.js';
 
@@ -246,7 +246,15 @@ export class PiConnection {
       try {
         // Revalidate the owned extension before recreating a lost temporary
         // directory. The endpoint and credential embedded in it stay unchanged.
-        if (!await this.owned.deployment.matches(this.owned.receipt)) return refuse('resume-extension');
+        if (!await this.owned.deployment.matches(this.owned.receipt)) {
+          // Only refine the reason for refusal. A directory check cannot authorize recovery.
+          const budget = new ReadBudget();
+          try {
+            await budget.ancestors(this.saved.target, true);
+            if (!await budget.stat(this.saved.target)) return refuse('resume-missing-target');
+          } catch { /* An unsafe or unreadable path is not evidence of a missing folder. */ }
+          return refuse('resume-extension');
+        }
         if (this.closed) return;
         let now;
         try { now = await lstat(this.runtime.path); }

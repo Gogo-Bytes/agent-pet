@@ -19,6 +19,7 @@ export const connectionNoticeText: Record<PiConnectionState['notice'], string> =
   'saved-invalid': '保存的连接信息有问题，暂时无法使用。',
   'save-failed': '未能确认连接信息是否保存成功。',
   'resume-required': '之前的连接已保存，点击下方按钮即可重新连接。',
+  'resume-missing-target': '请将原来的 pi 配置文件夹放回下方位置，再重试连接。',
   'resume-extension': '无法核验原来的 pi 扩展。请确认配置文件夹和 extensions/agent-pet.ts 已恢复原状，再重试。',
   'resume-permissions': 'pi 监听目录权限异常。请确认原监听目录的权限为 0700 后重试。',
   'resume-occupied': 'pi 监听地址已被占用。请确认其他 Agent Pet 实例已退出后重试。',
@@ -36,6 +37,7 @@ export function connectedTitle(count: number | undefined): string {
 
 export function connectionSummary(state: PiConnectionState | null): { title: string; tone: 'online' | 'waiting' | 'quiet' | 'error' } {
   if (!state) return { title: '暂不支持连接', tone: 'quiet' };
+  if (state.notice === 'resume-missing-target') return { title: '找不到配置文件夹', tone: 'error' };
   if (state.receiving === 'unknown' || state.status === 'failed' || state.saved === 'invalid' || state.saved === 'uncertain') {
     return { title: '连接需要处理', tone: 'error' };
   }

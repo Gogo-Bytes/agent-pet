@@ -24,6 +24,7 @@ const noticeText: Record<PiConnectionState['notice'], string> = {
   'saved-invalid': '私有保存记录无效、权限不安全或有未完成写入；已拒绝恢复，不会修复、覆盖或删除。',
   'save-failed': '保存结果不确定；保留文件与所有权，未确认持久化成功。若接收已停止，下次启动也不会自动恢复。',
   'resume-required': '已读取私有保存记录；尚未读取目标或开始监听。仅点击恢复才校验原目录与文件。',
+  'resume-missing-target': connectionNoticeText['resume-missing-target'],
   'resume-extension': connectionNoticeText['resume-extension'],
   'resume-permissions': connectionNoticeText['resume-permissions'],
   'resume-occupied': connectionNoticeText['resume-occupied'],

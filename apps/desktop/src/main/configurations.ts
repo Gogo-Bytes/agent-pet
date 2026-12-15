@@ -153,7 +153,8 @@ export class Configurations {
         if (claude.status === 'failed' || checked === false || claude.notice === 'hooks-disabled' || claude.notice === 'saved-invalid') availability = 'attention';
         else if (checked || (claude.mode === 'normal-start' && (claude.status === 'waiting' || claude.status === 'observing'))) availability = 'available';
       } else if (entry.metadata.provider !== 'pi') availability = 'unsupported';
-      else if (connection?.saved === 'invalid' || connection?.notice === 'resume-extension' || entry.inspection?.findings.length) availability = 'attention';
+      else if (connection?.saved === 'invalid' || connection?.notice === 'resume-extension' ||
+        connection?.notice === 'resume-missing-target' || entry.inspection?.findings.length) availability = 'attention';
       else if (entry.inspection) availability = 'available';
       return { ...structuredClone(entry.metadata), ...(entry.connectionCue ? { connectionCue: entry.connectionCue } : {}),
         inspection: structuredClone(entry.inspection), connection, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}), ...(antigravity ? { antigravity } : {}), availability };

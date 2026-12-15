@@ -25,7 +25,7 @@ export interface PiConnectionState {
   notice: 'none' | 'choose-target' | 'busy' | 'invalid-plan' | 'installation-changed' | 'installation-unverified' | 'preview-failed' | 'stale-plan' |
     'deploy-failed-preserved' | 'start-failed' | 'runtime-failed' | 'removed' | 'already-absent' | 'retained-changed' |
     'retained-unknown' | 'failed-preserved' | 'stopped' | 'saved-invalid' | 'save-failed' | 'resume-required' |
-    'resume-extension' | 'resume-permissions' | 'resume-occupied' | 'resume-refused' |
+    'resume-missing-target' | 'resume-extension' | 'resume-permissions' | 'resume-occupied' | 'resume-refused' |
     'disabled' | 'stop-failed' | 'stop-save-failed' | 'removed-save-failed';
 }
 export interface PiConnectionApi {

@@ -56,6 +56,10 @@
 .cfg-card-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:15px 0}
 .cfg-card-row+.cfg-card-row{border-top:1px solid #eeeaf7}
 .cfg-card-row-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}
+.cfg-recovery{color:#9c3d57;font-size:13px;line-height:1.6}
+.cfg-feedback{padding:14px 20px;background:#f5f2fc;border:1px solid #e4dcf6;border-radius:16px;color:#5b4d82;font-size:13px;line-height:1.6}
+.cfg-feedback summary{cursor:pointer;font-weight:600}
+.cfg-feedback p{margin:6px 0 0}
 .cfg-card-label{font-size:12px;font-weight:600;color:var(--menu-muted);line-height:1.4}
 .cfg-pet-name{font-size:14px;font-weight:600;overflow-wrap:anywhere}
 .cfg-row-btn{flex:none;min-height:36px;padding:7px 14px;border-radius:10px;font-size:12.5px!important}

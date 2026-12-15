@@ -12,12 +12,14 @@ export type SessionStatus =
   | 'offline';
 
 export type DisplayStatus = 'working' | 'completed-unread' | 'error-unread';
+export type TaskFailure = 'authentication' | 'access' | 'billing' | 'rate-limit' | 'service' | 'request' | 'model';
 
 export type SessionObservation = {
   sessionId: string;
   provider: Provider;
   configurationId?: string;
   status: SessionStatus;
+  failure?: TaskFailure;
   agentName?: string;
   projectName?: string;
   observedAt: string;
@@ -55,6 +57,7 @@ export type SessionBubble = {
   sessionId: string;
   name: string;
   status: DisplayStatus;
+  failure?: TaskFailure;
   unread: boolean;
 };
 
@@ -142,6 +145,7 @@ export function applyObservation(
       bubbles = [...bubbles.filter(bubble => bubble !== existing), {
         notificationId: ++notificationSequence, sessionId: observation.sessionId,
         name: label, status: displayStatus, unread: displayStatus !== 'working',
+        ...(displayStatus === 'error-unread' && observation.failure && { failure: observation.failure }),
       }];
     } else if (existing.name !== label) {
       bubbles = bubbles.map(bubble => bubble === existing ? { ...bubble, name: label } : bubble);

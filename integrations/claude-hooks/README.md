@@ -112,7 +112,7 @@ complete the parent.
 | PreToolUse / PermissionRequest | Requested tool / approval check; no fabricated tool ID or running state |
 | Notification.permission_prompt | Reminder, not paired sustained waiting; idle_prompt does not prove waiting |
 | PostToolUse / PostToolUseFailure | A matching result can confirm the new prompt ran. Tool type and outcome do not trigger pet actions, including with older senders. Neither proves whole-turn failure, cancellation or success. |
-| StopFailure | Matching known prompt gives generic error/unread; unknown category stays unknown, no body parsing |
+| StopFailure | A matching known prompt gives an unread error. Only recognized authentication, access, billing, rate limit, service, request and model categories refine the recovery hint. Other categories remain generic. No body parsing. |
 | Stop / PreCompact | Neither proves whole-task success or ongoing compaction |
 | PostCompact | No pet action or session update. Finishing compaction does not finish a task or replace an unread result. |
 | SessionEnd / OS exit / pause | Clear feedback/observation at the appropriate identity layer, not success/failure/cancellation |

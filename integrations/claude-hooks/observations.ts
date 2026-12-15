@@ -1,16 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import type { SessionObservation } from '../../packages/domain/src/index.js';
-import type { ClaudeHookFact } from './normalize.js';
+import type { SessionObservation, TaskFailure } from '../../packages/domain/src/index.js';
+import type { ClaudeFailureKind, ClaudeHookFact } from './normalize.js';
+
+// Only the correlated StopFailure category can refine an error. Never forward error text.
+const failureReasons: Partial<Record<ClaudeFailureKind, TaskFailure>> = {
+  authentication_failed: 'authentication', cloud_credential_error: 'authentication',
+  oauth_org_not_allowed: 'access', account_on_hold: 'access', billing_error: 'billing',
+  rate_limit: 'rate-limit', overloaded: 'service', server_error: 'service',
+  invalid_request: 'request', model_not_found: 'model',
+};
 
 type Session = {
   nativeId: string; id: string; revision: number; connected: boolean;
-  prompt?: string; observedPrompt?: string; work?: string; failed: boolean; ended: boolean; saturated: boolean;
+  prompt?: string; observedPrompt?: string; work?: string; failure?: ClaudeFailureKind; ended: boolean; saturated: boolean;
   prompts: Set<string>; tools: Set<string>;
 };
 // Only post-execution facts may replace the published work identity.
 function confirmWork(session: Session, promptId: string): boolean {
   if (session.observedPrompt === promptId) return false;
-  session.observedPrompt = promptId; session.work = randomUUID(); session.failed = false;
+  session.observedPrompt = promptId; session.work = randomUUID(); delete session.failure;
   return true;
 }
 type Run = { sessions: Map<string, Session>; current: Session };
@@ -28,8 +36,10 @@ export function createClaudeObservations(options: {
   let closed = false;
   const emit = (runId: string, session: Session) => {
     try {
+      const failure = session.failure && failureReasons[session.failure];
       const observation: SessionObservation = { sessionId: session.id, provider: 'claude', processInstanceId: runId,
-        providerSessionId: session.id, status: session.failed ? 'error' : 'unknown', connected: session.connected,
+        providerSessionId: session.id, status: session.failure ? 'error' : 'unknown', connected: session.connected,
+        ...(failure && { failure }),
         agentName: options.name(), observedAt: (options.now?.() ?? new Date()).toISOString(), revision: ++session.revision,
         ...(session.work ? { workId: session.work } : {}), capabilities: {},
         facts: { activities: [], waitingForInput: false } };
@@ -53,7 +63,7 @@ export function createClaudeObservations(options: {
           if (closed || runs.get(runId) !== run || run.current !== previous) return;
         }
         const session: Session = { nativeId: fact.providerSessionId, id: randomUUID(), revision: 0,
-          connected: true, failed: false, ended: false, saturated: false, prompts: new Set(), tools: new Set() };
+          connected: true, ended: false, saturated: false, prompts: new Set(), tools: new Set() };
         if (run) { run.sessions.set(session.nativeId, session); run.current = session; }
         else { run = { sessions: new Map([[session.nativeId, session]]), current: session }; runs.set(runId, run); }
         emit(runId, session); return;
@@ -73,7 +83,7 @@ export function createClaudeObservations(options: {
       // an uncorrelated result to whichever user prompt happened to arrive most recently.
       if (!fact.promptId || fact.promptId !== session.prompt) return;
       if (fact.kind === 'tool-succeeded' || fact.kind === 'tool-failed') {
-        if (session.failed && session.observedPrompt === fact.promptId) return;
+        if (session.failure && session.observedPrompt === fact.promptId) return;
         if (session.tools.has(fact.toolCallId)) return;
         if (session.tools.size >= 1024) { session.saturated = true; return; }
         session.tools.add(fact.toolCallId);
@@ -81,8 +91,8 @@ export function createClaudeObservations(options: {
         if (confirmWork(session, fact.promptId)) emit(runId, session);
       } else if (fact.kind === 'turn-failed') {
         confirmWork(session, fact.promptId);
-        if (session.failed) return;
-        session.failed = true; emit(runId, session);
+        if (session.failure) return;
+        session.failure = fact.failure; emit(runId, session);
       } else if (fact.kind === 'response-stopped') {
         // Claude responded; another hook may continue it, so the outcome stays unknown.
         if (confirmWork(session, fact.promptId)) emit(runId, session);

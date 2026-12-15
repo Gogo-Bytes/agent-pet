@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { SessionBubble, SessionState } from '@agent-pet/domain';
+import type { SessionBubble, SessionState, TaskFailure } from '@agent-pet/domain';
 import { configurationOnline, type AgentConfiguration, type ConfigurationsState, type InstallationScan } from '../../shared/configurations.js';
 import type { PetAssetsState } from '../../shared/pet-assets.js';
 import { DetectedCliResult } from './DetectedCliResult.js';
@@ -61,6 +61,27 @@ function Identity({ record, label, activity, onRename, busy, statusRef }: { labe
   </div>;
 }
 
+const recovery: Record<TaskFailure, string> = {
+  authentication: '认证失败，请在 Agent 中检查登录或凭据后重试。',
+  access: '账号访问受限，请检查账号状态和组织权限。',
+  billing: '计费异常，请检查账号的账单和额度。',
+  'rate-limit': '请求过于频繁，请稍后在 Agent 中重试。',
+  service: '服务暂时不可用，请稍后在 Agent 中重试。',
+  request: '请求无效，请在 Agent 中检查请求内容和参数。',
+  model: '找不到模型，请在 Agent 中检查所选模型。',
+};
+
+function ClaudeFeedback({ sessions }: { sessions: SessionState['sessions'] }) {
+  const latest = Object.values(sessions).reduce<SessionState['sessions'][string] | undefined>(
+    (last, session) => !last || session.observedAt >= last.observedAt ? session : last, undefined);
+  if (!latest || latest.connected !== false || latest.status === 'error') return null;
+  return <details className="cfg-feedback">
+    <summary>上次会话 · {latest.workId ? '已收到任务反馈' : '未确认任务执行'}</summary>
+    <p>{latest.workId ? '未确认最终结果，请在 Claude Code 中查看。' :
+      '已收到会话连接信号。如果发过请求，请在 Claude Code 中检查登录状态和请求结果。'}</p>
+  </details>;
+}
+
 function UnreadResults({ results, acknowledge, statusRef }: {
   results: SessionBubble[];
   acknowledge: (notificationId: number) => Promise<void>;
@@ -79,13 +100,14 @@ function UnreadResults({ results, acknowledge, statusRef }: {
     } catch { setFailed(id); }
   }
   return <section className="cfg-card cfg-info-card cfg-unread" ref={list} aria-label="未读结果">
-    {results.map(({ notificationId, status, name }, index) => {
+    {results.map(({ notificationId, status, name, failure }, index) => {
       const error = status === 'error-unread';
       const label = error ? '发生错误' : '已完成';
       return <div key={notificationId} data-task={status} tabIndex={-1} className="cfg-card-row">
         <div className="cfg-card-row-info">
           <span className="cfg-card-label"><Icon name={error ? 'alert' : 'check'} size={14} />{label}</span>
           <strong className="cfg-pet-name">{name}</strong>
+          {error && <span className="cfg-recovery">{failure ? recovery[failure] : '请在原会话中查看错误详情，再决定是否重试。'}</span>}
         </div>
         <button type="button" className="cfg-secondary cfg-row-btn" aria-label={`标为已读，${name}，${label}`}
           onClick={event => void markRead(notificationId, index, event.currentTarget)}>
@@ -291,6 +313,8 @@ export function ConnectionsView({ visible, tasks, failures, reviewId, state, ses
               <div className="cfg-card cfg-hero-card">
                 <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
               </div>
+              {current.claude?.scope === 'task-events' && current.claude.status === 'waiting' &&
+                <ClaudeFeedback key={current.id} sessions={group} />}
               {results.length > 0 && bridge.acknowledgeResult && <UnreadResults results={results}
                 acknowledge={bridge.acknowledgeResult} statusRef={statusHeadingRef} />}
               {live.length > 0 && <section className="cfg-card cfg-sessions" aria-label="在线会话">

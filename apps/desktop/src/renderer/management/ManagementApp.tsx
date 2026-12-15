@@ -25,15 +25,14 @@ const notices: Record<ConfigurationsState['notice'], string> = {
 };
 type Page = (typeof pages)[number][0];
 
-function EmptyHome({ state, readFailed, openPage }: { state: ConfigurationsState | null; readFailed: boolean; openPage: (page: Page, reviewId?: string) => void }) {
+function EmptyHome({ state, readFailed, openPage, failedId }: { failedId: string | undefined; state: ConfigurationsState | null; readFailed: boolean; openPage: (page: Page, reviewId?: string) => void }) {
   if (!state) return readFailed ? null : <p role="status">正在读取连接…</p>;
   if (state.notice === 'saved-invalid') return <p role="alert">{notices['saved-invalid']}</p>;
   const first = state.records.length === 0;
   const needsPet = state.records.some(record => configurationOnline(record) && !record.pet);
-  const failed = !needsPet && state.records.find(record => recordSummary(record).tone === 'error');
-  if (failed) return <>
+  if (!needsPet && failedId) return <>
     <h1>连接需要处理</h1>
-    <GlassButton flat onClick={() => openPage('connections', failed.id)}>查看连接</GlassButton>
+    <GlassButton flat onClick={() => openPage('connections', failedId)}>查看连接</GlassButton>
   </>;
   const allPaused = !first && state.records.every(record =>
     (record.connection?.saved === 'disabled' && record.connection.receiving === 'stopped') ||
@@ -148,6 +147,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
   const configurations = snapshot.configurations;
   const savedInvalid = configurations?.notice === 'saved-invalid';
   const readableConfigurations = savedInvalid ? null : configurations;
+  const failures = readableConfigurations?.records.filter(record => recordSummary(record).tone === 'error').map(record => record.id) ?? [];
   const configError = savedInvalid ? notices['saved-invalid'] : error || (configurations ? notices[configurations.notice] : '');
   return <div className="management-page"><main className="game-shell" data-reduced={preferences.reduced} data-native-chrome={bridge.nativeWindowControls}>
     <header className="game-topbar">
@@ -163,7 +163,8 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
     {modelReadFailed && <p className="app-alert" role="alert">有宠物模型无法读取，暂时用内置宠物显示。</p>}
     <div className="game-content">
       <CompanionScene pets={pets} page={page} preferences={preferences} action={action} replay={replay} modelUrl={selectedAsset?.source === 'imported' ? assetModels[selectedAsset.id] : undefined} animations={selectedAsset?.manifest.animations} modelUrls={assetModels} assetAnimations={assetAnimations} onClips={onClips}
-        emptyHome={<EmptyHome state={snapshot.configurations} readFailed={!!snapshot.error} openPage={openPage} />}>
+        failures={failures} openConnection={id => openPage('connections', id)}
+        emptyHome={<EmptyHome failedId={failures[0]} state={snapshot.configurations} readFailed={!!snapshot.error} openPage={openPage} />}>
         <PetsView visible={page === 'pets'} records={readableConfigurations?.records ?? null} assets={assets} importApi={petAssets} avatarUrls={assetAvatars} selectedAssetId={selectedAsset?.id ?? 'starter'} name={preferences.petName} clips={clips} action={action} busy={busy} error={error} reduced={preferences.reduced}
           onName={petName => change(() => bridge.updatePreferences({ petName }))} onSelectAsset={id => { setSelectedAssetId(id); void change(() => bridge.updatePreferences({ petAssetId: id })); }} onBind={(id, pet) => void change(() => bridge.configurations.bindPet(id, pet))}
           onOpenConnections={() => openPage('connections')}
@@ -181,7 +182,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
           }}
           onAction={value => { setAction(value); setReplay(previous => previous + 1); }} />
       </CompanionScene>
-      <ConnectionsView reviewId={reviewId} visible={page === 'connections'} state={readableConfigurations} sessions={snapshot.sessions} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
+      <ConnectionsView failures={failures} reviewId={reviewId} visible={page === 'connections'} state={readableConfigurations} sessions={snapshot.sessions} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
         bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
       <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error} onReadState={() => { setError(''); void store.retry(); }}
         onChange={(patch: PreferencePatch) => void change(() => bridge.updatePreferences(patch))} onLogin={enabled => void change(() => bridge.setLogin(enabled), true)}

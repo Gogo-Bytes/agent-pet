@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { SessionBubble, SessionState } from '@agent-pet/domain';
-import type { AgentConfiguration, ConfigurationsState, InstallationScan } from '../../shared/configurations.js';
+import { configurationOnline, type AgentConfiguration, type ConfigurationsState, type InstallationScan } from '../../shared/configurations.js';
 import type { PetAssetsState } from '../../shared/pet-assets.js';
 import { DetectedCliResult } from './DetectedCliResult.js';
 import { connectionSummary, findingSummary } from './connection-copy.js';
@@ -15,7 +15,7 @@ import { ClaudeConnectionControls, claudeConnectionSummary } from './ClaudeConne
 import { AntigravityConnectionControls, antigravityConnectionSummary } from './AntigravityConnectionControls.js';
 import type { DiscoveryActions } from './useDetectedSetup.js';
 import { RemoveConnectionDialog } from './RemoveConnectionDialog.js';
-import { activeSessionLabel, configurationSessions, petLabel, providerSubtitle } from './home-projection.js';
+import { activeSessionLabel, connectionLabels, onlineSessions, petLabel, providerSubtitle } from './home-projection.js';
 import './connections.css';
 const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', codex: 'command', claude: 'flower', antigravity: 'sparkles', opencode: 'code', gemini: 'sparkles', cursor: 'diagonal' };
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }
@@ -28,7 +28,7 @@ export function recordSummary(record: AgentConfiguration) {
   return connectionSummary(record.connection);
 }
 
-function Identity({ record, activity, onRename, busy, statusRef }: { activity: string; record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null> }) {
+function Identity({ record, label, activity, onRename, busy, statusRef }: { label: string; activity: string; record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null> }) {
   const [editing, setEditing] = useState(false);
   const summary = recordSummary(record);
   const [name, setName] = useState(record.name);
@@ -47,7 +47,7 @@ function Identity({ record, activity, onRename, busy, statusRef }: { activity: s
             if (event.key === 'Escape') { event.stopPropagation(); cancel(); }
           }} />
         <div className="cfg-inline-actions"><button type="button" className="cfg-name-cancel" disabled={busy} onClick={cancel}>取消</button><button className="cfg-name-save" disabled={busy || !name.trim()}>保存</button></div>
-      </form> : <div className="cfg-identity-name"><h2 tabIndex={-1}>{record.name}</h2><button ref={trigger} className="cfg-icon-button" aria-label="重命名" disabled={busy} onClick={() => { setName(record.name); setEditing(true); }}><Icon name="edit" size={15} /></button></div>}
+      </form> : <div className="cfg-identity-name"><h2 tabIndex={-1}>{label}</h2><button ref={trigger} className="cfg-icon-button" aria-label="重命名" disabled={busy} onClick={() => { setName(record.name); setEditing(true); }}><Icon name="edit" size={15} /></button></div>}
       <div className="cfg-identity-meta">
         {subtitle && <span className="cfg-provider-name">{subtitle}</span>}
         <h3 ref={statusRef} tabIndex={-1} className={`cfg-status-badge cfg-connection-${summary.tone}`}><span className="cfg-status-dot" aria-hidden="true" />{summary.title}</h3>
@@ -92,8 +92,8 @@ function UnreadResults({ results, acknowledge, statusRef }: {
   </section>;
 }
 
-export function ConnectionsView({ visible, reviewId, state, sessions, loading, assets, petName, bridge, run, busy, error }: {
-  visible: boolean; reviewId: string | undefined; state: ConfigurationsState | null; sessions: SessionState; loading: boolean; bridge: ManagementBridge;
+export function ConnectionsView({ visible, failures, reviewId, state, sessions, loading, assets, petName, bridge, run, busy, error }: {
+  visible: boolean; failures: string[]; reviewId: string | undefined; state: ConfigurationsState | null; sessions: SessionState; loading: boolean; bridge: ManagementBridge;
   assets: PetAssetsState; petName: string;
   run: (action: () => Promise<ConfigurationsState>) => Promise<boolean>; busy: boolean; error: string;
 }) {
@@ -115,8 +115,17 @@ export function ConnectionsView({ visible, reviewId, state, sessions, loading, a
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
   const removedFocus = useRef(false);
   const records = state?.records ?? [];
+  const names = connectionLabels(records);
+  const byConnection = new Map<string, Record<string, SessionState['sessions'][string]>>();
   const unread = new Map<string, SessionBubble[]>();
   if (visible && state) {
+    for (const [key, session] of Object.entries(sessions.sessions)) {
+      const id = state.sessionConfigurations[key];
+      if (!id) continue;
+      const group = byConnection.get(id) ?? {};
+      group[key] = session;
+      byConnection.set(id, group);
+    }
     for (const bubble of [...sessions.bubbles].reverse()) {
       const id = state.sessionConfigurations[bubble.sessionId];
       if (!id || !bubble.unread) continue;
@@ -140,6 +149,7 @@ export function ConnectionsView({ visible, reviewId, state, sessions, loading, a
   const binding = records.find(record => record.id === bindingId);
   const selectedRecord = records.find(record => record.id === selected);
   const recordsReady = !!state;
+  const onlineCount = records.filter(configurationOnline).length;
   const page = !recordsReady || (requestedPage === 'agent' && !selectedRecord) ? 'library' : requestedPage;
   const current = selectedRecord ?? (page === 'library' ? records[0] : undefined);
   useEffect(() => () => { folderRequest.current++; cancelCliScan(); }, []);
@@ -151,6 +161,11 @@ export function ConnectionsView({ visible, reviewId, state, sessions, loading, a
     setSelected(reviewId);
     setPage('agent');
   }, [visible, reviewId]);
+  useEffect(() => {
+    if (!visible || page !== 'agent') return;
+    main.current?.querySelector('.cfg-index [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+    main.current?.querySelector('.cfg-content-scroll')?.scrollTo(0, 0);
+  }, [visible, page, current?.id]);
   const previewRecordId = current && (current.connection?.preview || current.claude?.preview || current.codex?.preview || current.antigravity?.preview) ? current.id : null;
   useEffect(() => {
     // Narrow layouts hide the unselected detail, including a modal opened there before resizing.
@@ -216,14 +231,35 @@ export function ConnectionsView({ visible, reviewId, state, sessions, loading, a
     <article ref={main} className="cfg-menu">
       {folderError && !manual && <p className="cfg-notice" role="alert">{folderError}</p>}
       {browsing ? <>
-        <header className="cfg-library-head"><div><h1 tabIndex={-1}>连接</h1></div>{recordsReady && records.length > 0 && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy || picking} onClick={() => void chooseFolder()}><Icon name="plus" size={23} /></GlassButton></div>}</header>
+        <header className="cfg-library-head"><div className="cfg-overview">
+          <h1 tabIndex={-1}>连接</h1>
+          {records.length > 1 && <span>{onlineCount} / {records.length} 在线</span>}
+          {records.length > 1 && failures.length > 0 && <button className="cfg-issues" onClick={() => {
+            const index = failures.indexOf(current?.id ?? '');
+            setSelected(failures[(index + 1) % failures.length]!);
+            setPage('agent');
+          }}>{failures.length} 需处理<Icon name="right" size={14} /></button>}
+        </div>{recordsReady && records.length > 0 && <div className="cfg-add-actions"><button className="cfg-scan-button" disabled={busy} onClick={() => void detect()}><Icon name="scan" />自动扫描</button><GlassButton flat className="cfg-manual-button" aria-label="手动添加" disabled={busy || picking} onClick={() => void chooseFolder()}><Icon name="plus" size={23} /></GlassButton></div>}</header>
         <div className="cfg-library-body"><nav className="cfg-index" aria-label="已添加连接">{records.map(record => {
           const subtitle = providerSubtitle(record);
           const count = unread.get(record.id)?.length;
           const unreadLabel = count ? `${count} 条未读` : null;
           const itemSummary = recordSummary(record);
-          return <button key={record.id} data-config={record.id} aria-label={[record.name, subtitle, itemSummary.title, unreadLabel, labels[record.availability]].filter(Boolean).join('，')} aria-pressed={current?.id === record.id} onClick={() => { setSelected(record.id); setPage('agent'); }}>
-            <AgentMark record={record} /><span><strong>{record.name}</strong>{(subtitle || unreadLabel) && <small>{[unreadLabel, subtitle].filter(Boolean).join(' · ')}</small>}</span>{itemSummary.tone === 'error' || ['attention', 'unsupported'].includes(record.availability) ? <span className={`cfg-index-state ${record.availability === 'unchecked' ? 'cfg-unchecked' : ''}`}>{record.availability === 'unsupported' ? '未支持' : '需处理'}</span> : <span className={`cfg-index-dot tone-${itemSummary.tone}`} title={itemSummary.title} aria-hidden="true" />}
+          const label = names.get(record.id)!;
+          const activity = configurationOnline(record) ? activeSessionLabel(byConnection.get(record.id) ?? {}) : '';
+          const countOnline = record.connection?.observedSessions ?? record.codex?.observedSessions ?? record.antigravity?.observedSessions;
+          const detail = activity || (itemSummary.tone === 'online' && countOnline ? `${countOnline} 个会话` : itemSummary.title);
+          const needsAttention = itemSummary.tone === 'error' || record.availability === 'attention';
+          return <button key={record.id} data-config={record.id} aria-label={[label, subtitle, itemSummary.title, activity, unreadLabel, labels[record.availability]].filter(Boolean).join('，')} aria-pressed={current?.id === record.id} onClick={() => { setSelected(record.id); setPage('agent'); }}>
+            <AgentMark record={record} />
+            <span>
+              <strong>{label}</strong>
+              {itemSummary.tone !== 'error' && record.availability !== 'unsupported' && <small>{detail}</small>}
+              {(subtitle || unreadLabel) && <small>{[unreadLabel, subtitle].filter(Boolean).join(' · ')}</small>}
+            </span>
+            {needsAttention || record.availability === 'unsupported'
+              ? <span className="cfg-index-state">{record.availability === 'unsupported' ? '未支持' : '需处理'}</span>
+              : <span className={`cfg-index-dot tone-${itemSummary.tone}`} title={itemSummary.title} aria-hidden="true" />}
           </button>;
         })}</nav>
           <div className="cfg-content-scroll">{current ? (() => {
@@ -237,15 +273,24 @@ export function ConnectionsView({ visible, reviewId, state, sessions, loading, a
                     ? <button className="cfg-secondary" disabled={busy || current.connection.busy} onClick={() => void run(() => bridge.configurations.disable(current.id))}>{current.connection.receiving === 'unknown' ? '尝试暂停连接' : '暂停连接'}</button>
                     : null;
             const canChangeLocation = !(busy || picking || !!current.connection?.deployedPath || current.claude?.configured || (current.codex && !current.codex.canConfigure) || (current.antigravity && !current.antigravity.canConfigure) || current.id === 'legacy-pi');
-            const activity = visible && state ? activeSessionLabel(configurationSessions(state, sessions, current.id)) : '';
+            const group = byConnection.get(current.id) ?? {};
+            const activity = activeSessionLabel(group);
+            const live = configurationOnline(current) ? onlineSessions(group, sessions.bubbles) : [];
             const results = unread.get(current.id);
-            const identityNode = <Identity record={current} activity={activity} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />;
+            const displayRecord = { ...current, name: names.get(current.id)! };
+            const identityNode = <Identity label={displayRecord.name} record={current} activity={activity} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />;
             return <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
               <div className="cfg-card cfg-hero-card">
-                <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={current} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
+                <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
               </div>
               {results && bridge.acknowledgeResult && <UnreadResults results={results}
                 acknowledge={bridge.acknowledgeResult} statusRef={statusHeadingRef} />}
+              {live.length > 0 && <section className="cfg-card cfg-sessions" aria-label="在线会话">
+                <h3>在线会话</h3>
+                {live.map(session => <div key={session.id} className="cfg-card-row">
+                  <strong>{session.name}</strong><span>{session.status}</span>
+                </div>)}
+              </section>}
               <div className="cfg-card cfg-info-card">
                 {(current.availability !== 'unsupported' || current.pet) && (
                   <section className="cfg-card-row" aria-label="宠物绑定">
@@ -324,7 +369,7 @@ export function ConnectionsView({ visible, reviewId, state, sessions, loading, a
       </>}
     </article>
     {binding && visible && (
-      <Modal size="sm" icon="pet" title={`给「${binding.name}」选宠物`} closeLabel="关闭绑定窗口"
+      <Modal size="sm" icon="pet" title={`给「${names.get(binding.id)}」选宠物`} closeLabel="关闭绑定窗口"
         closeDisabled={busy} onClose={() => { if (!busy) setBindingId(null); }}>
         <div className="pet-agent-options">{assets.records.map(asset => {
           const selected = binding.pet?.assetId === asset.id ? binding.pet : null;
@@ -339,7 +384,7 @@ export function ConnectionsView({ visible, reviewId, state, sessions, loading, a
         {error && <p className="ap-modal-alert" role="alert">{error}</p>}
       </Modal>
     )}
-    {removing && visible && <RemoveConnectionDialog record={removing} busy={busy} error={error} onClose={() => setRemovalId(null)} onRemove={() => void run(() => bridge.configurations.remove(removing.id)).then(removed => { if (removed) { removedFocus.current = true; setRemovalId(null); setSelected(null); setPage('library'); } })} />}
+    {removing && visible && <RemoveConnectionDialog record={{ ...removing, name: names.get(removing.id)! }} busy={busy} error={error} onClose={() => setRemovalId(null)} onRemove={() => void run(() => bridge.configurations.remove(removing.id)).then(removed => { if (removed) { removedFocus.current = true; setRemovalId(null); setSelected(null); setPage('library'); } })} />}
     {manual && visible && <ManualConnectionDialog {...manual} records={records} bridge={bridge} run={run} busy={busy || picking} error={folderError || error} onChoose={() => void chooseFolder(manual.existing)} onClose={() => setManual(null)} onSelect={id => { setManual(null); setSelected(id); setPage('agent'); }} />}
   </section>;
 }

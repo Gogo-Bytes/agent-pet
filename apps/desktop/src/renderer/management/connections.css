@@ -236,3 +236,18 @@
 @media(forced-colors:active){.cfg-file-path{background:Canvas;color:CanvasText;border-color:CanvasText}.cfg-radar{background:Canvas;border-color:CanvasText}.cfg-radar-core{background:Canvas;color:CanvasText;border-color:CanvasText}}
 
 @media(max-height:560px){.cfg-scan-stage{min-height:230px;gap:9px}.cfg-radar{width:96px;height:96px;margin-bottom:3px}.cfg-scan-stage p{margin:0;font-size:11px}.cfg-scan-stage h1{font-size:16px}.cfg-scan-stage .cfg-secondary{min-height:38px;padding:8px 14px}}
+
+.cfg-overview{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cfg-overview>span{font-size:13px;color:var(--menu-muted);font-variant-numeric:tabular-nums}
+.cfg-overview .cfg-issues{display:flex;align-items:center;gap:3px;padding:6px 10px;min-height:32px;border-radius:18px;background:#f6e3eb;color:#913b5a;font-size:12px;font-weight:650}
+.cfg-issues:hover{background:#f1d6e0}
+.cfg-sessions{padding:16px 22px 6px;max-height:224px;overflow-y:auto;scrollbar-width:thin}
+.cfg-sessions h3{font-size:12px;margin:0;color:var(--menu-muted)}
+.cfg-sessions .cfg-card-row{font-size:13px;padding:11px 0}
+.cfg-sessions strong{overflow-wrap:anywhere;font-weight:600}
+.cfg-sessions span{color:#6653b4;flex:none}
+@media(max-width:700px){
+  .cfg-overview{gap:6px 10px}
+  .cfg-overview>span{font-size:12px}
+  .cfg-library-head:has(.cfg-issues){flex-wrap:wrap}
+}

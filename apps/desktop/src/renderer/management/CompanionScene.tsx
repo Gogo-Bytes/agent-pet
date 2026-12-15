@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Icon } from './components/icons.js';
-import { GlassButton } from '../shared/ui/Glass.js';
+import { GlassAction, GlassToolbar } from '../shared/ui/Glass.js';
 import { HomeScene, PetPreviewScene, type HomePet } from './ManagementScenes.js';
 export type { HomePet } from './ManagementScenes.js';
 import { PetSceneBoundary } from '../shared/PetSceneBoundary.js';
@@ -11,7 +11,8 @@ import type { PetAnimations } from '@agent-pet/pet-runtime';
 import './scene.css';
 
 /** Home and pet audition share one persistent Canvas and the same configuration projection. */
-export function CompanionScene({ pets, page, preferences, action, replay, modelUrl, animations, modelUrls, assetAnimations, onClips, emptyHome, children }: {
+export function CompanionScene({ pets, page, preferences, action, replay, modelUrl, animations, modelUrls, assetAnimations, onClips, emptyHome, children, failures, openConnection }: {
+  failures: string[]; openConnection: (id: string) => void;
   pets: HomePet[]; page: string; preferences: Preferences; action: string; replay: number; modelUrl?: string | undefined; animations?: PetAnimations | undefined; modelUrls?: Record<string, string> | undefined; assetAnimations?: Record<string, PetAnimations> | undefined;
   onClips: (clips: string[]) => void; emptyHome: ReactNode; children: ReactNode;
 }) {
@@ -25,6 +26,7 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
   const [loading, setLoading] = useState(true);
   const surface = useRef<HTMLElement>(null);
   const active = pets.find(pet => pet.id === focused);
+  const multiple = pets.length > 1;
   const visible = page === 'home' || page === 'pets';
   const editing = page === 'pets';
   const reduced = preferences.reduced || systemReduced;
@@ -37,6 +39,9 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
     return () => { document.removeEventListener('visibilitychange', visibility); media.removeEventListener('change', update); };
   }, []);
   useEffect(() => { if (!visible || editing || !pets.some(pet => pet.id === focused)) setSelection(null); }, [visible, editing, focused, pets]);
+  useEffect(() => {
+    if (multiple && focused) surface.current?.querySelector('[data-focus-id][aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [multiple, focused]);
   useEffect(() => {
     if (!visible || editing || !focused) return;
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); setSelection(null); surface.current?.querySelector<HTMLButtonElement>(`[data-focus-id="${focused}"]`)?.focus({ preventScroll: true }); } };
@@ -61,9 +66,18 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
       {page === 'home' && !pets.length && <div className="home-scene-empty">{emptyHome}</div>}
     </PetSceneBoundary>
     {editing ? children : <>
-      {active && <><div className="pet-identity home-focus-info" role="status"><span className="identity-agent">{active.agent}</span><h1>{active.name}</h1><span className="identity-status">{active.status}</span><small>{active.configuration}</small></div>
-        <GlassButton className="home-overview" onClick={() => overview(true)}><Icon name="left" />返回全景</GlassButton></>}
-      {!!pets.length && <div className="scene-keyboard" aria-label="选择在线宠物">{pets.map(pet => <button key={pet.id} data-focus-id={pet.id} aria-pressed={focused === pet.id}
+      {active && <div className="pet-identity home-focus-info" role="status"><span className="identity-agent">{active.agent}</span><h1>{active.name}</h1><span className="identity-status">{active.status}</span><small>{active.configuration}</small></div>}
+      {!!pets.length && (active || failures.length > 0) && <GlassToolbar className="home-overview" aria-label="连接操作">
+        {active && <GlassAction onClick={() => overview(true)}><Icon name="left" />返回全景</GlassAction>}
+        {active && <GlassAction onClick={() => openConnection(active.id)}>查看连接</GlassAction>}
+        {failures.length > 0 && <GlassAction className="home-attention" onClick={() => openConnection(failures[0]!)}><Icon name="alert" />{failures.length} 需处理</GlassAction>}
+      </GlassToolbar>}
+      {multiple ? <GlassToolbar className="home-switcher" aria-label="选择在线宠物">
+        {pets.map(pet => <GlassAction key={pet.id} data-focus-id={pet.id} aria-pressed={focused === pet.id}
+          aria-label={`聚焦 ${pet.agent} 的${pet.name}（${pet.configuration}），${pet.status}`} onClick={() => select(pet.id)}>
+          <strong>{pet.configuration}</strong><small>{pet.status}</small>
+        </GlassAction>)}
+      </GlassToolbar> : pets.length === 1 && <div className="scene-keyboard">{pets.map(pet => <button key={pet.id} data-focus-id={pet.id} aria-pressed={focused === pet.id}
         aria-label={`聚焦 ${pet.agent} 的${pet.name}（${pet.configuration}）`} onClick={() => select(pet.id)}>{pet.agent} · {pet.configuration}</button>)}</div>}
       {!!pets.length && !active && loading && <p role="status">正在加载宠物…</p>}
     </>}

@@ -29,7 +29,7 @@ export function DeploymentControls({ record, api, run, busy, visible = true, sta
     });
     return () => cancelAnimationFrame(frame);
   }, [previewId, visible, disabled]);
-  const resumeLabel = state?.saved === 'disabled' ? '继续连接' : '重新连接';
+  const resumeLabel = state?.status === 'failed' ? '重试连接' : state?.saved === 'disabled' ? '继续连接' : '重新连接';
   const routineNotice = !state || ['none', 'resume-required', 'disabled', 'stopped'].includes(state.notice);
   const quiet = summary.tone === 'online' && routineNotice && !state?.canResume && !state?.canConfigure && !preview;
   return <div className="cfg-deployment">

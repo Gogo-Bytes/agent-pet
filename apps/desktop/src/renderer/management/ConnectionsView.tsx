@@ -21,9 +21,16 @@ const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', code
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }
 const labels = { available: '位置可用', unchecked: '未检查', attention: '需要处理', unsupported: '暂不支持' };
 
+export function recordSummary(record: AgentConfiguration) {
+  if (record.provider === 'antigravity') return antigravityConnectionSummary(record.antigravity);
+  if (record.provider === 'codex') return codexConnectionSummary(record.codex);
+  if (record.provider === 'claude') return claudeConnectionSummary(record.claude);
+  return connectionSummary(record.connection);
+}
+
 function Identity({ record, activity, onRename, busy, statusRef }: { activity: string; record: AgentConfiguration; onRename: (name: string) => Promise<boolean>; busy: boolean; statusRef: RefObject<HTMLHeadingElement | null> }) {
   const [editing, setEditing] = useState(false);
-  const summary = record.provider === 'antigravity' ? antigravityConnectionSummary(record.antigravity) : record.provider === 'codex' ? codexConnectionSummary(record.codex) : record.provider === 'claude' ? claudeConnectionSummary(record.claude) : connectionSummary(record.connection);
+  const summary = recordSummary(record);
   const [name, setName] = useState(record.name);
   const subtitle = providerSubtitle(record);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -85,8 +92,8 @@ function UnreadResults({ results, acknowledge, statusRef }: {
   </section>;
 }
 
-export function ConnectionsView({ visible, state, sessions, loading, assets, petName, bridge, run, busy, error }: {
-  visible: boolean; state: ConfigurationsState | null; sessions: SessionState; loading: boolean; bridge: ManagementBridge;
+export function ConnectionsView({ visible, reviewId, state, sessions, loading, assets, petName, bridge, run, busy, error }: {
+  visible: boolean; reviewId: string | undefined; state: ConfigurationsState | null; sessions: SessionState; loading: boolean; bridge: ManagementBridge;
   assets: PetAssetsState; petName: string;
   run: (action: () => Promise<ConfigurationsState>) => Promise<boolean>; busy: boolean; error: string;
 }) {
@@ -137,6 +144,13 @@ export function ConnectionsView({ visible, state, sessions, loading, assets, pet
   const current = selectedRecord ?? (page === 'library' ? records[0] : undefined);
   useEffect(() => () => { folderRequest.current++; cancelCliScan(); }, []);
   useEffect(() => { if (!visible || !recordsReady) { folderRequest.current++; setPicking(false); setFolderError(''); setManual(null); setRemovalId(null); setBindingId(null); } }, [visible, recordsReady]);
+  useEffect(() => {
+    if (!visible || !reviewId) return;
+    cancelCliScan();
+    setScanning(false);
+    setSelected(reviewId);
+    setPage('agent');
+  }, [visible, reviewId]);
   const previewRecordId = current && (current.connection?.preview || current.claude?.preview || current.codex?.preview || current.antigravity?.preview) ? current.id : null;
   useEffect(() => {
     // Narrow layouts hide the unselected detail, including a modal opened there before resizing.
@@ -207,9 +221,9 @@ export function ConnectionsView({ visible, state, sessions, loading, assets, pet
           const subtitle = providerSubtitle(record);
           const count = unread.get(record.id)?.length;
           const unreadLabel = count ? `${count} 条未读` : null;
-          const itemSummary = record.provider === 'antigravity' ? antigravityConnectionSummary(record.antigravity) : record.provider === 'codex' ? codexConnectionSummary(record.codex) : record.provider === 'claude' ? claudeConnectionSummary(record.claude) : connectionSummary(record.connection);
+          const itemSummary = recordSummary(record);
           return <button key={record.id} data-config={record.id} aria-label={[record.name, subtitle, itemSummary.title, unreadLabel, labels[record.availability]].filter(Boolean).join('，')} aria-pressed={current?.id === record.id} onClick={() => { setSelected(record.id); setPage('agent'); }}>
-            <AgentMark record={record} /><span><strong>{record.name}</strong>{(subtitle || unreadLabel) && <small>{[unreadLabel, subtitle].filter(Boolean).join(' · ')}</small>}</span>{['attention', 'unsupported'].includes(record.availability) ? <span className={`cfg-index-state ${record.availability === 'unchecked' ? 'cfg-unchecked' : ''}`}>{record.availability === 'unsupported' ? '未支持' : '需处理'}</span> : <span className={`cfg-index-dot tone-${itemSummary.tone}`} title={itemSummary.title} aria-hidden="true" />}
+            <AgentMark record={record} /><span><strong>{record.name}</strong>{(subtitle || unreadLabel) && <small>{[unreadLabel, subtitle].filter(Boolean).join(' · ')}</small>}</span>{itemSummary.tone === 'error' || ['attention', 'unsupported'].includes(record.availability) ? <span className={`cfg-index-state ${record.availability === 'unchecked' ? 'cfg-unchecked' : ''}`}>{record.availability === 'unsupported' ? '未支持' : '需处理'}</span> : <span className={`cfg-index-dot tone-${itemSummary.tone}`} title={itemSummary.title} aria-hidden="true" />}
           </button>;
         })}</nav>
           <div className="cfg-content-scroll">{current ? (() => {

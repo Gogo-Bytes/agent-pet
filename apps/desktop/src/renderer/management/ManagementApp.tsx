@@ -4,7 +4,7 @@ import { configurationOnline, type ConfigurationsState } from '../../shared/conf
 import { createManagementStore, type ManagementBridge } from './management-store.js';
 import { CompanionScene } from './CompanionScene.js';
 import { PetsView } from './PetsView.js';
-import { ConnectionsView } from './ConnectionsView.js';
+import { ConnectionsView, recordSummary } from './ConnectionsView.js';
 import { SettingsView } from './SettingsView.js';
 import { Icon } from './components/icons.js';
 import { GlassButton } from '../shared/ui/Glass.js';
@@ -25,11 +25,16 @@ const notices: Record<ConfigurationsState['notice'], string> = {
 };
 type Page = (typeof pages)[number][0];
 
-function EmptyHome({ state, readFailed, openPage }: { state: ConfigurationsState | null; readFailed: boolean; openPage: (page: Page) => void }) {
+function EmptyHome({ state, readFailed, openPage }: { state: ConfigurationsState | null; readFailed: boolean; openPage: (page: Page, reviewId?: string) => void }) {
   if (!state) return readFailed ? null : <p role="status">正在读取连接…</p>;
   if (state.notice === 'saved-invalid') return <p role="alert">{notices['saved-invalid']}</p>;
   const first = state.records.length === 0;
   const needsPet = state.records.some(record => configurationOnline(record) && !record.pet);
+  const failed = !needsPet && state.records.find(record => recordSummary(record).tone === 'error');
+  if (failed) return <>
+    <h1>连接需要处理</h1>
+    <GlassButton flat onClick={() => openPage('connections', failed.id)}>查看连接</GlassButton>
+  </>;
   const allPaused = !first && state.records.every(record =>
     (record.connection?.saved === 'disabled' && record.connection.receiving === 'stopped') ||
     record.claude?.status === 'disabled' ||
@@ -47,6 +52,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
   const petAssets = useMemo(() => bridge.petAssets ?? { getState: async () => ({ version: 1 as const, records: [] }), getModel: async () => null, getAvatar: async () => null, choose: async () => ({ ok: false as const, reason: 'not-supported' }), confirm: async () => ({ version: 1 as const, records: [] }), remove: async () => ({ version: 1 as const, records: [] }), cancel: async () => {}, subscribe: () => () => {} }, [bridge]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [page, setPage] = useState<Page>('home');
+  const [reviewId, setReviewId] = useState<string>();
   const [error, setError] = useState('');
   const [windowError, setWindowError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -138,7 +144,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
   async function change(work: () => Promise<ManagementState | ConfigurationsState>, login = false): Promise<boolean> {
     return !(await changeError(work, login));
   }
-  function openPage(next: Page) { setError(''); setPage(next); }
+  function openPage(next: Page, id?: string) { setError(''); setReviewId(id); setPage(next); }
   const configurations = snapshot.configurations;
   const savedInvalid = configurations?.notice === 'saved-invalid';
   const readableConfigurations = savedInvalid ? null : configurations;
@@ -175,7 +181,7 @@ export function ManagementApp({ bridge = window.management }: { bridge?: Managem
           }}
           onAction={value => { setAction(value); setReplay(previous => previous + 1); }} />
       </CompanionScene>
-      <ConnectionsView visible={page === 'connections'} state={readableConfigurations} sessions={snapshot.sessions} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
+      <ConnectionsView reviewId={reviewId} visible={page === 'connections'} state={readableConfigurations} sessions={snapshot.sessions} loading={!configurations && !snapshot.error} assets={assets} petName={preferences.petName}
         bridge={bridge} run={change} busy={busy || !!configurations?.busy} error={configError} />
       <SettingsView visible={page === 'settings'} state={snapshot.state} busy={busy} error={error} onReadState={() => { setError(''); void store.retry(); }}
         onChange={(patch: PreferencePatch) => void change(() => bridge.updatePreferences(patch))} onLogin={enabled => void change(() => bridge.setLogin(enabled), true)}

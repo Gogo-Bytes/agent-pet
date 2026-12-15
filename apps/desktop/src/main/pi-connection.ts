@@ -239,10 +239,15 @@ export class PiConnection {
   resume(): Promise<PiConnectionState> {
     return this.run(async () => {
       if (!this.state.canResume || !this.saved || !this.runtime || !this.owned) return;
+      const refuse = (notice: PiConnectionState['notice']) => {
+        this.state.status = 'failed';
+        this.state.notice = notice;
+      };
       try {
         // Revalidate the owned extension before recreating a lost temporary
         // directory. The endpoint and credential embedded in it stay unchanged.
-        if (!await this.owned.deployment.matches(this.owned.receipt) || this.closed) throw new Error();
+        if (!await this.owned.deployment.matches(this.owned.receipt)) return refuse('resume-extension');
+        if (this.closed) return;
         let now;
         try { now = await lstat(this.runtime.path); }
         catch (error) {
@@ -252,16 +257,17 @@ export class PiConnection {
           if (!now.isDirectory() || (now.mode & 0o7777) !== 0o700 || now.uid !== process.getuid?.()) throw new Error();
           this.runtime.stat = saveStat(now);
         }
-        if (!now.isDirectory() || !samePersistedIdentity(this.runtime.stat, now, this.runtime.path) ||
-            (now.mode & 0o7777) !== 0o700 || now.uid !== process.getuid?.()) throw new Error();
+        if (!now.isDirectory() || now.uid !== process.getuid?.()) return refuse('resume-refused');
+        if ((now.mode & 0o7777) !== 0o700) return refuse('resume-permissions');
+        if (!samePersistedIdentity(this.runtime.stat, now, this.runtime.path)) return refuse('resume-refused');
         const current = saveStat(now);
-        try { await lstat(this.saved.config.endpoint); throw new Error('Existing socket'); }
+        try { await lstat(this.saved.config.endpoint); return refuse('resume-occupied'); }
         catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
         const runtime = withVolumeIdentity(this.runtime.path, current);
         if (!sameIdentity(current, await lstat(this.runtime.path))) throw new Error();
         this.runtime.stat = current;
         this.saved = { ...this.saved, runtime, ownership: this.owned.deployment.exportOwnership(this.owned.receipt) };
-      } catch { this.state.status = 'failed'; this.state.notice = 'resume-refused'; return; }
+      } catch { return refuse('resume-refused'); }
       if (!this.persist(false) || this.closed) return;
       await this.startAdapter(this.saved.config, true);
     });

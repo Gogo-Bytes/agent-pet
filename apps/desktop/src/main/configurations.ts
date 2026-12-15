@@ -153,7 +153,7 @@ export class Configurations {
         if (claude.status === 'failed' || checked === false || claude.notice === 'hooks-disabled' || claude.notice === 'saved-invalid') availability = 'attention';
         else if (checked || (claude.mode === 'normal-start' && (claude.status === 'waiting' || claude.status === 'observing'))) availability = 'available';
       } else if (entry.metadata.provider !== 'pi') availability = 'unsupported';
-      else if (connection?.saved === 'invalid' || entry.inspection?.findings.length) availability = 'attention';
+      else if (connection?.saved === 'invalid' || connection?.notice === 'resume-extension' || entry.inspection?.findings.length) availability = 'attention';
       else if (entry.inspection) availability = 'available';
       return { ...structuredClone(entry.metadata), ...(entry.connectionCue ? { connectionCue: entry.connectionCue } : {}),
         inspection: structuredClone(entry.inspection), connection, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}), ...(antigravity ? { antigravity } : {}), availability };
@@ -336,7 +336,16 @@ export class Configurations {
   }
   cancel(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.invalidate()); }
   confirm(id: string, planId: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.confirm(planId)); }
-  resume(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.resume()); }
+  resume(id: string): Promise<ConfigurationsState> {
+    return this.operation(id, async connection => {
+      if (!(connection instanceof PiConnection)) return connection.resume();
+      const result = await connection.resume();
+      if (result.receiving !== 'active' || result.notice === 'busy') return;
+      const entry = this.entry(id);
+      // Verifying the owned file proves the target exists, not that all preflight checks passed.
+      if (entry?.connection === connection && entry.inspection?.findings.includes('missing-target')) entry.inspection = null;
+    });
+  }
   disable(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.disable()); }
   async remove(id: string): Promise<ConfigurationsState> {
     if (!this.available()) return this.result(this.blockedNotice());

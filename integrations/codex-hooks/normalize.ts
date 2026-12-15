@@ -6,6 +6,7 @@ export type CodexHookFact = Identity & (
   | { kind: 'session-started'; source: 'startup' | 'resume' | 'clear' | 'compact' | 'fork' }
   | { kind: 'session-ended' }
   | { kind: 'turn-submitted' | 'turn-interrupted'; turnId: string }
+  | { kind: 'model-request'; turnId: string; requestId: string; attempt: number; phase: 'started' | 'completed' | 'failed' | 'cancelled' }
   | { kind: 'tool-requested' | 'tool-returned'; turnId: string; toolCallId: string; activity: CodexToolActivity }
   | { kind: 'approval-check'; turnId: string; activity: CodexToolActivity }
   | { kind: 'stop-requested'; turnId: string; alreadyContinued: boolean }
@@ -15,7 +16,7 @@ export type CodexHookResult =
   | { status: 'accepted'; fact: CodexHookFact }
   | { status: 'ignored'; reason: 'event' }
   | { status: 'invalid'; reason: 'size' | 'json' | 'shape' | 'identity' | 'fields' };
-const events = new Set(['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'Interrupt',
+const events = new Set(['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'Interrupt', 'PreModelRequest', 'PostModelRequest',
   'PreToolUse', 'PostToolUse', 'PermissionRequest', 'Stop', 'PreCompact', 'PostCompact']);
 const invalidFields = { status: 'invalid', reason: 'fields' } as const;
 function identifier(value: unknown): value is string {
@@ -60,6 +61,15 @@ export function normalizeCodexHook(input: string): CodexHookResult {
   if (!identifier(value.turn_id)) return { status: 'invalid', reason: 'identity' };
   const turn = { ...base, turnId: value.turn_id };
   switch (value.hook_event_name) {
+    case 'PreModelRequest':
+    case 'PostModelRequest': {
+      if (value.kind !== 'sampling' || !identifier(value.request_id) || typeof value.attempt_number !== 'number' ||
+          !Number.isSafeInteger(value.attempt_number) || value.attempt_number < 1) return invalidFields;
+      const request = { ...turn, kind: 'model-request' as const, requestId: value.request_id, attempt: value.attempt_number };
+      if (value.hook_event_name === 'PreModelRequest') return accepted({ ...request, phase: 'started' });
+      if (value.status !== 'completed' && value.status !== 'failed' && value.status !== 'cancelled') return invalidFields;
+      return accepted({ ...request, phase: value.status });
+    }
     case 'UserPromptSubmit': return accepted({ ...turn, kind: 'turn-submitted' });
     case 'Interrupt': return accepted({ ...turn, kind: 'turn-interrupted' });
     case 'PreToolUse':

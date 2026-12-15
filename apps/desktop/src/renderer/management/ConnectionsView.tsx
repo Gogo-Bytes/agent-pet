@@ -15,7 +15,7 @@ import { ClaudeConnectionControls, claudeConnectionSummary } from './ClaudeConne
 import { AntigravityConnectionControls, antigravityConnectionSummary } from './AntigravityConnectionControls.js';
 import type { DiscoveryActions } from './useDetectedSetup.js';
 import { RemoveConnectionDialog } from './RemoveConnectionDialog.js';
-import { activeSessionLabel, connectionLabels, onlineSessions, petLabel, providerSubtitle } from './home-projection.js';
+import { activeSessionLabel, connectionLabels, lastSession, onlineSessions, petLabel, providerSubtitle } from './home-projection.js';
 import { taskKinds, type ConnectionTasks, type TaskKind } from './connection-tasks.js';
 import './connections.css';
 
@@ -72,8 +72,7 @@ const recovery: Record<TaskFailure, string> = {
 };
 
 function ClaudeFeedback({ sessions }: { sessions: SessionState['sessions'] }) {
-  const latest = Object.values(sessions).reduce<SessionState['sessions'][string] | undefined>(
-    (last, session) => !last || session.observedAt >= last.observedAt ? session : last, undefined);
+  const latest = lastSession(sessions);
   if (!latest || latest.connected !== false || latest.status === 'error') return null;
   return <details className="cfg-feedback">
     <summary>上次会话 · {latest.workId ? '已收到任务反馈' : '未确认任务执行'}</summary>
@@ -311,7 +310,7 @@ export function ConnectionsView({ visible, tasks, failures, reviewId, state, ses
             const identityNode = <Identity label={displayRecord.name} record={current} activity={activity} statusRef={statusHeadingRef} busy={busy} onRename={name => run(() => bridge.configurations.rename(current.id, name))} />;
             return <section className="cfg-detail" key={current.id}><button className="cfg-text-button cfg-mobile-back" onClick={() => setPage('library')}><Icon name="left" />我的连接</button>
               <div className="cfg-card cfg-hero-card">
-                <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
+                <section className="cfg-receiving" aria-label="连接状态">{current.provider === 'antigravity' ? <AntigravityConnectionControls identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'codex' ? <CodexConnectionControls latest={lastSession(group)} identity={identityNode} pauseAction={pauseAction} onScan={() => void detect(current.id)} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : current.provider === 'claude' ? <ClaudeConnectionControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} /> : <DeploymentControls identity={identityNode} pauseAction={pauseAction} statusHeadingRef={statusHeadingRef} visible={visible} record={displayRecord} api={bridge.configurations} run={run} busy={busy} error={error} />}</section>
               </div>
               {current.claude?.scope === 'task-events' && current.claude.status === 'waiting' &&
                 <ClaudeFeedback key={current.id} sessions={group} />}

@@ -6,6 +6,8 @@
 
 [产品标准](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为)规定宠物动作的含义。下表只回答「当前接入拿得到什么事实」，不是桌面效果的实机验收。Claude 指已启用任务事件的连接，不含旧的仅在线连接；Codex 指 standalone CLI，不含桌面程序。
 
+下表保留 Codex 0.163.0 的证据范围。新增的[模型请求观察](../integrations/codex-hooks/README.md#model-requests)在根会话采样期间提供工作中状态。单次请求返回、失败或取消只更新会话反馈，不生成整轮未读。详见[请求和整轮结果的区别](CODEX-ERROR-FEEDBACK-LIMIT.md#模型请求与整轮结果)。
+
 | 标准行为 | pi 0.85.1 TUI | Claude Code npm 2.1.301 | Codex CLI 0.163.0 |
 | --- | --- | --- | --- |
 | 工作中 | `agent_start` 到整批 `agent_settled`；中间的工具返回不是整轮结束 | 无可靠起止；提交可被拒绝 | 无可靠起止；普通 hooks 不投递内部的 `TurnStarted` |

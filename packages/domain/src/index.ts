@@ -19,6 +19,8 @@ export type SessionObservation = {
   provider: Provider;
   configurationId?: string;
   status: SessionStatus;
+  /** Last model request only. Never a whole-task terminal state. */
+  requestOutcome?: 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'unconfirmed';
   failure?: TaskFailure;
   agentName?: string;
   projectName?: string;

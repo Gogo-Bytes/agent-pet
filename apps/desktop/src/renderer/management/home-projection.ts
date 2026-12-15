@@ -37,6 +37,16 @@ export function connectionLabels(records: AgentConfiguration[]) {
   return distinctLabels(records);
 }
 
+export const requestLabels = {
+  completed: '模型请求已返回', failed: '模型请求失败', cancelled: '模型请求已取消',
+  interrupted: '本轮已中断', unconfirmed: '请求结果未确认',
+};
+
+export function lastSession(records: SessionState['sessions']) {
+  return Object.values(records).reduce<SessionState['sessions'][string] | undefined>(
+    (last, session) => !last || session.observedAt >= last.observedAt ? session : last, undefined);
+}
+
 export function onlineSessions(records: SessionState['sessions'], bubbles: SessionState['bubbles']) {
   const live = Object.values(records).filter(record => record.connected !== false && record.status !== 'offline');
   const names = live.map(record => ({ id: record.sessionId, name: record.agentName?.trim() || record.projectName?.trim() || '会话' }));
@@ -47,7 +57,8 @@ export function onlineSessions(records: SessionState['sessions'], bubbles: Sessi
   }).map(bubble => [bubble.sessionId, bubble.name])));
   return live.map(record => {
     const behavior = sessionActivity(record);
-    const status = behavior === 'waiting_input' ? '等你处理' : behavior === 'working' ? '工作中' : '在线';
+    const status = behavior === 'waiting_input' ? '等你处理' : behavior === 'working' ? '工作中' :
+      record.requestOutcome ? requestLabels[record.requestOutcome] : '在线';
     return { id: record.sessionId, name: labels.get(record.sessionId)!, status, behavior };
   });
 }

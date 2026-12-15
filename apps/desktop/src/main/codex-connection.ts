@@ -5,9 +5,9 @@ import type { SessionObservation } from '@agent-pet/domain';
 import type { CodexConnectionState } from '../shared/codex-connection.js';
 import { CodexNormalObserver } from './codex-normal-observer.js';
 import { CodexRegistrationStore } from './codex-registration-store.js';
-import { inspectCodexExecutable, inspectCodexHostExecutable, resolveCodexHostExecutable } from './codex-executable.js';
+import { codexRelease, inspectCodexExecutable, inspectCodexHostExecutable, resolveCodexHostExecutable } from './codex-executable.js';
 import { desktopExecutable, eventsForCodexHost, verifyDesktopSignature } from '../../../../integrations/codex-hooks/desktop-signature.js';
-import { createCodexNormalHookDocument } from '../../../../integrations/codex-hooks/hook-source.js';
+import { createCodexNormalHookDocument, requestHookEvents } from '../../../../integrations/codex-hooks/hook-source.js';
 import { prepareCodexUserHook, revalidateCodexUserHook, applyCodexUserHook, inspectCodexUserHook, withdrawCodexUserHook, type CodexHookPlan } from './codex-user-hook.js';
 export interface CodexConnectionOptions {
   directory: string; configurationId: string; targetDirectory: string;
@@ -25,6 +25,7 @@ export class CodexConnection {
   private readonly runtimeDirectory: string;
   private readonly listeners = new Set<() => void>();
   private shared = false;
+  private legacyHooks = false;
   private discover: (() => Promise<string | null>) | undefined;
   private plan: ({ id: string; cli: string; executable: string } & ({ source: string; hook: CodexHookPlan } | { previous: string; previousCli?: string })) | undefined;
   private status: CodexConnectionState['status'] = 'not-configured';
@@ -39,6 +40,7 @@ export class CodexConnection {
   private loadRegistration(recheckDirectory = false): void {
     const saved = this.store.read(recheckDirectory);
     this.configured = !!saved;
+    this.legacyHooks = saved?.ownership.schemaVersion === 1;
     if (this.store.error) {
       this.status = 'failed';
       this.notice = this.store.error;
@@ -69,20 +71,30 @@ export class CodexConnection {
       preview: this.plan && 'previous' in this.plan ? { id: this.plan.id, cli: this.plan.cli, executable: this.plan.executable,
         previous: [...new Set([this.plan.previousCli ?? this.plan.previous, this.plan.previous])], path: hooksPath, exists: true,
         canApply: true, events: [], addition: null } : this.plan ? { id: this.plan.id, cli: this.plan.cli, hooksDisabled: !!this.plan.hook.hooksDisabled, executable: this.plan.executable, path: this.plan.hook.path,
-        exists: this.plan.hook.exists, canApply: this.plan.hook.canApply, events: [...eventsForCodexHost(this.plan.executable)], addition: this.plan.hook.addition } : null };
+        exists: this.plan.hook.exists, canApply: this.plan.hook.canApply, events: [...this.events(this.plan.executable)], addition: this.plan.hook.addition } : null };
   }
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private emit() { this.revision++; for (const listener of this.listeners) listener(); return this.snapshot(); }
   invalidate() { ++this.generation; this.plan = undefined; return this.emit(); }
+  private events(executable: string) {
+    // Keep the exact reviewed profile on restore and rebind. Older hosts can
+    // still connect, but lack the attempt identity introduced in 0.171.
+    const release = codexRelease(executable);
+    if (release && !this.legacyHooks) {
+      const [major, minor] = release.version.split('.').map(Number);
+      if (major! > 0 || minor! >= 171) return requestHookEvents;
+    }
+    return eventsForCodexHost(executable);
+  }
   private document(executable: string) { return createCodexNormalHookDocument(this.options.nodeExecutable, join(this.runtimeDirectory, 'observer.cjs'),
-    join(this.runtimeDirectory, 'activation.json'), this.options.runAsNode, eventsForCodexHost(executable)); }
+    join(this.runtimeDirectory, 'activation.json'), this.options.runAsNode, this.events(executable)); }
   private validOwnership(command: string, executable: string): boolean {
     const expected = JSON.parse(this.document(executable)) as { hooks: { SessionStart: { hooks: { command: string }[] }[] } };
     return command === expected.hooks.SessionStart[0]!.hooks[0]!.command;
   }
   private host(cli: string) { return resolveCodexHostExecutable(cli, this.options.targetDirectory, this.shared, this.options.inspectExecutable); }
   private createObserver(executable: string, cli?: string) {
-    return new CodexNormalObserver({ ...this.options, directory: this.runtimeDirectory, executable, standaloneExecutable: cli !== executable ? cli : undefined,
+    return new CodexNormalObserver({ ...this.options, directory: this.runtimeDirectory, executable, events: this.events(executable), standaloneExecutable: cli !== executable ? cli : undefined,
       onChange: () => { if (!this.closed) this.emit(); } });
   }
   /** Main-owned discovery evidence, rechecked on retries and before any installation writes. */
@@ -105,12 +117,12 @@ export class CodexConnection {
         const saved = this.store.read();
         if (!saved?.disabled || saved.removed || !this.validOwnership(saved.ownership.command, saved.executable)) { this.notice = 'saved-invalid'; return this.snapshot(); }
         if (this.document(saved.executable) !== this.document(executable)) { this.notice = 'hook-profile-changed'; return this.snapshot(); }
-        const status = inspectCodexUserHook(saved.ownership, eventsForCodexHost(executable));
+        const status = inspectCodexUserHook(saved.ownership, this.events(executable));
         if (status !== 'current') { this.notice = status; return this.snapshot(); }
         this.plan = { id: randomUUID(), cli, executable, previous: saved.executable, ...(saved.cli ? { previousCli: saved.cli } : {}) };
         return this.snapshot();
       }
-      const hook = prepareCodexUserHook(this.options.targetDirectory, this.document(executable), eventsForCodexHost(executable));
+      const hook = prepareCodexUserHook(this.options.targetDirectory, this.document(executable), this.events(executable));
       const { nativeHook: source } = await this.options.runtimeAssets();
       if (this.closed || generation !== this.generation) return this.snapshot();
       if (!source || Buffer.byteLength(source) > 512 * 1024) throw new Error();
@@ -147,7 +159,7 @@ export class CodexConnection {
       if ('previous' in plan) {
         const saved = this.store.read();
         if (!saved?.disabled || saved.removed || saved.cli !== plan.previousCli || saved.executable !== plan.previous || !this.validOwnership(saved.ownership.command, saved.executable)) { failure = 'stale-preview'; throw new Error(); }
-        const hook = inspectCodexUserHook(saved.ownership, eventsForCodexHost(plan.executable));
+        const hook = inspectCodexUserHook(saved.ownership, this.events(plan.executable));
         if (hook !== 'current') { failure = hook; throw new Error(); }
         return;
       }
@@ -170,6 +182,7 @@ export class CodexConnection {
       }
       if (!plan.hook.ownership || !this.store.initialize({ schemaVersion: 1, configurationId: this.options.configurationId, target: this.options.targetDirectory,
         executable: plan.executable, cli: plan.cli, disabled: true, removed: false, ownership: plan.hook.ownership, original: plan.hook.original })) throw new Error();
+      this.legacyHooks = plan.hook.ownership.schemaVersion === 1;
       this.configured = true; this.observer = this.createObserver(plan.executable, plan.cli);
       if (!await this.observer.initialize(plan.source)) throw new Error();
       const current = await this.discover?.();
@@ -196,7 +209,7 @@ export class CodexConnection {
         } else failure = 'unsupported-installation';
         throw new Error();
       }
-      const hook = inspectCodexUserHook(saved.ownership, eventsForCodexHost(saved.executable));
+      const hook = inspectCodexUserHook(saved.ownership, this.events(saved.executable));
       if (hook !== 'current') { failure = hook; throw new Error(); }
       if (saved.cli && (this.options.inspectExecutable ?? inspectCodexExecutable)(saved.cli) !== saved.cli) throw new Error();
       if (saved.executable === desktopExecutable) await verifyDesktopSignature(desktopExecutable);
@@ -225,7 +238,7 @@ export class CodexConnection {
     if (this.store.error) return false;
     if (!this.configured) return true;
     const saved = this.store.read();
-    if (!saved || !this.validOwnership(saved.ownership.command, saved.executable) || !withdrawCodexUserHook(saved.ownership, eventsForCodexHost(saved.executable)) || !this.store.update(true, true)) {
+    if (!saved || !this.validOwnership(saved.ownership.command, saved.executable) || !withdrawCodexUserHook(saved.ownership, this.events(saved.executable)) || !this.store.update(true, true)) {
       this.notice = 'retained'; this.status = 'failed'; this.emit(); return false;
     }
     return true; // Private runtime survives hooks already loaded by a running daemon.

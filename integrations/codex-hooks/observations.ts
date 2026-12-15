@@ -5,6 +5,7 @@ export const CODEX_FEEDBACK_MS = 2000;
 type Session = {
   id: string; revision: number; connected: boolean; ended: boolean; saturated: boolean;
   turn?: string; work?: string; compactedTurn?: string; interrupted: boolean; turns: Set<string>; tools: Set<string>;
+  requests: Map<string, number>; activeRequest?: string; outcome?: NonNullable<SessionObservation['requestOutcome']>;
   capabilities: ObservationCapabilities; feedback?: CompanionFacts; timer?: ReturnType<typeof setTimeout>;
 };
 type Run = { retired: boolean; sessions: Map<string, Session> };
@@ -24,7 +25,8 @@ export function createCodexObservations(options: {
     try {
       const observation: SessionObservation = {
         provider: 'codex', sessionId: session.id, providerSessionId: session.id, processInstanceId: runId,
-        agentName: options.name(), status: 'unknown', connected: session.connected,
+        agentName: options.name(), status: session.activeRequest ? 'working' : 'unknown', connected: session.connected,
+        ...(session.outcome && { requestOutcome: session.outcome }),
         observedAt: (options.now?.() ?? new Date()).toISOString(), revision: ++session.revision,
         ...(session.work ? { workId: session.work } : {}), capabilities: { ...session.capabilities },
         facts: session.feedback ?? { activities: [], waitingForInput: false },
@@ -42,8 +44,13 @@ export function createCodexObservations(options: {
     }, CODEX_FEEDBACK_MS);
     session.timer.unref?.(); emit(runId, session);
   };
+  const endActivity = (session: Session) => {
+    if (session.activeRequest) session.outcome = 'unconfirmed';
+    delete session.activeRequest;
+    clear(session);
+  };
   const disconnect = (runId: string, session: Session) => {
-    clear(session); session.connected = false; session.ended = true; emit(runId, session);
+    endActivity(session); session.connected = false; session.ended = true; emit(runId, session);
   };
   const admitVerifiedSession = (runId: string, providerSessionId: string, turnId?: string) => {
     if (closed) return;
@@ -51,7 +58,7 @@ export function createCodexObservations(options: {
     if (run?.retired || run?.sessions.has(providerSessionId) ||
         (!run && runs.size >= 32) || (run && run.sessions.size >= 32)) return;
     const session: Session = { id: randomUUID(), revision: 0, connected: true, ended: false,
-      saturated: false, interrupted: false, turns: new Set(), tools: new Set(), capabilities: {} };
+      saturated: false, interrupted: false, turns: new Set(), tools: new Set(), requests: new Map(), capabilities: {} };
     if (turnId) { session.turn = turnId; session.turns.add(turnId); session.work = randomUUID(); }
     if (!run) { run = { retired: false, sessions: new Map() }; runs.set(runId, run); }
     run.sessions.set(providerSessionId, session); emit(runId, session);
@@ -75,19 +82,39 @@ export function createCodexObservations(options: {
       // A root PreCompact can precede (or replace) submit. It identifies the turn, not activity.
       if (fact.kind === 'turn-submitted' || fact.kind === 'compact-requested') {
         if (session.turns.has(fact.turnId)) return;
-        if (session.turns.size >= 256) { session.saturated = true; clear(session); emit(runId, session); return; }
+        if (session.turns.size >= 256) { session.saturated = true; endActivity(session); emit(runId, session); return; }
+        session.requests.clear(); delete session.activeRequest; delete session.outcome;
         clear(session); session.turns.add(fact.turnId); session.turn = fact.turnId;
         session.work = randomUUID(); session.interrupted = false; emit(runId, session); return;
       }
       if (!fact.turnId || fact.turnId !== session.turn || session.interrupted) return;
+      if (fact.kind === 'model-request') {
+        const { requestId, attempt, phase } = fact;
+        const seen = session.requests.get(requestId);
+        if (seen === undefined && session.requests.size >= 1024) {
+          session.saturated = true; endActivity(session); emit(runId, session); return;
+        }
+        // A late end cannot stop a later attempt. Remember even an end received
+        // without its start, so a delayed start cannot resurrect it.
+        if (seen !== undefined && (attempt < seen || (phase === 'started' && attempt === seen))) return;
+        session.requests.set(requestId, attempt);
+        if (phase === 'started') {
+          session.activeRequest = requestId; delete session.outcome;
+        } else {
+          if (session.activeRequest !== requestId) return;
+          delete session.activeRequest; session.outcome = phase;
+        }
+        clear(session); emit(runId, session); return;
+      }
       if (fact.kind === 'turn-interrupted') {
+        delete session.activeRequest; session.outcome = 'interrupted';
         session.interrupted = true; session.capabilities.cancelled = 'supported';
         feedback(runId, session, { activities: [], waitingForInput: false,
           occurrence: { id: randomUUID(), kind: 'cancelled' } }); return;
       }
       if (fact.kind === 'tool-returned') {
         if (session.tools.has(fact.toolCallId)) return;
-        if (session.tools.size >= 1024) { session.saturated = true; clear(session); emit(runId, session); return; }
+        if (session.tools.size >= 1024) { session.saturated = true; endActivity(session); emit(runId, session); return; }
         session.tools.add(fact.toolCallId);
         if (fact.activity === 'other') return;
         session.capabilities[fact.activity] = 'supported';
@@ -100,7 +127,7 @@ export function createCodexObservations(options: {
         feedback(runId, session, { activities: [], waitingForInput: false,
           recentActivity: { id: randomUUID(), kind: 'compacting' } });
       } else if (fact.kind === 'stop-requested') {
-        clear(session); emit(runId, session);
+        endActivity(session); emit(runId, session);
       }
     },
     retire(runId: string): void {

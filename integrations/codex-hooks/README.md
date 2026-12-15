@@ -2,7 +2,26 @@
 
 Current path: native command hooks → protected activation → independently verified
 macOS host identity → private mapper → Configurations/Application/Home/desktop.
-Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Requesting ten hook events does not establish that any optional event will arrive. For the observed macOS desktop bundle layout, setup instead offers only `SessionStart` and `SessionEnd`. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Real desktop delivery has not been confirmed. Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
+Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Registering an optional hook does not guarantee delivery. For the observed macOS desktop bundle layout, setup instead offers only `SessionStart` and `SessionEnd`. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Real desktop delivery has not been confirmed. Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
+
+## Model requests
+
+New CLI connections use the resolved host release to choose optional hooks.
+[0.170](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/hooks/src/events/model_request.rs)
+lacks the request and attempt identity in
+[0.171](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/hooks/src/events/model_request.rs#L109-L134).
+From 0.171 the plan adds `PreModelRequest` and `PostModelRequest` to the ten CLI events.
+This does not change CLI admission. Ownership v1 keeps the reviewed event set across
+restore and rebind. Ownership v2 records the expanded plan. To opt in on an old
+connection, remove it, preview a new connection, then review the hooks in Codex.
+
+Only root `sampling` in the current turn can signal working. The private mapper tracks
+the highest attempt per request (up to 1024 request IDs per turn) and ignores stale
+ends from earlier attempts. A matching end clears working. The connection shows
+the request outcome, never a task verdict or an unread result. Root Interrupt takes
+precedence. Stop or disconnect during an outstanding request leaves its result
+unconfirmed. A missing end alone cannot establish failure. Native IDs, error details
+and response content stay out of shared observations.
 
 ## Connection setup: scan once, never pick a program file
 

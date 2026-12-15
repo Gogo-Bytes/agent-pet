@@ -1,8 +1,9 @@
 /** Inert, additive documents only. Never install, trust hooks or merge existing configuration here. */
 export const codexHookEvents = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse',
   'PostToolUse', 'PermissionRequest', 'Stop', 'Interrupt', 'PreCompact', 'PostCompact'] as const;
+export const requestHookEvents = [...codexHookEvents, 'PreModelRequest', 'PostModelRequest'] as const;
 export const sessionHookEvents = ['SessionStart', 'SessionEnd'] as const;
-export type CodexHookEvents = typeof codexHookEvents | typeof sessionHookEvents;
+export type CodexHookEvents = typeof codexHookEvents | typeof requestHookEvents | typeof sessionHookEvents;
 export function createCodexHookDocument(nodeExecutable: string, observerPath: string, events: CodexHookEvents = codexHookEvents): string {
   const quote = (value: string) => {
     if (!value.startsWith('/') || value.length > 4096 || /[\u0000-\u001f\u007f]/u.test(value))

@@ -2,6 +2,8 @@ import { Fragment, useEffect, useRef, type ReactNode, type RefObject } from 'rea
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { CodexConnectionState } from '../../shared/codex-connection.js';
 import { connectedTitle, dataDirectoryNotice } from './connection-copy.js';
+import type { SessionRecord } from '@agent-pet/domain';
+import { requestLabels } from './home-projection.js';
 import { Modal, ModalButton, ModalCard } from './components/Modal.js';
 import { Icon, type IconName } from './components/icons.js';
 
@@ -32,7 +34,8 @@ const notices: Record<CodexConnectionState['notice'], string> = {
   'saved-invalid': '无法核验已登记的程序或 Hooks。请核对配置；如已更换程序，请重新设置连接。',
   retained: '未能完整移除连接。',
 };
-export function CodexConnectionControls({ record, api, run, busy, visible, error, statusHeadingRef, onScan, identity, pauseAction }: {
+export function CodexConnectionControls({ record, latest, api, run, busy, visible, error, statusHeadingRef, onScan, identity, pauseAction }: {
+  latest: SessionRecord | undefined;
   record: AgentConfiguration; api: ConfigurationsApi; run(action: () => Promise<ConfigurationsState>): Promise<boolean>;
   busy: boolean; visible: boolean; error: string; statusHeadingRef: RefObject<HTMLHeadingElement | null>; onScan(): void;
   identity?: ReactNode; pauseAction?: ReactNode;
@@ -82,7 +85,10 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
       </div>
     </div>
     {state && notices[state.notice] && <div className="cfg-callout tone-error" role="alert"><Icon name="alert" size={16} /><p>{notices[state.notice]}</p></div>}
-    {state?.status === 'waiting' && !state.canResume && <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>如果还没审核连接规则，请在 Codex 中输入 <code>/hooks</code>。</p></div>}
+    {state?.status === 'waiting' && !state.canResume && !latest && <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>如果还没审核连接规则，请在 Codex 中输入 <code>/hooks</code>。</p></div>}
+    {state?.status === 'waiting' && !state.canResume && latest?.connected === false && latest.requestOutcome &&
+      <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>上次会话 · {requestLabels[latest.requestOutcome]}
+        {['failed', 'unconfirmed'].includes(latest.requestOutcome) && '。请在 Codex 中核对最终结果后再重试。'}</p></div>}
     {visible && preview && (
       <Modal
         size="md"

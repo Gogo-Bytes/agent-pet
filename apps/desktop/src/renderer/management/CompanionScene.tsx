@@ -29,6 +29,7 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
   const multiple = pets.length > 1;
   const visible = page === 'home' || page === 'pets';
   const editing = page === 'pets';
+  const emptyHomeScene = !editing && pets.length === 0;
   const reduced = preferences.reduced || systemReduced;
   const ready = useCallback((clips: string[]) => { setLoading(false); onClips(clips); }, [onClips]);
   useEffect(() => {
@@ -57,11 +58,11 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
     <PetSceneBoundary assetKey={assetKey} fallback={<div className="scene-message" role="alert"><p>没能显示宠物。</p><button className="cfg-secondary" onClick={() => location.reload()}>重新加载</button></div>}>
       <Canvas camera={{ position: [0, 4.5, 10], fov: 38 }} dpr={preferences.resolution / 100}
         gl={{ alpha: true, antialias: true }} frameloop="never" onPointerMissed={() => overview()}>
-        <PreferenceRenderLoop active={visible && (!preferences.pauseHidden || documentVisible)} fps={preferences.fps} />
+        <PreferenceRenderLoop active={visible && (!preferences.pauseHidden || documentVisible)} fps={preferences.fps} still={emptyHomeScene} />
         <ambientLight intensity={2} /><directionalLight intensity={3} position={[-3, 7, 5]} color="#fff5ed" />
         <directionalLight intensity={1} position={[4, 3, -4]} color="#d6ceff" />
         {editing ? <PetPreviewScene action={action} replay={replay} reduced={reduced || !documentVisible} onReady={ready} modelUrl={modelUrl} animations={animations} />
-          : <HomeScene pets={pets} focused={focused} selection={selection} interactive={visible && documentVisible} reduced={reduced || !visible || !documentVisible} onFocus={select} onReady={ready} modelUrls={modelUrls} animations={assetAnimations} />}
+          : <HomeScene pets={pets} focused={focused} selection={selection} interactive={visible && documentVisible} reduced={emptyHomeScene || reduced || !visible || !documentVisible} onFocus={select} onReady={ready} modelUrls={modelUrls} animations={assetAnimations} />}
       </Canvas>
       {page === 'home' && !pets.length && <div className="home-scene-empty">{emptyHome}</div>}
     </PetSceneBoundary>

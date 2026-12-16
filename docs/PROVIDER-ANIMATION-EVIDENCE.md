@@ -8,6 +8,7 @@
 | Claude npm 2.1.301 | normalize 接受 StopFailure.error=max_output_tokens；官方滚动网页列举该类别 | 缺同版本分类条件及与上下文容量/限流的可靠区分，matching-prompt turn-failed 仍是通用 error/错误未读 |
 | Claude retrying | Hook 表没有已证实可配对的通用业务重试生命周期 | PermissionDenied.retry 是控制输出，不是已执行事实 |
 | Codex 0.163.0 | 当前没有可接的版本化业务重试来源 | 保持未知；独立错误另见[错误事实边界](CODEX-ERROR-FEEDBACK-LIMIT.md) |
+| Codex 0.175.0 | [模型请求的尝试序号](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/events/model_request.rs#L115-L119)涵盖重试与模型回退 | 同一采样请求从第 2 次起在连接详情显示序号。新轮次或中断清除序号，单次失败不产生整轮未读，不推断下一次重试。 |
 
 ## pi：SDK 事件不等于扩展事件
 

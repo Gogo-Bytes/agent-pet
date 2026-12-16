@@ -21,6 +21,8 @@ export type SessionObservation = {
   status: SessionStatus;
   /** Last model request only. Never a whole-task terminal state. */
   requestOutcome?: 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'unconfirmed';
+  /** One-based provider attempt within a model request, including fallback. */
+  requestAttempt?: number;
   failure?: TaskFailure;
   agentName?: string;
   projectName?: string;

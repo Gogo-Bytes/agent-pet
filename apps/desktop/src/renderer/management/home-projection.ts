@@ -42,6 +42,11 @@ export const requestLabels = {
   interrupted: '本轮已中断', unconfirmed: '请求结果未确认',
 };
 
+export function requestStatus(record: SessionState['sessions'][string]) {
+  const label = record.requestOutcome ? requestLabels[record.requestOutcome] : '工作中';
+  return record.requestAttempt && record.requestAttempt > 1 ? `${label} · 第 ${record.requestAttempt} 次尝试` : label;
+}
+
 export function lastSession(records: SessionState['sessions']) {
   return Object.values(records).reduce<SessionState['sessions'][string] | undefined>(
     (last, session) => !last || session.observedAt >= last.observedAt ? session : last, undefined);
@@ -57,8 +62,8 @@ export function onlineSessions(records: SessionState['sessions'], bubbles: Sessi
   }).map(bubble => [bubble.sessionId, bubble.name])));
   return live.map(record => {
     const behavior = sessionActivity(record);
-    const status = behavior === 'waiting_input' ? '等你处理' : behavior === 'working' ? '工作中' :
-      record.requestOutcome ? requestLabels[record.requestOutcome] : '在线';
+    const status = behavior === 'waiting_input' ? '等你处理' :
+      behavior === 'working' || record.requestOutcome ? requestStatus(record) : '在线';
     return { id: record.sessionId, name: labels.get(record.sessionId)!, status, behavior };
   });
 }

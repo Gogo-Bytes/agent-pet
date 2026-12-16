@@ -85,6 +85,10 @@ export function CodexConnectionControls({ record, latest, api, run, busy, visibl
       </div>
     </div>
     {state && notices[state.notice] && <div className="cfg-callout tone-error" role="alert"><Icon name="alert" size={16} /><p>{notices[state.notice]}</p></div>}
+    {state?.status === 'observing' && state.lastUnconfirmedSession &&
+      <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>
+        会话「{state.lastUnconfirmedSession}」已断开，{requestLabels.unconfirmed}。请在 Codex 中核对最终结果后再重试。
+      </p></div>}
     {state?.status === 'waiting' && !state.canResume && !latest && <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>如果还没审核连接规则，请在 Codex 中输入 <code>/hooks</code>。</p></div>}
     {state?.status === 'waiting' && !state.canResume && latest?.connected === false && latest.requestOutcome &&
       <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>上次会话 · {requestLabels[latest.requestOutcome]}

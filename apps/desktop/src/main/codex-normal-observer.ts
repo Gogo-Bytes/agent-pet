@@ -20,6 +20,7 @@ export class CodexNormalObserver {
   private closed = false;
   private status: 'not-configured' | 'waiting-for-event' | 'observing' | 'stopped' | 'failed' = 'not-configured';
   private sessions = 0;
+  private lastUnconfirmedSession: string | undefined;
   constructor(private readonly options: Omit<BridgeOptions, 'onChange'> & {
     directory: string; nodeExecutable: string; runAsNode: boolean; events?: CodexHookEvents;
     onChange?(): void;
@@ -30,7 +31,10 @@ export class CodexNormalObserver {
         !privatePath(options.directory) || basename(options.directory) !== `codex-normal-${options.configurationId}` ||
         !privatePath(options.nodeExecutable)) throw new Error('Invalid Codex runtime directory');
   }
-  snapshot() { return { status: this.status, busy: this.opening, observedSessions: this.sessions }; }
+  snapshot() {
+    return { status: this.status, busy: this.opening, observedSessions: this.sessions,
+      ...(this.sessions && this.lastUnconfirmedSession && { lastUnconfirmedSession: this.lastUnconfirmedSession }) };
+  }
   private material(name: string) { return readPrivateFile(join(this.options.directory, name), name === 'observer.cjs' ? 512 * 1024 : name === 'hook.json' ? 256 * 1024 : 16384); }
   private read(executable = this.options.executable): Receipt {
     verifyPrivateDirectory(this.options.directory);
@@ -53,7 +57,26 @@ export class CodexNormalObserver {
   }
   private async open() {
     const generation = this.generation;
-    const pending = (this.options.startBridge ?? startCodexNormalBridge)({ ...this.options, onChange: state => {
+    // One connection can span several CLI processes. Never reuse a sibling's
+    // label while any of those sessions is still live.
+    const numbers = new Map<string, number>();
+    let next = 1;
+    const publish: BridgeOptions['publish'] = observation => {
+      const { sessionId, connected, requestOutcome } = observation;
+      const number = numbers.get(sessionId) ?? next++;
+      const name = observation.agentName ?? this.options.name();
+      const agentName = number === 1 ? name : `${name} · ${number}`;
+      if (connected === false) {
+        numbers.delete(sessionId);
+        if (requestOutcome === 'unconfirmed') this.lastUnconfirmedSession = agentName;
+        if (!numbers.size) {
+          next = 1;
+          this.lastUnconfirmedSession = undefined;
+        }
+      } else numbers.set(sessionId, number);
+      this.options.publish({ ...observation, agentName });
+    };
+    const pending = (this.options.startBridge ?? startCodexNormalBridge)({ ...this.options, publish, onChange: state => {
       if (this.closed || generation !== this.generation) return;
       this.sessions = state.observedSessions;
       this.status = this.sessions ? 'observing' : 'waiting-for-event'; this.options.onChange?.();

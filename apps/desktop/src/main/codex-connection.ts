@@ -65,6 +65,7 @@ export class CodexConnection {
       current?.status === 'observing' ? 'observing' : this.status === 'observing' ? 'waiting' : this.status : this.status,
       configured: this.configured, ...(this.configured && !this.store.error && { registeredHooksPath: hooksPath }),
       busy: this.busy, observedSessions: current?.observedSessions ?? 0,
+      ...(current?.lastUnconfirmedSession && { lastUnconfirmedSession: current.lastUnconfirmedSession }),
       notice: this.notice, canConfigure: !this.closed && !this.busy && !this.configured && !this.store.error,
       canRebind: !this.closed && !this.busy && this.configured && this.status === 'disabled' && !this.store.error,
       canResume: !this.closed && !this.busy && this.configured && !this.observer && !this.store.error,

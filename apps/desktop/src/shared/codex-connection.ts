@@ -8,6 +8,7 @@ export interface CodexConnectionState {
   configured: boolean;
   registeredHooksPath?: string;
   observedSessions: number;
+  lastUnconfirmedSession?: string;
   canConfigure: boolean;
   canRebind?: boolean;
   canResume: boolean;

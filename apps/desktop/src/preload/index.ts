@@ -52,10 +52,11 @@ const petApi = {
   },
 };
 
-contextBridge.exposeInMainWorld('pet', petApi);
+function toggleBubbles(): Promise<void> { return ipcRenderer.invoke('pet:toggle-bubbles'); }
+contextBridge.exposeInMainWorld('pet', { ...petApi, toggleBubbles });
 
 declare global {
   interface Window {
-    pet: typeof petApi;
+    pet: typeof petApi & { toggleBubbles?: typeof toggleBubbles };
   }
 }

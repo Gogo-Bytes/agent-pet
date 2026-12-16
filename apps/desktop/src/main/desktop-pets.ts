@@ -1,5 +1,6 @@
 import { BrowserWindow, screen } from 'electron';
 import type { SessionState } from '@agent-pet/domain';
+import { projectPetPresentation } from '@agent-pet/pet-runtime';
 import type { PetSnapshot } from '../shared/pet-snapshot.js';
 import { join } from 'node:path';
 import { configurationOnline, type AgentConfiguration, type ConfigurationsState } from '../shared/configurations.js';
@@ -20,9 +21,11 @@ type PetPositionStore = {
 
 type DesktopPet = {
   window: BrowserWindow; configuration: AgentConfiguration; anchor: Rect; overlay?: OverlayLayout;
+  previous?: SuspendedPet | undefined;
   interacting: boolean; controlsVisible: boolean; bubblesVisible: boolean; bubblesExpanded: boolean;
   ignoresMouse?: boolean;
 };
+type SuspendedPet = { anchor: PetPosition; connectionCue: string | undefined; replay: string };
 
 /** Each bound online configuration owns its native geometry, hit policy and routed Sessions. */
 export function createDesktopPets(options: {
@@ -32,6 +35,9 @@ export function createDesktopPets(options: {
   positions?: PetPositionStore;
 }) {
   const pets = new Map<string, DesktopPet>();
+  // The per-pet bubble switch lives for the connection, even without a window.
+  const hiddenBubbles = new Set<string>();
+  const suspended = new Map<string, SuspendedPet>();
   let configurations: ConfigurationsState = { revision: 0, records: [], sessionConfigurations: {}, notice: 'none', busy: false };
   function trusted(event: Electron.IpcMainInvokeEvent): DesktopPet {
     const pet = [...pets.values()].find(value => value.window.webContents === event.sender);
@@ -40,8 +46,11 @@ export function createDesktopPets(options: {
   }
   function sessions(pet: DesktopPet): PetSnapshot {
     const source = options.sessions();
+    const previous = pet.previous;
     const belongs = (id: string) => configurations.sessionConfigurations[id] === pet.configuration.id;
-    return { ...(pet.configuration.connectionCue ? { connectionCue: pet.configuration.connectionCue } : {}),
+    return { bubblesHidden: hiddenBubbles.has(pet.configuration.id),
+      ...(previous?.replay ? { previousReplay: previous.replay } : {}),
+      ...(pet.configuration.connectionCue && previous?.connectionCue !== pet.configuration.connectionCue ? { connectionCue: pet.configuration.connectionCue } : {}),
       sessions: Object.fromEntries(Object.entries(source.sessions).filter(([id]) => belongs(id))),
       bubbles: source.bubbles.filter(bubble => belongs(bubble.sessionId)) };
   }
@@ -98,8 +107,10 @@ export function createDesktopPets(options: {
   function create(configuration: AgentConfiguration): DesktopPet {
     const window = new BrowserWindow(createPetWindowOptions(join(options.directory, '../preload/index.cjs')));
     const size = options.preferences().petSize;
-    const savedPosition = options.positions?.get(configuration.id);
-    const pet: DesktopPet = { window, configuration,
+    const previous = suspended.get(configuration.id);
+    suspended.delete(configuration.id);
+    const savedPosition = previous?.anchor ?? options.positions?.get(configuration.id);
+    const pet: DesktopPet = { window, configuration, previous,
       anchor: {
         x: savedPosition?.x ?? 100 + pets.size * (size + 24),
         y: savedPosition?.y ?? 300,
@@ -139,6 +150,38 @@ export function createDesktopPets(options: {
     updateOverlay(pet);
     return pet;
   }
+  function syncWindows(preferencesChanged = false): void {
+    const next = options.preferences();
+    const active = configurations.records.filter(record => configurationOnline(record) && record.pet);
+    const ids = new Set(active.map(record => record.id));
+    for (const id of hiddenBubbles) if (!ids.has(id)) hiddenBubbles.delete(id);
+    for (const id of suspended.keys()) if (!ids.has(id)) suspended.delete(id);
+    // Only an explicit hide may release renderers. Occlusion and closing the
+    // management window leave the desktop alone.
+    const release = !next.petVisible && next.pauseHidden;
+    for (const [id, pet] of pets) if (release || !ids.has(id)) {
+      // Restoring a window is not another connection or a new task result.
+      if (release && ids.has(id)) suspended.set(id, {
+        anchor: pet.anchor, connectionCue: pet.configuration.connectionCue, replay: projectPetPresentation(sessions(pet)).replay,
+      });
+      pets.delete(id); pet.window.destroy();
+    }
+    if (release || options.isQuitting()) return;
+    for (const configuration of active) {
+      const pet = pets.get(configuration.id);
+      if (!pet) {
+        publish(create(configuration));
+        continue;
+      }
+      pet.configuration = configuration;
+      if (!preferencesChanged) { publish(pet); continue; }
+      updateOverlay(pet); applyPetWindowLayer(pet.window, next.topmost);
+      pet.window.webContents.send('pet:preferences', preferences(pet));
+      if (next.petVisible !== pet.window.isVisible()) {
+        if (next.petVisible) pet.window.showInactive(); else pet.window.hide();
+      }
+    }
+  }
   return {
     close(): void {
       clearHitTimer();
@@ -149,27 +192,14 @@ export function createDesktopPets(options: {
     },
     updateConfigurations(next: ConfigurationsState): void {
       configurations = next;
-      const active = next.records.filter(record => configurationOnline(record) && record.pet);
-      const ids = new Set(active.map(record => record.id));
-      for (const [id, pet] of pets) if (!ids.has(id)) {
-        pets.delete(id); pet.window.destroy();
-      }
-      if (options.isQuitting()) return;
-      for (const configuration of active) {
-        const pet = pets.get(configuration.id) ?? create(configuration);
-        pet.configuration = configuration;
-        publish(pet);
-      }
+      syncWindows();
     },
-    applyPreferences(): void {
-      for (const pet of pets.values()) {
-        const next = options.preferences();
-        updateOverlay(pet); applyPetWindowLayer(pet.window, next.topmost);
-        pet.window.webContents.send('pet:preferences', preferences(pet));
-        if (next.petVisible !== pet.window.isVisible()) {
-          if (next.petVisible && !options.isQuitting()) pet.window.showInactive(); else pet.window.hide();
-        }
-      }
+    applyPreferences(): void { syncWindows(true); },
+    toggleBubbles(event: Electron.IpcMainInvokeEvent): void {
+      const pet = trusted(event);
+      const id = pet.configuration.id;
+      if (!hiddenBubbles.delete(id)) hiddenBubbles.add(id);
+      pet.window.webContents.send('pet:snapshot', sessions(pet));
     },
     publishSessions(): void { for (const pet of pets.values()) pet.window.webContents.send('pet:snapshot', sessions(pet)); },
     updateLayouts(): void { for (const pet of pets.values()) updateOverlay(pet); },

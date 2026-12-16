@@ -47,6 +47,7 @@ function startPrimaryInstance(): void {
   });
 
   ipcMain.handle('pet:request-snapshot', event => pets.requestSnapshot(event));
+  ipcMain.handle('pet:toggle-bubbles', event => pets.toggleBubbles(event));
 
   function parseSessionRef(value: unknown): BubbleRef {
     if (!value || typeof value !== 'object') {

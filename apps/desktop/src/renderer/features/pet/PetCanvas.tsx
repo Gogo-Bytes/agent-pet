@@ -22,7 +22,9 @@ export function PetCanvas({ store, rect, onNotice, visible }: {
   visible: boolean; store: PetStore; rect: Rect | undefined; onNotice: (message: string) => void;
 }) {
   const { sessions, preferences, preferencesReady } = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const presentation = projectPetPresentation(sessions);
+  const current = projectPetPresentation(sessions);
+  const presentation = current.replay && current.replay === sessions.previousReplay
+    ? { action: current.restAction, restAction: current.restAction, replay: '' } : current;
   const [asset, setAsset] = useState<{ id: string; url: string; animations?: PetAnimations } | null>(null);
   const assetId = preferences.petAssetId;
   useEffect(() => {

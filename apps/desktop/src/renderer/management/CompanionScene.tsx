@@ -30,6 +30,7 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
   const visible = page === 'home' || page === 'pets';
   const editing = page === 'pets';
   const emptyHomeScene = !editing && pets.length === 0;
+  const starterIdle = page === 'home' && pets.length > 0 && pets.every(pet => pet.assetId === 'starter' && pet.action === 'idle');
   const reduced = preferences.reduced || systemReduced;
   const ready = useCallback((clips: string[]) => { setLoading(false); onClips(clips); }, [onClips]);
   useEffect(() => {
@@ -58,7 +59,8 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
     <PetSceneBoundary assetKey={assetKey} fallback={<div className="scene-message" role="alert"><p>没能显示宠物。</p><button className="cfg-secondary" onClick={() => location.reload()}>重新加载</button></div>}>
       <Canvas camera={{ position: [0, 4.5, 10], fov: 38 }} dpr={preferences.resolution / 100}
         gl={{ alpha: true, antialias: true }} frameloop="never" onPointerMissed={() => overview()}>
-        <PreferenceRenderLoop active={visible && (!preferences.pauseHidden || documentVisible)} fps={preferences.fps} still={emptyHomeScene} />
+        <PreferenceRenderLoop key={`${pets.length}:${focused ?? ''}`} active={visible && (!preferences.pauseHidden || documentVisible)}
+          fps={preferences.fps} still={emptyHomeScene} starterIdle={starterIdle} />
         <ambientLight intensity={2} /><directionalLight intensity={3} position={[-3, 7, 5]} color="#fff5ed" />
         <directionalLight intensity={1} position={[4, 3, -4]} color="#d6ceff" />
         {editing ? <PetPreviewScene action={action} replay={replay} reduced={reduced || !documentVisible} onReady={ready} modelUrl={modelUrl} animations={animations} />

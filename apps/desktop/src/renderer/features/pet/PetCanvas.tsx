@@ -52,7 +52,8 @@ export function PetCanvas({ store, rect, onNotice, visible }: {
       <Canvas flat dpr={preferences.resolution / 100} gl={{ alpha: true, antialias: true }}
         camera={{ fov: 35, position: [0, 0, 5] }}
         frameloop="never">
-        <PreferenceRenderLoop active={visible || !preferences.pauseHidden} fps={preferences.fps} />
+        <PreferenceRenderLoop active={visible || !preferences.pauseHidden} fps={preferences.fps}
+          starterIdle={assetId === 'starter' && presentation.action === 'idle' && !drag.active && !interaction.feedback} />
         <ambientLight intensity={2} />
         <directionalLight color="#ffffff" intensity={3} position={[3, 5, 4]} />
         <Suspense fallback={<LoadingNotice onNotice={onNotice} />}>

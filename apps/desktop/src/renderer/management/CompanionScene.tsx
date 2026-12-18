@@ -11,8 +11,9 @@ import type { PetAnimations } from '@agent-pet/pet-runtime';
 import './scene.css';
 
 /** Home and pet audition share one persistent Canvas and the same configuration projection. */
-export function CompanionScene({ pets, page, preferences, action, replay, modelUrl, animations, modelUrls, assetAnimations, onClips, emptyHome, children, failures, openConnection }: {
+export function CompanionScene({ pets, page, preferences, action, replay, modelUrl, animations, modelUrls, assetAnimations, onClips, emptyHome, children, failures, openConnection, unboundCount, pickPet }: {
   failures: string[]; openConnection: (id: string) => void;
+  unboundCount: number; pickPet: () => void;
   pets: HomePet[]; page: string; preferences: Preferences; action: string; replay: number; modelUrl?: string | undefined; animations?: PetAnimations | undefined; modelUrls?: Record<string, string> | undefined; assetAnimations?: Record<string, PetAnimations> | undefined;
   onClips: (clips: string[]) => void; emptyHome: ReactNode; children: ReactNode;
 }) {
@@ -70,7 +71,8 @@ export function CompanionScene({ pets, page, preferences, action, replay, modelU
     </PetSceneBoundary>
     {editing ? children : <>
       {active && <div className="pet-identity home-focus-info" role="status"><span className="identity-agent">{active.agent}</span><h1>{active.name}</h1><span className="identity-status">{active.status}</span><small>{active.configuration}</small></div>}
-      {!!pets.length && (active || failures.length > 0) && <GlassToolbar className="home-overview" aria-label="连接操作">
+      {!!pets.length && (active || failures.length > 0 || unboundCount > 0) && <GlassToolbar className="home-overview" aria-label="连接操作">
+        {!active && unboundCount > 0 && <GlassAction aria-haspopup="dialog" onClick={pickPet}><Icon name="pet" />给 {unboundCount} 个 Agent 选宠物</GlassAction>}
         {active && <GlassAction onClick={() => overview(true)}><Icon name="left" />返回全景</GlassAction>}
         {active && <GlassAction onClick={() => openConnection(active.id)}>查看连接</GlassAction>}
         {failures.length > 0 && <GlassAction className="home-attention" onClick={() => openConnection(failures[0]!)}><Icon name="alert" />{failures.length} 需处理</GlassAction>}

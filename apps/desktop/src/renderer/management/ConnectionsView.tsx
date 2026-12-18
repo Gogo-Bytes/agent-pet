@@ -6,7 +6,7 @@ import { DetectedCliResult } from './DetectedCliResult.js';
 import { connectionSummary, findingSummary } from './connection-copy.js';
 import type { ManagementBridge } from './management-store.js';
 import { Icon, type IconName } from './components/icons.js';
-import { Modal } from './components/Modal.js';
+import { PetBindingDialog } from './PetBindingDialog.js';
 import { GlassButton } from '../shared/ui/Glass.js';
 import { ManualConnectionDialog } from './ManualConnectionDialog.js';
 import { DeploymentControls } from './DeploymentControls.js';
@@ -399,22 +399,9 @@ export function ConnectionsView({ visible, tasks, failures, reviewId, state, ses
         </section></div>
       </>}
     </article>
-    {binding && visible && (
-      <Modal size="sm" icon="pet" title={`给「${names.get(binding.id)}」选宠物`} closeLabel="关闭绑定窗口"
-        closeDisabled={busy} onClose={() => { if (!busy) setBindingId(null); }}>
-        <div className="pet-agent-options">{assets.records.map(asset => {
-          const selected = binding.pet?.assetId === asset.id ? binding.pet : null;
-          return <button key={asset.id} disabled={busy} aria-pressed={!!selected} onClick={async () => {
-            const pet = selected ? null : { assetId: asset.id, name: petName };
-            if (await run(() => bridge.configurations.bindPet(binding.id, pet))) setBindingId(null);
-          }}>
-            <Icon name="pet" /><span>{petLabel(asset.id, selected?.name ?? petName)}</span>
-            <small className="pet-agent-action">{selected ? '解除绑定' : binding.pet ? '改用这只' : '绑定'}</small>
-          </button>;
-        })}</div>
-        {error && <p className="ap-modal-alert" role="alert">{error}</p>}
-      </Modal>
-    )}
+    {binding && visible && <PetBindingDialog binding={binding} name={names.get(binding.id)!} assets={assets}
+      petName={petName} busy={busy} error={error} onClose={() => setBindingId(null)}
+      onBind={pet => run(() => bridge.configurations.bindPet(binding.id, pet))} />}
     {removing && visible && <RemoveConnectionDialog record={{ ...removing, name: names.get(removing.id)! }} busy={busy} error={error} onClose={() => setRemovalId(null)} onRemove={() => void run(() => bridge.configurations.remove(removing.id)).then(removed => { if (removed) { removedFocus.current = true; setRemovalId(null); setSelected(null); setPage('library'); } })} />}
     {manual && visible && <ManualConnectionDialog {...manual} records={records} bridge={bridge} run={run} busy={busy || picking} error={folderError || error} onChoose={() => void chooseFolder(manual.existing)} onClose={() => setManual(null)} onSelect={id => { setManual(null); setSelected(id); setPage('agent'); }} />}
   </section>;

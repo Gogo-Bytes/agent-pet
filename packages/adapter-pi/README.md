@@ -24,9 +24,12 @@ the configuration offline. Only hello admits a new owner, not unread-preserving 
 metadata; superseded updates/close cannot reclaim it. Distinct start calls own distinct
 peer sets. Same-socket identity replacement clears the old Session before new baseline.
 
-Unauthenticated idle peers time out; authenticated idle timeout is disabled for old
-extensions that do not heartbeat. Heartbeat is optional metadata, not a negotiated lease
-or a dead-process detector. Resource/frame/rate bounds remain in the executable protocol.
+Unauthenticated idle peers time out. After hello, only a token-authenticated heartbeat
+with `lease: true` opts that socket into a 60-second inactivity timeout. Old extensions
+may stay silent or send unmarked heartbeats indefinitely. Only accepted, increasing
+sequence frames for the current identity or a fresh hello renew the timer. Heartbeats
+never publish session state. Expiry closes the observation socket and follows ordinary
+disconnect handling. It makes no claim about the process or task outcome.
 Transport loss clears current activities, not already-held unread; reconnect never replays
 offline completed/error into fresh unread. stop fences buffered observations/late callbacks,
 drains its server and emits one final disconnect; repeated stops share completion.

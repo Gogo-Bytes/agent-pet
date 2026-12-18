@@ -24,7 +24,7 @@ export type PiBridgeMessage =
     })
   | (Common & { type: 'lifecycle'; status: PiBridgeStatus; workId?: string; facts?: CompanionFacts; capabilities?: ObservationCapabilities })
   | (Common & { type: 'session_info_changed'; sessionName?: string })
-  | (Common & { type: 'heartbeat' })
+  | (Common & { type: 'heartbeat'; lease?: true })
   | (Common & { type: 'companion'; facts: CompanionFacts; capabilities?: ObservationCapabilities });
 
 export type PiSessionMessage = PiBridgeMessage extends infer M ? M extends PiBridgeMessage ? Omit<M, 'token'> : never : never;
@@ -65,6 +65,10 @@ function parseMessage(input: unknown, withToken: boolean): ParseResult {
   }
   const type = value.type as PiBridgeMessage['type'];
   const allowed = new Set([...commonFields, ...fieldsByType[type]]);
+  if (withToken && type === 'heartbeat') {
+    allowed.add('lease');
+    if ('lease' in value && value.lease !== true) return { ok: false, reason: 'invalid-lease' };
+  }
   if (!withToken) allowed.delete('token');
   for (const key of Object.keys(value)) {
     if (!allowed.has(key)) return { ok: false, reason: `unknown-field:${key}` };

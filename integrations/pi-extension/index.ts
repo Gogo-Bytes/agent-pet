@@ -115,7 +115,7 @@ export default function agentPetPiExtension(pi: PiApi): void {
   function sendHeartbeat(): void {
     if (!active || !socket || connecting || socket.destroyed || !socket.writable) return;
     if (socket.writableLength > 64 * 1024) { socket.destroy(); return; }
-    socket.write(wire('heartbeat'));
+    socket.write(wire('heartbeat', { lease: true }));
   }
 
   function connect(): void {
@@ -134,6 +134,8 @@ export default function agentPetPiExtension(pi: PiApi): void {
         ...(projectName ? { projectName } : {}),
         ...(workId ? { workId } : {}),
       }));
+      // Keep hello compatible with receivers that ignore the new heartbeat field.
+      sendHeartbeat();
     });
     socket = next;
     next.setTimeout(5000, () => { if (connecting) next.destroy(); });

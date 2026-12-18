@@ -77,8 +77,13 @@ Every connection sends a fresh hello with current working/idle and work identity
 historical occurrences. Failures back off from250ms to5s; timers/sockets unref, writes
 bounded, no offline event queue. Work finished disconnected is not replayed as unread.
 Application-held unread survives baseline/metadata; transport loss clears current activity.
-Shutdown stops retries without keeping pi alive. Optional heartbeat is not a required lease
-for old extensions; authenticated silence is not itself failure.
+Shutdown stops retries without keeping pi alive. After each socket hello the extension
+sends a separate heartbeat with `lease: true`, then repeats it every 15 seconds.
+Older receivers can ignore the marked frame and still accept the unchanged hello.
+On a supporting desktop, 60 seconds without valid activity closes just that socket.
+When pi can run again it reconnects with the current baseline. The desktop never
+restarts pi or retries a task. Existing installations need an explicitly previewed
+extension update or redeployment to opt in.
 
 Only valid hello admits Session transport ownership. Superseded peer name/companion frames
 and close cannot reclaim or disconnect its replacement. A same-socket Session change clears

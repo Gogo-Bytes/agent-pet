@@ -6,6 +6,7 @@ export type SessionMapperOptions = {
   publish(observation: SessionObservation, isHello?: boolean): void;
   publishDisconnected?(observation: SessionObservation): void;
   connectionChanged?(state: 'connected' | 'degraded' | 'disconnected'): void;
+  onActivity?(leaseRequested: boolean): void;
   /** Server-bound managed namespace; legacy callers omit it. */
   namespace?: string;
 };
@@ -46,12 +47,14 @@ export class PiSessionMapper {
         ...(message.workId !== undefined ? { workId: message.workId } : {}),
       };
       this.connected = true;
+      this.options.onActivity?.(false);
       this.options.connectionChanged?.('connected');
       if (this.connected) this.publish(message.status, message.sentAt, message.workId, true);
       return;
     }
     if (!this.context || !this.connected) return;
     if (message.processInstanceId !== this.context.processInstanceId || message.providerSessionId !== this.context.providerSessionId) return;
+    this.options.onActivity?.(message.type === 'heartbeat' && message.lease === true);
     if (message.type === 'session_info_changed') {
       const { sessionName: _previousName, ...context } = this.context;
       this.context = { ...context, ...(message.sessionName !== undefined ? { sessionName: message.sessionName } : {}) };

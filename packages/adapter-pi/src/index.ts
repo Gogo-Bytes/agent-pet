@@ -8,18 +8,14 @@ import type {
 } from '@agent-pet/adapter-core';
 import type { SessionObservation } from '@agent-pet/domain';
 import { parsePiBridgeMessage } from './protocol.js';
-import { PiSessionMapper } from './session-mapper.js';
+import { PiSessionMapper, type SessionMapperOptions } from './session-mapper.js';
 
 const MAX_LINE_BYTES = 64 * 1024;
 const MAX_PEERS = 32;
 const MAX_UNAUTHENTICATED_IDLE_MS = 1000;
+const LEASE_MS = 60_000; // Four 15 s heartbeat intervals, only for peers that opt in.
 
-type BridgeSessionOptions = {
-  token: string;
-  publish(observation: SessionObservation, isHello?: boolean): void;
-  publishDisconnected?(observation: SessionObservation): void;
-  connectionChanged?(state: 'connected' | 'degraded' | 'disconnected'): void;
-};
+type BridgeSessionOptions = Omit<SessionMapperOptions, 'namespace'> & { token: string };
 
 export class PiBridgeSession {
   private readonly mapper: PiSessionMapper;
@@ -73,17 +69,24 @@ export class PiBridgeAdapter implements SessionObservationAdapter {
       if (stopping || sockets.size >= MAX_PEERS) { socket.destroy(); return; }
       sockets.add(socket);
       let authenticated = false;
+      let lease: NodeJS.Timeout | undefined;
       socket.setTimeout(MAX_UNAUTHENTICATED_IDLE_MS, () => { if (!authenticated) socket.destroy(); });
       let buffer = '';
       const bridge = new PiBridgeSession({
         token,
+        // Only accepted frames renew the lease. Raw bytes, stale sequence numbers
+        // and messages for a different session must not keep this peer online.
+        onActivity: requested => {
+          if (lease) lease.refresh();
+          else if (requested) lease = setTimeout(() => socket.destroy(), LEASE_MS).unref();
+        },
         publishDisconnected: observation => publish(socket, observation, false, true),
         publish: (observation, isHello) => { if (!stopping && !socket.destroyed) publish(socket, observation, isHello); },
         connectionChanged: state => {
           if (stopping) return;
           if (state === 'connected' && !socket.destroyed) {
             authenticated = true;
-            // Legacy extensions do not negotiate heartbeats; silence is not disconnection.
+            // Old extensions may be silent indefinitely after hello.
             socket.setTimeout(0);
           }
         },
@@ -113,6 +116,7 @@ export class PiBridgeAdapter implements SessionObservationAdapter {
         }
       });
       socket.on('close', () => {
+        clearTimeout(lease);
         sockets.delete(socket);
         try { bridge.disconnected(); } catch { /* observer failures cannot retain a closed peer */ }
         bridges.delete(bridge);

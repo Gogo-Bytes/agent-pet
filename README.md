@@ -19,7 +19,7 @@
 | [pi TUI](integrations/pi-extension/README.md) · 用户扩展 | 工作开始、扩展发起的输入等待、整轮结束后的完成、错误或取消 | 工具结束不代表整轮完成。业务重试未知，不支持从桌宠打开原会话。 |
 | [Claude Code CLI](integrations/claude-hooks/README.md) · npm、官方独立安装、Homebrew Cask | 扩展规则支持已提交、分批输出或工具批次结束后的工作中、请求确认、等你处理、原生中断。可提醒新回复和回答出错 | 提交提示最多保留 8 秒，单批回复可能跳过工作姿态。只有同轮审批仍待处理且收到原生权限通知才显示等待。 |
 | [Codex CLI](integrations/codex-hooks/README.md) · 独立程序，可选共享 app-server | 主会话请求模型期间显示工作中，支持请求确认、请求结果、原生中断和新回复 | 空 CLI 可能要到首次请求才上线。请求确认无法证明正在等你，模型请求失败也无法判定整轮失败。 |
-| [Antigravity CLI](integrations/antigravity-hooks/README.md) · `agy` hooks | 会话开始、开始工作，按空闲、续跑和终止原因区分完成、出错和取消，进程退出后下线 | 缺少有效的空闲标志时不报告结果。取消和独立桌宠的任务反馈待实机确认。 |
+| [Antigravity CLI](integrations/antigravity-hooks/README.md) · `agy` hooks | 会话开始、开始工作，按空闲、续跑和终止原因区分完成、出错和取消，进程退出后下线 | 缺少有效的空闲标志时不报告结果。独立桌宠已确认工作与完成。原生取消后能否恢复陪伴、出错时能否播放错误动作仍待确认。 |
 | [Codex 桌面内置程序](integrations/codex-hooks/README.md) · 已核对的 macOS ChatGPT.app 签名布局（实测外层版本 26.1111.21308） | 仅接入 `SessionStart` 和 `SessionEnd` | 真实送达待确认。会话结束不能证明任务成功或应用退出。 |
 
 Claude Code 和 Codex CLI 的「有新回复」只表示收到回复，两者都可能在回复后续跑。单个工具返回不会触发读网页等动作，也不会产生完成或错误未读。详见[各版本的状态与接入条件](docs/PET-TRIGGER-AUDIT.md#四项标准行为当前-cli-的证据)。
@@ -28,7 +28,7 @@ Claude Code 和 Codex CLI 的「有新回复」只表示收到回复，两者都
 
 - [三类 CLI 实测记录](https://github.com/Gogo-Bytes/agent-pet/issues/25#issuecomment-7586990220)包括 pi 0.85.1 / 1.5.2、Claude npm 2.1.301 / 2.1.330 / 2.1.332 和 Codex standalone 0.167.1 / 0.171.0 等，覆盖的场景各不相同。升级换绑见 [#35](https://github.com/Gogo-Bytes/agent-pet/issues/35)。
 - Claude 新连接中，npm 默认配置使用可自动加载的用户级 `skills` 插件。自定义配置、官方独立安装和 Homebrew Cask 使用 `settings.json` hooks。已有连接不自动迁移。隔离运行 Claude Code 2.1.332（npm）时，插件自动加载，首页显示绑定的宠物，CLI 退出后宠物消失。npm 2.1.352 的主会话状态在项目设置下实测，官方独立安装和 Homebrew Cask 的真实送达待确认。各安装方式的验收范围见 [#25](https://github.com/Gogo-Bytes/agent-pet/issues/25)，WebFetch 专项见 [#32](https://github.com/Gogo-Bytes/agent-pet/issues/32)。
-- [Antigravity CLI 1.4.0 单轮记录](https://github.com/Gogo-Bytes/agent-pet/issues/28#issuecomment-7608059815)覆盖在线、工作、完成和下线。[两次独立的工作区接入](https://github.com/Gogo-Bytes/agent-pet/issues/28)分别确认应用重启后首页从工作转为出错或完成，随后下线。这两次扫描均未返回 CLI 版本。Codex 与 Antigravity 桌面宿主单独核验。
+- [Antigravity CLI 1.4.0 单轮记录](https://github.com/Gogo-Bytes/agent-pet/issues/28#issuecomment-7608059815)覆盖在线、工作、完成和下线。[两次独立的工作区接入](https://github.com/Gogo-Bytes/agent-pet/issues/28)分别确认应用重启后首页从工作转为出错或完成，随后下线。这两次扫描均未返回 CLI 版本。[agy 1.5.32 独立桌宠](https://github.com/Gogo-Bytes/agent-pet/issues/32)在交互会话中显示「正在工作」，完成后短暂跳起，恢复陪伴姿态并保留「已完成」气泡。Codex 与 Antigravity 桌面宿主单独核验。
 - Codex standalone 0.175.0 在独立模式下已通过原生审核并送达任务事件。连接后请在 Codex 的 `/hooks` 中核对并信任预览过的规则。共享 app-server 的任务状态和桌面端送达需分别验证。Claude Desktop 本地 Code 会话尚未实测。
 
 **重启与下一轮**

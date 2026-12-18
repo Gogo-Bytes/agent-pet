@@ -11,6 +11,7 @@ const fields: Record<ClaudeHookFact['kind'], readonly string[]> = {
   'tool-requested': ['toolCallId', 'activity'], 'tool-succeeded': ['toolCallId', 'activity'],
   'approval-check': ['activity'], 'tool-failed': ['toolCallId', 'activity', 'interrupted'],
   'permission-prompt': [], 'response-stopped': ['hasReply', 'continuedByHook', 'backgroundWork'],
+  'turn-interrupted': [], 'batch-finished': [], 'response-streaming': [],
   'turn-failed': ['failure'], 'compact-started': [], 'compact-finished': [],
 };
 function object(value: unknown): value is Record<string, unknown> {

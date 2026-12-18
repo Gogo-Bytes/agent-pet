@@ -13,7 +13,9 @@
 ## Claude Code 与 Codex CLI 的回复和中断
 
 - Claude Code 的 [Stop](https://code.claude.com/docs/en/hooks#stop) 表示主会话结束一次响应。其他 hook 可以要求继续。即使没有后台任务，`stop_hook_active: false` 也只说明此前没有因 Stop 续跑。按 [prompt_id](https://code.claude.com/docs/en/hooks#common-input-fields) 关联当前提示，工具出错、子代理停止和主会话的 [StopFailure](https://code.claude.com/docs/en/hooks#stopfailure) 含义各自独立。
-- Claude Code 从 [2.1.335 起提供 Interrupt](https://code.claude.com/docs/en/hooks#interrupt)。退出和用 Ctrl+Enter 发送排队消息打断时不触发。当前 12 组观察规则未注册该事件，旧版连接也不能靠工具的 `is_interrupt` 推断整轮中断。以后接入时需要区分旧规则与新规则，保留原有配置的恢复和撤回能力。
+- Claude Code 从 [2.1.335 起提供 Interrupt](https://code.claude.com/docs/en/hooks#interrupt)。退出和用 Ctrl+Enter 发送排队消息打断时不触发。新建连接能确认该能力时在用户核对目标后部署 15 组，旧 12 组按原登记恢复、撤回。工具的 `is_interrupt` 不代表整轮中断。
+- Claude 的 [MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 首个非末批表示文本仍在显示。[PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) 表示一批工具已结束，即将继续请求。两者只提供部分工作区间。显示钩子同步执行，每批都有进程开销，不返回显示内容。
+- [Claude 权限通知](https://code.claude.com/docs/en/hooks#notification)可能延后。仅在当前根提示已有未解除的权限检查并订阅原生中断时才升级为等待。通知没有可靠的工具配对标识，同一轮并行审批按会话合并，首个后续工具结果可能提前解除提醒。[Codex 权限请求](https://learn.chatgpt.com/docs/hooks#permissionrequest)发生在审批决定前，只能表示已请求确认。
 - Codex CLI 0.175.0 的 [主循环](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/src/session/turn.rs#L832-L889) 在无需继续采样时调用 Stop，处理完其他 hook 的决定之后仍可回到同一轮。其 [Stop 输入](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/events/stop.rs#L21-L35) 的最后一条回复可为空。判断回复时要排除空缺，不能把每次模型请求返回都当作面向用户的回复。
 
 ## pi：SDK 事件不等于扩展事件

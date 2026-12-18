@@ -8,7 +8,7 @@
 
 Claude Code 与 Codex CLI 的[回复提醒](../PRODUCT-REQUIREMENTS.md#会话气泡)独立于四项动作。新观察程序只将主会话 Stop 的非空回复标记传入应用，产生「有新回复」未读，不触发成功动画。旧观察程序缺少该标记时仍沿用原有能力。
 
-下表保留 Codex 0.163.0 的证据范围。新增的[模型请求观察](../integrations/codex-hooks/README.md#model-requests)在根会话采样期间提供工作中状态。单次请求返回、失败或取消只更新会话反馈，不生成整轮未读。详见[请求和整轮结果的区别](CODEX-ERROR-FEEDBACK-LIMIT.md#模型请求与整轮结果)。
+下表保留 Claude Code 2.1.301 和 Codex 0.163.0 的证据范围。新规则的[工作、权限与中断依据](PROVIDER-ANIMATION-EVIDENCE.md#claude-code-与-codex-cli-的回复和中断)另列。两款 CLI 的「已请求确认」不计入未读。Claude 扩展规则可以在同轮权限提示到达后转为等待，在显示分批回复或整批工具结束后显示工作中。新增的[模型请求观察](../integrations/codex-hooks/README.md#model-requests)在根会话采样期间提供工作中状态。单次请求返回、失败或取消只更新会话反馈，不生成整轮未读。详见[请求和整轮结果的区别](CODEX-ERROR-FEEDBACK-LIMIT.md#模型请求与整轮结果)。
 
 | 标准行为 | pi 0.85.1 TUI | Claude Code npm 2.1.301 | Codex CLI 0.163.0 |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ Claude Code 与 Codex CLI 的[回复提醒](../PRODUCT-REQUIREMENTS.md#会话气
 
 [Antigravity CLI](../integrations/antigravity-hooks/observations.ts) 以 `PreInvocation` 表示工作。仅当 `Stop` 同时满足 `fullyIdle` 且没有续跑时，才按 `NO_TOOL_CALL`、`ERROR`、`USER_CANCELED` 区分完成、出错和取消。其他终止原因回到空闲。没有持续等待的依据。实机范围见 [#28](https://github.com/Gogo-Bytes/agent-pet/issues/28)。
 
-**容易误用的两个信号：** pi 的取消和 Codex 的根 `Interrupt` 是清除状态的依据，不是第五个标准动作。提交本身不足以证明开始执行。Claude 用新提示 ID 关联后续消息，不因提交而更换对外的 `workId`。例如上一轮出错、下一次提交被拒，旧错误仍未读；只有匹配新提示的工具结果、回答停止或回答失败，才替换旧轮次。回答停止不等于成功。Codex 的轮次关联同样不代表持续工作。
+**容易误用的两个信号：** pi 的取消和两款 CLI 的根 `Interrupt` 是清除状态的依据，不是第五个标准动作。提交本身不足以证明开始执行。Claude 用新提示 ID 关联后续消息，不因提交而更换对外的 `workId`。例如上一轮出错、下一次提交被拒，旧错误仍未读；收到匹配新提示的执行、审批或中断事件后才替换旧轮次。回答停止不等于成功。Codex 的轮次关联同样不代表持续工作。
 
 代码依据：[pi 扩展](../integrations/pi-extension/index.ts)、[Claude 观察映射](../integrations/claude-hooks/observations.ts)、[Codex 观察映射](../integrations/codex-hooks/observations.ts)。上游边界：[Claude 权限请求](https://code.claude.com/docs/en/hooks#permissionrequest-input)（滚动文档）、[Codex 0.163.0 可配置的 hooks](https://github.com/openai/codex/blob/83086188ae0614bd882818ff1aa23f3194962012/codex-rs/config/src/hook_config.rs#L35-L61)、[同轮 Stop 后可继续](https://github.com/openai/codex/blob/83086188ae0614bd882818ff1aa23f3194962012/codex-rs/core/src/session/turn.rs#L718-L755)。
 

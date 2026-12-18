@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import { samePersistedIdentity, withVolumeIdentity } from './durable-file-identity.js';
 import { readInstallationManifest, supportedClaudeNpmManifest } from './claude-executable.js';
-import { CLAUDE_USER_HOOK_EVENTS, eventEntry, hooksDisabledNotice } from './claude-user-hook.js';
+import { CLAUDE_ACTIVITY_EVENTS, CLAUDE_USER_HOOK_EVENTS, eventEntry, hooksDisabledNotice } from './claude-user-hook.js';
 import { absent, commandValid, directoryPaths, identity, readSource, safeDirectory, sameFile, sameIdentity, scan, uid, validDirectory, type Identity, type Node } from './protected-json-file.js';
 
 const name = 'agent-pet-observer';
@@ -16,11 +16,14 @@ function recordedIdentities(receipt: unknown) {
 export function registeredPluginDirectory(target: string, receipt: unknown): string | null {
   return recordedIdentities(receipt)?.length === directoryPaths(dirname(manifest(target))).length + 1 ? pluginRoot(target) : null;
 }
-function contents(command: string) {
-  if (!commandValid(command) || command.includes('${')) throw new Error('Invalid plugin command');
-  return JSON.stringify({ name, version: '1.0.0', hooks: Object.fromEntries(CLAUDE_USER_HOOK_EVENTS.map(event => [event, [eventEntry(command, event)]])) }, null, 2) + '\n';
+export function pluginHasActivity(receipt: unknown): boolean {
+  return !!receipt && typeof receipt === 'object' && 'activity' in receipt && receipt.activity === true;
 }
-type PluginOwnership = { kind: 'skills-plugin'; identities: Identity[] };
+function contents(command: string, activity: boolean) {
+  if (!commandValid(command) || command.includes('${')) throw new Error('Invalid plugin command');
+  return JSON.stringify({ name, version: '1.0.0', hooks: Object.fromEntries((activity ? CLAUDE_ACTIVITY_EVENTS : CLAUDE_USER_HOOK_EVENTS).map(event => [event, [eventEntry(command, event)]])) }, null, 2) + '\n';
+}
+type PluginOwnership = { kind: 'skills-plugin'; activity?: true; identities: Identity[] };
 export type LocalPluginPlan = { path: string; exists: boolean; canApply: boolean; notice: string; stage(): { ownership: PluginOwnership; publish(): void } };
 
 const referencesObserver = (node: Node): boolean => (typeof node.value === 'string' && node.value.includes('claude-normal-')) ||
@@ -55,11 +58,11 @@ export function localPluginSettingsStatus(target: string): 'current' | 'hooks-di
   catch (error) { return error instanceof Error && error.message === hooksDisabledNotice ? 'hooks-disabled' : 'saved-invalid'; }
 }
 
-export function prepareLocalPlugin(target: string, command: string): LocalPluginPlan {
+export function prepareLocalPlugin(target: string, command: string, activity = false): LocalPluginPlan {
   const path = manifest(target), skills = join(target, 'skills'), root = pluginRoot(target);
   try {
     if (!validDirectory(target)) throw new Error();
-    const text = contents(command);
+    const text = contents(command, activity);
     const directories: [string, Identity][] = directoryPaths(target).map(p => [p, identity(safeDirectory(p))]);
     const settings = checkSettings(target, directories);
     const skillsBefore = absent(skills) ? null : identity(safeDirectory(skills));
@@ -82,7 +85,7 @@ export function prepareLocalPlugin(target: string, command: string): LocalPlugin
       try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); file = identity(fs.fstatSync(fd)); } finally { fs.closeSync(fd); }
       recheck();
       const identities = [...pinned.map(([p, stat]) => withVolumeIdentity(p, stat)), withVolumeIdentity(pending, file)];
-      const ownership = { kind: 'skills-plugin' as const, identities };
+      const ownership = { kind: 'skills-plugin' as const, identities, ...(activity && { activity: true as const }) };
       return { ownership, publish() {
         recheck();
         if (!checkLocalPlugin(target, command, ownership, 'staged')) throw new Error('Staged manifest changed');
@@ -105,7 +108,7 @@ export function checkLocalPlugin(target: string, command: string, receipt: unkno
       const dir = fs.opendirSync(p);
       try { if (dir.readSync()?.name !== child || dir.readSync() !== null) return false; } finally { dir.closeSync(); }
     }
-    const stat = fs.lstatSync(path), expected = Buffer.from(contents(command));
+    const stat = fs.lstatSync(path), expected = Buffer.from(contents(command, pluginHasActivity(receipt)));
     if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== uid() || (stat.mode & 0o7777) !== 0o600 || stat.size !== expected.length ||
         !samePersistedIdentity(ids[dirs.length], identity(stat), path)) return false;
     const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);

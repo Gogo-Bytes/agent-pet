@@ -105,6 +105,8 @@ Claude Code 和 Codex CLI 的主会话在一次响应结束、能确认有回复
 
 - 四类 CLI 复用被动观察边界。版本与字段契约见 [pi](integrations/pi-extension/README.md)、[Claude](integrations/claude-hooks/README.md)、[Codex](integrations/codex-hooks/README.md)、[Antigravity](integrations/antigravity-hooks/README.md)，真实验收按版本与场景记录，不宣称完整支持所有事件。
 - pi 的 Open Session 当前为 `unsupported`，不以新建终端或启动 pi 冒充打开原窗口。
+- Claude Code、Codex CLI 在主会话当前轮收到权限检查时只显示一次「已请求确认」，不计入未读，也不据此让宠物保持等待姿态。Claude 扩展规则还需要同轮请求尚未解除，且收到原生权限提示通知，才能显示「等你处理」。观察到后续执行、响应结束、中断、切换轮次或断开时撤下提示。审批操作始终留在 CLI。
+- Claude 扩展规则从主会话首次非末批文本显示或工具批次结束后显示工作中，收到对应的原生中断时显示「本轮已中断」。首段输出前、仅单批文本和缺少轮次标识的情况可能没有工作姿态。
 - Claude 的工具结果仅用于确认对应轮次执行过；Codex 的工具返回同样不触发独立动作，两者都不证明持续工作或整轮完成；来源不足的等待、重试和错误细分类保持未知或已有通用反馈。生产 managed 核心仍未开放，不能用它替代真实接入证据。
 
 默认接入流程优先自动发现和推荐，只有配置位置需要区分时才要求用户选择；不得把专业配置步骤作为常规入口。Codex 使用 Main 验证的扫描候选，不再要求选择程序文件；取消后可复用有效证据，失效时重新扫描。自定义目标保持原配置身份和精确路径授权，预览确认及 Codex 原生 `/hooks` 审核不能省略。

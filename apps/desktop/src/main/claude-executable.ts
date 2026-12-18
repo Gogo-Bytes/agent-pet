@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 
 export type ClaudeExecutableKind = 'npm' | 'native' | 'homebrew';
 
@@ -29,6 +29,16 @@ export function claudeExecutableKind(resolved: string, home = homedir()): Claude
   if (isClaudeNativePath(resolved, home)) return 'native';
   if (isClaudeHomebrewPath(resolved)) return 'homebrew';
   return null;
+}
+
+// Interrupt first shipped in 2.1.335. Unknown versions retain the base plan.
+export function supportsClaudeInterrupt(executable: string): boolean {
+  const kind = claudeExecutableKind(executable);
+  const version = kind === 'npm' ? readInstallationManifest(join(dirname(dirname(executable)), 'package.json'))?.version :
+    kind === 'native' ? basename(executable) : kind === 'homebrew' ? basename(dirname(executable)) : undefined;
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number);
+  return major > 2 || major === 2 && (minor > 1 || minor === 1 && patch >= 335);
 }
 
 /** Explicit selection only. No execution, settings or credential reads. */

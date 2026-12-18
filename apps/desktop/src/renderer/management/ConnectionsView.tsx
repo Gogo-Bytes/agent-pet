@@ -15,7 +15,7 @@ import { ClaudeConnectionControls, claudeConnectionSummary } from './ClaudeConne
 import { AntigravityConnectionControls, antigravityConnectionSummary } from './AntigravityConnectionControls.js';
 import type { DiscoveryActions } from './useDetectedSetup.js';
 import { RemoveConnectionDialog } from './RemoveConnectionDialog.js';
-import { activeSessionLabel, connectionLabels, lastSession, onlineSessions, petLabel, providerSubtitle } from './home-projection.js';
+import { activeSessionLabel, connectionLabels, lastSession, onlineSessions, petLabel, providerSubtitle, requestStatus } from './home-projection.js';
 import { bubbleStatus } from '../features/session-bubbles/bubble-status.js';
 import { taskKinds, type ConnectionTasks, type TaskKind } from './connection-tasks.js';
 import './connections.css';
@@ -75,6 +75,9 @@ const recovery: Record<TaskFailure, string> = {
 function ClaudeFeedback({ sessions }: { sessions: SessionState['sessions'] }) {
   const latest = lastSession(sessions);
   if (!latest || latest.connected !== false || latest.status === 'error' || latest.status === 'replied') return null;
+  if (latest.requestOutcome === 'interrupted') {
+    return <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>上次会话 · {requestStatus(latest)}</p></div>;
+  }
   return <details className="cfg-feedback">
     <summary>上次会话 · {latest.workId ? '已收到任务反馈' : '未确认任务执行'}</summary>
     <p>{latest.workId ? '未确认最终结果，请在 Claude Code 中查看。' :

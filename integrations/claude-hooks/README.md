@@ -26,7 +26,7 @@ flow. Discovery reads bounded metadata, not configuration, credentials or sessio
 and does not execute candidates. GUI discovery does not fix a terminal's PATH.
 
 For new connections to the default user directory, Agent Pet previews and installs a
-local `skills/agent-pet-observer/.claude-plugin/plugin.json` with the 12 observer hooks.
+local `skills/agent-pet-observer/.claude-plugin/plugin.json` with the observer hooks.
 It neither edits `settings.json` nor runs a marketplace command. A pre-existing plugin
 at that location is not adopted or replaced. Restore and removal check the saved file
 and directory identities and exact manifest; incomplete or edited trees are preserved.
@@ -40,7 +40,9 @@ for installation-specific evidence and [#32](https://github.com/Gogo-Bytes/agent
 for WebFetch verification.
 
 Custom targets still preview `settings.json` changes and confirm only owned hooks.
-Existing registrations are restored in place, never migrated. Current task mode registers 12 groups. Legacy presence-only
+Existing registrations are restored in place, never migrated. Task mode registers 12 groups by default. New registrations with a known stable version
+from 2.1.335 onward add Interrupt, PostToolBatch and MessageDisplay (15 groups).
+Removing and re-adding after preview opts an older task connection into the extra groups. Legacy presence-only
 records retain one SessionStart until an explicit upgrade; resume never silently
 updates observer source or adds task hooks. New setup/upgrade requires a new Claude
 session. An already-running process without a startup callback to the new receiver
@@ -110,7 +112,9 @@ complete the parent.
 | SessionStart | Bind root Session; compact/resume/clear are not new OS processes |
 | UserPromptSubmit | Associate prompt, not proven execution |
 | PreToolUse / PermissionRequest | Requested tool / approval check; no fabricated tool ID or running state |
-| Notification.permission_prompt | Reminder, not paired sustained waiting; idle_prompt does not prove waiting |
+| Notification.permission_prompt | Only promote a pending same-prompt permission request to waiting with the 15-group plan. Ignore idle_prompt. |
+| MessageDisplay / PostToolBatch | First non-final text batch or resolved tool batch starts working. Single-batch replies may skip this state. Skip delta and results in bytes. |
+| Interrupt | Retire current activity and reply and suppress further facts until the next root prompt. |
 | PostToolUse / PostToolUseFailure | A matching result can confirm the new prompt ran. Tool type and outcome do not trigger pet actions, including with older senders. Neither proves whole-turn failure, cancellation or success. |
 | StopFailure | A matching known prompt gives an unread error. Only recognized authentication, access, billing, rate limit, service, request and model categories refine the recovery hint. Other categories remain generic. No body parsing. |
 | Stop | A matching root prompt with a confirmed reply can raise a reply notification. Another hook can continue the turn. |
@@ -118,17 +122,19 @@ complete the parent.
 | PostCompact | No pet action or session update. Finishing compaction does not finish a task or replace an unread result. |
 | SessionEnd / OS exit / pause | Clear feedback/observation at the appropriate identity layer, not success/failure/cancellation |
 
-No supported completion, whole-turn cancellation, thinking/responding, sustained waiting
-or business retry is inferred from these precursors. `max_output_tokens` is accepted by
+PermissionRequest alone produces one non-unread request indicator. Further execution,
+stop, failure, interrupt, prompt switch or disconnection clears it. Concurrent tools
+lack paired approval IDs. A result can clear the indicator early. No completion,
+thinking or business retry is inferred from these precursors. `max_output_tokens` is accepted by
 the normalizer but not classified as output_limited; [version/source boundary](../../docs/PROVIDER-ANIMATION-EVIDENCE.md).
 For [Stop](https://code.claude.com/docs/en/hooks#stop), the observer sends only a boolean
 indicating whether `last_assistant_message` is a nonempty string. The 64 KiB hook limit
 still applies. A matching follow-up tool result clears the reply, and StopFailure
 supersedes it with an error. Repeated Stop events without observed intervening activity
 are coalesced. Older observers have no reply flag. To opt in, remove and re-add the
-connection after preview, then start a new session. These hooks do not subscribe to Interrupt.
+connection after preview, then start a new session. The original 12 groups lack Interrupt.
 
-Submitting a prompt only changes private hook correlation. A blocked submit therefore leaves the previous unread error intact. The first matching tool result, Stop or StopFailure gives the new prompt its own work ID. Stop proves a response ran, not that it succeeded or is still running. Old presence-only records stay task-unknown.
+Submitting a prompt updates correlation and clears transient feedback. A blocked submit therefore leaves the previous unread error intact. The first matching execution, approval, interrupt or response fact gives the new prompt its own work ID. Stop proves a response ran, not that it succeeded or is still running. Old presence-only records stay task-unknown.
 
 Session cleanup continues even if a consumer throws or rejects. Replacement rechecks closed/run/current after disconnect callbacks so
 reentry cannot revive a stopped mapper or overwrite a newer Session. Publication is

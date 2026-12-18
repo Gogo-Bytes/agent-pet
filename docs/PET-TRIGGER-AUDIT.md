@@ -8,7 +8,19 @@
 
 Claude Code 与 Codex CLI 的[回复提醒](../PRODUCT-REQUIREMENTS.md#会话气泡)独立于四项动作。新观察程序只将主会话 Stop 的非空回复标记传入应用，产生「有新回复」未读，不触发成功动画。旧观察程序缺少该标记时仍沿用原有能力。
 
-下表保留 Claude Code 2.1.301 和 Codex 0.163.0 的证据范围。新规则的[工作、权限与中断依据](PROVIDER-ANIMATION-EVIDENCE.md#claude-code-与-codex-cli-的回复和中断)另列。两款 CLI 的「已请求确认」不计入未读。Claude 扩展规则可以在同轮权限提示到达后转为等待，在显示分批回复或整批工具结束后显示工作中。新增的[模型请求观察](../integrations/codex-hooks/README.md#model-requests)在根会话采样期间提供工作中状态。单次请求返回、失败或取消只更新会话反馈，不生成整轮未读。详见[请求和整轮结果的区别](CODEX-ERROR-FEEDBACK-LIMIT.md#模型请求与整轮结果)。
+| 主会话反馈 | Claude Code npm 2.1.352 · 项目设置 15 组 | Codex standalone 0.175.0 · 独立模式 12 组 |
+| --- | --- | --- |
+| 提交与工作 | 「已提交」最多 8 秒，保留上条未读。分批输出开始时或整批工具结束后进入工作中。单批短回复可能跳过工作姿态 | 采样请求开始时进入工作中，对应请求结束时撤下。下一次采样可重新进入 |
+| 请求确认与等待 | 权限检查先显示「已请求确认」。仍有同轮请求且收到原生权限提示才转为「等你处理」。同批共用一条提醒 | 只显示「已请求确认」。规则可能自动处理，无法确认是否正在等待 |
+| 回复与完成 | 有回复可提醒，后续执行时撤下。无法证明整轮完成 | 续跑时撤下回复提醒。模型请求返回也不能证明整轮完成 |
+| 失败 | 主会话同轮 `StopFailure` 可产生回答错误未读 | [单次请求失败](CODEX-ERROR-FEEDBACK-LIMIT.md#模型请求与整轮结果)仅更新请求结果，整轮失败未知 |
+| 中断 | 匹配当前提示的原生 `Interrupt` 显示本轮已中断 | 匹配当前轮次的根 `Interrupt` 显示本轮已中断 |
+
+两款 CLI 的「已请求确认」都不计入未读。Claude 的单次 [WebFetch 返回](https://github.com/Gogo-Bytes/agent-pet/issues/32)不会触发读网页、工作、完成或失败。随后收到的 `PostToolBatch` 表示整批工具已结束，即将继续请求模型，此时才显示工作中。
+
+**已有连接缺少这些状态时**，先核对规则和宿主。[Claude 扩展观察](../integrations/claude-hooks/README.md)从可确认的稳定版 2.1.335 起增加三组规则。[Codex 模型请求观察](../integrations/codex-hooks/README.md#model-requests)从宿主 0.171 起增加两组。已有规则不会自动扩充。如需升级，先从连接页移除旧连接，重新预览并连接，Codex 还需在原生 `/hooks` 审核。确认已绑定宠物后开启新会话。当前四款 CLI 都不支持从桌宠直接打开原会话。
+
+[工作、权限与中断依据](PROVIDER-ANIMATION-EVIDENCE.md#claude-code-与-codex-cli-的回复和中断)及[按安装方式划分的实测范围](https://github.com/Gogo-Bytes/agent-pet/issues/25)可分别查阅。下表保留早期版本的证据。
 
 | 标准行为 | pi 0.85.1 TUI | Claude Code npm 2.1.301 | Codex CLI 0.163.0 |
 | --- | --- | --- | --- |

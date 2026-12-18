@@ -62,18 +62,19 @@ export function onlineSessions(records: SessionState['sessions'], bubbles: Sessi
   }).map(bubble => [bubble.sessionId, bubble.name])));
   return live.map(record => {
     const behavior = sessionActivity(record);
-    const status = behavior === 'waiting_input' ? '等你处理' :
+    const status = behavior === 'approval_requested' ? '已请求确认' : behavior === 'waiting_input' ? '等你处理' :
       behavior === 'working' || record.requestOutcome ? requestStatus(record) : '在线';
     return { id: record.sessionId, name: labels.get(record.sessionId)!, status, behavior };
   });
 }
 
-/** Count sustained behaviors only. Connection presence and unread results are separate signals. */
+/** Count live activity only. Connection presence and unread results are separate signals. */
 export function activeSessionLabel(records: SessionState['sessions']): string {
-  let working = 0, waiting = 0, latestWork = 0, latestWait = 0;
+  let requested = 0, working = 0, waiting = 0, latestWork = 0, latestWait = 0;
   for (const record of Object.values(records)) {
-    if (!record.behaviorOrder) continue;
     const behavior = sessionActivity(record);
+    if (behavior === 'approval_requested') requested++;
+    if (!record.behaviorOrder) continue;
     if (behavior === 'working') {
       working++;
       latestWork = Math.max(latestWork, record.behaviorOrder);
@@ -82,9 +83,10 @@ export function activeSessionLabel(records: SessionState['sessions']): string {
       latestWait = Math.max(latestWait, record.behaviorOrder);
     }
   }
-  if (working + waiting === 1) return working ? '工作中' : '等你处理';
+  if (requested + working + waiting === 1) return requested ? '已请求确认' : working ? '工作中' : '等你处理';
   const parts = [working && `工作中 ${working}`, waiting && `等你处理 ${waiting}`].filter(Boolean);
   if (latestWait > latestWork) parts.reverse();
+  if (requested) parts.push(`已请求确认 ${requested}`);
   return parts.join(' · ');
 }
 
@@ -98,7 +100,7 @@ export function projectHomePets(configurations: ConfigurationsState, sessions: S
     const action = presentation.action;
     const label = presentation.replay && presentation.restAction !== 'idle' ? presentation.restAction : action;
     const status = label === 'working' || label === 'waiting_input' ? activeSessionLabel(records)
-      : label === 'idle' ? '陪伴中' : label === 'error' ? record.provider === 'claude' ? '回答出错了' : '出错了' : label === 'success' ? '已完成' : petActionCatalog[label].label;
+      : label === 'idle' ? activeSessionLabel(records) || '陪伴中' : label === 'error' ? record.provider === 'claude' ? '回答出错了' : '出错了' : label === 'success' ? '已完成' : petActionCatalog[label].label;
     return { connectionCue: record.connectionCue, id: record.id, assetId: record.pet?.assetId ?? 'starter', agent: providerLabels[record.provider], name: record.pet?.name ?? defaultName, configuration: labels.get(record.id)!, action, status, replay: presentation.replay, restAction: presentation.restAction };
   });
 }

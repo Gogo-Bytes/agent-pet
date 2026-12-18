@@ -44,7 +44,7 @@ export function App({ store }: { store: PetStore }) {
     bottom: above ? layout.bounds.height - layout.bubbles.y - layout.bubbles.height + 4 : 'auto',
   } : {};
   const showBubble = {
-    working: true, 'reply-unread': preferences.reply,
+    working: true, approval_requested: true, waiting_input: true, 'reply-unread': preferences.reply,
     'completed-unread': preferences.completed, 'error-unread': preferences.error,
   };
   const notice = message ?? (error || modelNotice);

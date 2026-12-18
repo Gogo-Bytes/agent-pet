@@ -4,7 +4,7 @@ import type { CodexHookFact } from './normalize.js';
 export const CODEX_FEEDBACK_MS = 2000;
 type Session = {
   id: string; revision: number; connected: boolean; ended: boolean; saturated: boolean;
-  turn?: string; replyTurn?: string; work?: string; compactedTurn?: string; interrupted: boolean; turns: Set<string>; tools: Set<string>;
+  approval?: boolean; turn?: string; replyTurn?: string; work?: string; compactedTurn?: string; interrupted: boolean; turns: Set<string>; tools: Set<string>;
   requests: Map<string, number>; activeRequest?: string; attempt?: number; outcome?: NonNullable<SessionObservation['requestOutcome']>;
   capabilities: ObservationCapabilities; feedback?: CompanionFacts; timer?: ReturnType<typeof setTimeout>;
 };
@@ -25,7 +25,7 @@ export function createCodexObservations(options: {
     try {
       const observation: SessionObservation = {
         provider: 'codex', sessionId: session.id, providerSessionId: session.id, processInstanceId: runId,
-        agentName: options.name(), status: session.activeRequest ? 'working' : session.replyTurn ? 'replied' : 'unknown', connected: session.connected,
+        agentName: options.name(), status: session.approval ? 'approval_requested' : session.activeRequest ? 'working' : session.replyTurn ? 'replied' : 'unknown', connected: session.connected,
         ...(session.outcome && { requestOutcome: session.outcome }),
         ...(session.attempt && { requestAttempt: session.attempt }),
         observedAt: (options.now?.() ?? new Date()).toISOString(), revision: ++session.revision,
@@ -54,7 +54,7 @@ export function createCodexObservations(options: {
   };
   const endActivity = (session: Session) => {
     if (session.activeRequest) session.outcome = 'unconfirmed';
-    delete session.activeRequest;
+    delete session.activeRequest; delete session.approval;
     clear(session);
   };
   const disconnect = (runId: string, session: Session) => {
@@ -91,12 +91,19 @@ export function createCodexObservations(options: {
       if (fact.kind === 'turn-submitted' || fact.kind === 'compact-requested') {
         if (session.turns.has(fact.turnId)) return;
         if (session.turns.size >= 256) { session.saturated = true; endActivity(session); emit(runId, session); return; }
-        session.requests.clear(); delete session.activeRequest; delete session.attempt; delete session.outcome;
+        session.requests.clear(); delete session.approval; delete session.activeRequest; delete session.attempt; delete session.outcome;
         clear(session); session.turns.add(fact.turnId); session.turn = fact.turnId;
         if (!session.replyTurn) session.work = randomUUID();
         session.interrupted = false; emit(runId, session); return;
       }
       if (!fact.turnId || fact.turnId !== session.turn || session.interrupted) return;
+      if (fact.kind === 'approval-check') {
+        // Emitted before a decision. A rule may handle it without showing a dialog.
+        if (session.approval) return;
+        resumeAfterReply(session); endActivity(session);
+        delete session.attempt; delete session.outcome;
+        session.approval = true; emit(runId, session); return;
+      }
       if (fact.kind === 'model-request') {
         const { requestId, attempt, phase } = fact;
         const seen = session.requests.get(requestId);
@@ -109,7 +116,7 @@ export function createCodexObservations(options: {
         session.requests.set(requestId, attempt);
         if (phase === 'started') {
           resumeAfterReply(session);
-          session.activeRequest = requestId; delete session.outcome;
+          delete session.approval; session.activeRequest = requestId; delete session.outcome;
         } else {
           if (session.activeRequest !== requestId) return;
           delete session.activeRequest; session.outcome = phase;
@@ -120,7 +127,7 @@ export function createCodexObservations(options: {
       if (fact.kind === 'turn-interrupted') {
         delete session.activeRequest; delete session.attempt; session.outcome = 'interrupted';
         if (session.replyTurn === fact.turnId) resumeAfterReply(session);
-        session.interrupted = true; session.capabilities.cancelled = 'supported';
+        delete session.approval; session.interrupted = true; session.capabilities.cancelled = 'supported';
         feedback(runId, session, { activities: [], waitingForInput: false,
           occurrence: { id: randomUUID(), kind: 'cancelled' } }); return;
       }
@@ -128,7 +135,8 @@ export function createCodexObservations(options: {
         if (session.tools.has(fact.toolCallId)) return;
         if (session.tools.size >= 1024) { session.saturated = true; endActivity(session); emit(runId, session); return; }
         session.tools.add(fact.toolCallId);
-        const resumed = resumeAfterReply(session);
+        const resumed = resumeAfterReply(session) || session.approval;
+        delete session.approval;
         if (fact.activity === 'other') { if (resumed) emit(runId, session); return; }
         session.capabilities[fact.activity] = 'supported';
         feedback(runId, session, { activities: [], waitingForInput: false,

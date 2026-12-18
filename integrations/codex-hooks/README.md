@@ -141,6 +141,9 @@ The following are adapter facts, not automatic pet actions. The desktop and home
   for B is dropped, not buffered: turn IDs establish identity, not chronology. After
   switching to B, a late PreCompact, PostCompact or submit for A cannot revive A.
 - Explicit root Interrupt produces a cancellation occurrence; session exit does not.
+- A root PermissionRequest shows one “已请求确认” indicator until subsequent sampling,
+  tool return, Stop, Interrupt, turn replacement or disconnect. It does not count
+  as unread and cannot confirm a visible approval dialog.
 - Submission, PreToolUse, approval checks, compaction requests and Stop do not establish
   sustained working/waiting/compacting or completed-unread. Tool return is not task success.
 - No reliable general command/model error, read/search, thinking/responding or retry fact

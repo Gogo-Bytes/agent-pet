@@ -20,7 +20,7 @@ import { bubbleStatus } from '../features/session-bubbles/bubble-status.js';
 import { taskKinds, type ConnectionTasks, type TaskKind } from './connection-tasks.js';
 import './connections.css';
 
-const taskLabels = { waiting_input: '等你处理', 'error-unread': '错误未读', 'reply-unread': '回复未读', 'completed-unread': '完成未读', working: '工作中' };
+const taskLabels = { approval_requested: '已请求确认', waiting_input: '等你处理', 'error-unread': '错误未读', 'reply-unread': '回复未读', 'completed-unread': '完成未读', working: '工作中' };
 
 const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', codex: 'command', claude: 'flower', antigravity: 'sparkles', opencode: 'code', gemini: 'sparkles', cursor: 'diagonal' };
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }

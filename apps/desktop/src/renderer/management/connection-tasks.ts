@@ -1,10 +1,11 @@
 import { standardBehavior, type SessionBubble, type SessionRecord, type SessionState } from '@agent-pet/domain';
 import { configurationOnline, type ConfigurationsState } from '../../shared/configurations.js';
 
-export const taskKinds = ['waiting_input', 'error-unread', 'reply-unread', 'completed-unread', 'working'] as const;
+export const taskKinds = ['waiting_input', 'approval_requested', 'error-unread', 'reply-unread', 'completed-unread', 'working'] as const;
 export type TaskKind = typeof taskKinds[number];
 
 export function sessionActivity(session: SessionRecord) {
+  if (session.connected && session.status === 'approval_requested') return 'approval_requested';
   if (!session.behaviorOrder) return;
   const behavior = standardBehavior(session);
   if (behavior === 'working' || behavior === 'waiting_input') return behavior;
@@ -16,6 +17,7 @@ export function projectConnectionTasks(state: ConfigurationsState | null, sessio
   const groups = new Map<string, { sessions: Record<string, SessionRecord>; unread: SessionBubble[] }>();
   for (const record of records) groups.set(record.id, { sessions: {}, unread: [] });
   const totals: Record<TaskKind, { count: number; connections: string[] }> = {
+    approval_requested: { count: 0, connections: [] },
     waiting_input: { count: 0, connections: [] },
     'error-unread': { count: 0, connections: [] },
     'reply-unread': { count: 0, connections: [] },

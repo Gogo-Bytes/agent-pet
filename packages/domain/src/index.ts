@@ -8,11 +8,12 @@ export type SessionStatus =
   | 'replied'
   | 'error'
   | 'idle'
+  | 'approval_requested'
   | 'waiting_input'
   | 'unknown'
   | 'offline';
 
-export type DisplayStatus = 'working' | 'reply-unread' | 'completed-unread' | 'error-unread';
+export type DisplayStatus = 'approval_requested' | 'waiting_input' | 'working' | 'reply-unread' | 'completed-unread' | 'error-unread';
 export type TaskFailure = 'authentication' | 'access' | 'billing' | 'rate-limit' | 'service' | 'request' | 'model';
 
 export type SessionObservation = {
@@ -20,7 +21,7 @@ export type SessionObservation = {
   provider: Provider;
   configurationId?: string;
   status: SessionStatus;
-  /** Last model request only. Never a whole-task terminal state. */
+  /** Last model request or explicit turn interrupt. Never inferred success. */
   requestOutcome?: 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'unconfirmed';
   /** One-based provider attempt within a model request, including fallback. */
   requestAttempt?: number;
@@ -149,7 +150,7 @@ export function applyObservation(
     if (!same) {
       bubbles = [...bubbles.filter(bubble => bubble !== existing), {
         notificationId: ++notificationSequence, sessionId: observation.sessionId,
-        name: label, status: displayStatus, unread: displayStatus !== 'working',
+        name: label, status: displayStatus, unread: displayStatus.endsWith('-unread'),
         ...(displayStatus === 'error-unread' && observation.failure && { failure: observation.failure }),
       }];
     } else if (existing.name !== label) {
@@ -175,12 +176,12 @@ export function acknowledgeBubble(
   const bubble = state.bubbles.find((candidate) => candidate.sessionId === sessionId);
   const session = state.sessions[sessionId];
   const sessionMeta = state.sessionMeta ?? {};
-  const acknowledgedTerminal = bubble && session && bubble.status !== 'working'
+  const acknowledgedTerminal = bubble?.unread && session
     ? terminalKey(session)
     : sessionMeta[sessionId]?.acknowledgedTerminal;
 
   const bubbles = state.bubbles.filter(
-    (candidate) => candidate.sessionId !== sessionId || candidate.status === 'working',
+    (candidate) => candidate.sessionId !== sessionId || !candidate.unread,
   );
   const sessions = { ...state.sessions };
   if (bubble?.unread && session && standardBehavior(session) !== 'waiting_input' &&
@@ -226,8 +227,10 @@ function getSessionName(observation: SessionObservation): string {
 
 function toDisplayStatus(status: SessionStatus): DisplayStatus | undefined {
   switch (status) {
+    case 'approval_requested':
+    case 'waiting_input':
     case 'working':
-      return 'working';
+      return status;
     case 'replied':
       return 'reply-unread';
     case 'completed':

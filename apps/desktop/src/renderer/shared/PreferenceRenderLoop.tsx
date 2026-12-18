@@ -13,21 +13,29 @@ export function PreferenceRenderLoop({ active, fps, still = false, starterIdle =
   useEffect(() => {
     if (!active) return;
     let frame = 0;
+    let wake = 0;
     let previous: number | undefined;
-    // The starter's 2.4 s idle loop only bobs by 0.04 units. Keep elapsed
-    // animation time intact while drawing fewer frames after the camera move.
+    // The starter moves only a few pixels over 1.2 s at its default desktop size.
+    // Keep the higher idle rate for larger windows and the management scene.
+    const idleFps = size && size.width <= 160 ? 12 : 20;
     const settleUntil = performance.now() + 1200;
+    const requestFrame = () => { frame = requestAnimationFrame(draw); };
     const draw = (now: number) => {
-      const limit = starterIdle && now >= settleUntil ? Math.min(fps, 20) : fps;
-      if (previous === undefined || now - previous >= 1000 / limit - 0.5) {
+      const idle = starterIdle && now >= settleUntil;
+      const interval = 1000 / (idle ? Math.min(fps, idleFps) : fps);
+      if (previous === undefined || now - previous >= interval - 0.5) {
         const delta = previous === undefined ? 0 : Math.min((now - previous) / 1000, 0.1);
         previous = now;
         advance(clock.elapsedTime + delta, true);
       }
-      if (!still) frame = requestAnimationFrame(draw);
+      if (still) return;
+      // Wake one 60 Hz refresh early so the next draw still lands on a display frame.
+      const delay = idle ? previous + interval - performance.now() - 1000 / 60 : 0;
+      if (delay > 0) wake = window.setTimeout(requestFrame, delay);
+      else requestFrame();
     };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    requestFrame();
+    return () => { window.clearTimeout(wake); cancelAnimationFrame(frame); };
   }, [active, fps, advance, clock, still, starterIdle, size, dpr]);
   return null;
 }

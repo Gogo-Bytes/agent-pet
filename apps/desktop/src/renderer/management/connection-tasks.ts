@@ -48,7 +48,9 @@ export function projectConnectionTasks(state: ConfigurationsState | null, sessio
         if (activity) count(activity);
       }
     }
-    for (const bubble of group.unread) if (bubble.status !== 'working') count(bubble.status);
+    for (const { status } of group.unread) {
+      if (status === 'reply-unread' || status === 'completed-unread' || status === 'error-unread') count(status);
+    }
   }
   return { groups, totals, unreadCount: totals['error-unread'].count + totals['reply-unread'].count + totals['completed-unread'].count };
 }

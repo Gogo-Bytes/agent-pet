@@ -10,7 +10,10 @@ const failureReasons: Partial<Record<ClaudeFailureKind, TaskFailure>> = {
   invalid_request: 'request', model_not_found: 'model',
 };
 
+const SUBMISSION_NOTICE_MS = 8_000;
+
 type Session = {
+  submissionTimer?: ReturnType<typeof setTimeout>;
   nativeId: string; id: string; revision: number; connected: boolean;
   prompt?: string; observedPrompt?: string; replied?: boolean; work?: string; failure?: ClaudeFailureKind; ended: boolean; saturated: boolean;
   activity?: { status: 'working' } | { status: 'approval_requested' | 'waiting_input'; pending: number };
@@ -36,13 +39,19 @@ export function createClaudeObservations(options: {
 }) {
   const runs = new Map<string, Run>();
   let closed = false;
-  const emit = (runId: string, session: Session) => {
+  const emit = (runId: string, session: Session, submitted = false) => {
+    // Every subsequent state replaces the notice. Expiry only removes it,
+    // without confirming work or changing the previous result's identity.
+    clearTimeout(session.submissionTimer);
+    delete session.submissionTimer;
+    if (submitted) session.submissionTimer = setTimeout(() => emit(runId, session), SUBMISSION_NOTICE_MS);
     try {
       const failure = session.failure && failureReasons[session.failure];
       const waitingForInput = session.activity?.status === 'waiting_input';
       const observation: SessionObservation = { sessionId: session.id, provider: 'claude', processInstanceId: runId,
         providerSessionId: session.id, connected: session.connected,
         status: session.activity?.status ?? (session.failure ? 'error' : session.replied ? 'replied' : 'unknown'),
+        ...(submitted && { submitted: true }),
         ...(session.interrupted && { requestOutcome: 'interrupted' }),
         ...(failure && { failure }),
         agentName: options.name(), observedAt: (options.now?.() ?? new Date()).toISOString(), revision: ++session.revision,
@@ -83,8 +92,9 @@ export function createClaudeObservations(options: {
         if (!fact.promptId || session.prompts.has(fact.promptId)) return;
         if (session.prompts.size >= 256) { session.saturated = true; delete session.activity; emit(runId, session); return; }
         session.prompts.add(fact.promptId); session.prompt = fact.promptId;
-        if (session.interrupted || session.activity) {
-          delete session.interrupted; delete session.activity; emit(runId, session);
+        if (activity || session.interrupted || session.activity || session.submissionTimer) {
+          delete session.interrupted; delete session.activity;
+          emit(runId, session, activity);
         }
         return;
       }

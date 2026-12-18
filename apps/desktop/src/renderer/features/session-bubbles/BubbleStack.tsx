@@ -84,7 +84,9 @@ export function BubbleStack({ bridge, state, layout, hidden, reducedMotion = fal
           const session = state.sessions[bubble.sessionId];
           if (session) void onOpen({ notificationId: bubble.notificationId, provider: session.provider, sessionId: session.sessionId });
         }}>
-        <span className={styles.statusIcon} aria-hidden="true"><Icon name={bubbleStatus[bubble.status].icon} /></span><span className={styles.copy}><strong>{bubble.name}</strong><span>{bubbleStatus[bubble.status].label}</span></span>
+        <span className={styles.statusIcon} aria-hidden="true"><Icon name={bubbleStatus[bubble.status].icon} /></span><span className={styles.copy}><strong>{bubble.name}</strong><span>
+          {bubble.unread && state.sessions[bubble.sessionId]?.submitted ? '已提交 · 上条未读' : bubbleStatus[bubble.status].label}
+        </span></span>
       </MotionGlassButton>)}
     </motion.div>
   </div>;

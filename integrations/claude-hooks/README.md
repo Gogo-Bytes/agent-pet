@@ -110,7 +110,7 @@ complete the parent.
 | Native input | Current projection / constraint |
 | --- | --- |
 | SessionStart | Bind root Session; compact/resume/clear are not new OS processes |
-| UserPromptSubmit | Associate prompt, not proven execution |
+| UserPromptSubmit | Associate the root prompt. Extended observers show a submission notice for up to 8 seconds without confirming execution. |
 | PreToolUse / PermissionRequest | Requested tool / approval check; no fabricated tool ID or running state |
 | Notification.permission_prompt | Only promote a pending same-prompt permission request to waiting with the 15-group plan. Ignore idle_prompt. |
 | MessageDisplay / PostToolBatch | First non-final text batch or resolved tool batch starts working. Single-batch replies may skip this state. Skip delta and results in bytes. |
@@ -137,7 +137,7 @@ supersedes it with an error. Repeated Stop events without observed intervening a
 are coalesced. Older observers have no reply flag. To opt in, remove and re-add the
 connection after preview, then start a new session. The original 12 groups lack Interrupt.
 
-Submitting a prompt updates correlation and clears transient feedback. A blocked submit therefore leaves the previous unread error intact. The first matching execution, approval, interrupt or response fact gives the new prompt its own work ID. Stop proves a response ran, not that it succeeded or is still running. Old presence-only records stay task-unknown.
+A [submission](https://code.claude.com/docs/en/hooks#userpromptsubmit) can still be blocked. The notice shares any previous unread bubble and leaves its identity and count intact. Expiry only clears the notice. The next observed state or disconnection cancels the timer. The first matching execution, approval, interrupt or response fact gives the new prompt its own work ID. Stop proves a response ran, not that it succeeded or is still running. Old presence-only records stay task-unknown.
 
 Session cleanup continues even if a consumer throws or rejects. Replacement rechecks closed/run/current after disconnect callbacks so
 reentry cannot revive a stopped mapper or overwrite a newer Session. Publication is

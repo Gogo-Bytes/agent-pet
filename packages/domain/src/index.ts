@@ -13,7 +13,7 @@ export type SessionStatus =
   | 'unknown'
   | 'offline';
 
-export type DisplayStatus = 'approval_requested' | 'waiting_input' | 'working' | 'reply-unread' | 'completed-unread' | 'error-unread';
+export type DisplayStatus = 'submitted' | 'approval_requested' | 'waiting_input' | 'working' | 'reply-unread' | 'completed-unread' | 'error-unread';
 export type TaskFailure = 'authentication' | 'access' | 'billing' | 'rate-limit' | 'service' | 'request' | 'model';
 
 export type SessionObservation = {
@@ -21,6 +21,8 @@ export type SessionObservation = {
   provider: Provider;
   configurationId?: string;
   status: SessionStatus;
+  /** Transient submission notice. A previous result may still be unread. */
+  submitted?: true;
   /** Last model request or explicit turn interrupt. Never inferred success. */
   requestOutcome?: 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'unconfirmed';
   /** One-based provider attempt within a model request, including fallback. */
@@ -128,7 +130,8 @@ export function applyObservation(
   }
   const behaviorOrder = restoredOrder ?? (changed ? behaviorSequence : behavior === previousBehavior ? previous?.behaviorOrder ?? 0 : 0);
   sessions[observation.sessionId] = { ...observation, name, behaviorOrder };
-  const displayStatus = disconnected ? unread?.status : toDisplayStatus(observation.status);
+  const noticeOnly = observation.submitted && !disconnected && !unread;
+  const displayStatus = disconnected ? unread?.status : noticeOnly ? 'submitted' : toDisplayStatus(observation.status);
   const metadata = nextMeta(previousMeta, observation);
   if (disconnected) {
     if (previous?.behaviorOrder && (previousBehavior === 'working' || previousBehavior === 'waiting_input')) {
@@ -141,7 +144,7 @@ export function applyObservation(
   };
   let notificationSequence = state.notificationSequence ?? 0;
   let bubbles = state.bubbles;
-  if (!displayStatus || isAcknowledgedTerminal(previousMeta, observation)) {
+  if (!displayStatus || (!noticeOnly && isAcknowledgedTerminal(previousMeta, observation))) {
     if (existing) bubbles = bubbles.filter(bubble => bubble !== existing);
   } else {
     // Metadata, disconnects and duplicate results keep the same place in the stack.

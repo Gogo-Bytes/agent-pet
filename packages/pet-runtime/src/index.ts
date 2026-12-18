@@ -92,6 +92,7 @@ export function animationForStatus(
   switch (status) {
     case 'working':
       return working || idle || '';
+    case 'submitted':
     case 'approval_requested':
     case 'waiting_input':
     case 'reply-unread':

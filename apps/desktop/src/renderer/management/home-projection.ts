@@ -62,7 +62,7 @@ export function onlineSessions(records: SessionState['sessions'], bubbles: Sessi
   }).map(bubble => [bubble.sessionId, bubble.name])));
   return live.map(record => {
     const behavior = sessionActivity(record);
-    const status = behavior === 'approval_requested' ? '已请求确认' : behavior === 'waiting_input' ? '等你处理' :
+    const status = record.submitted ? '已提交' : behavior === 'approval_requested' ? '已请求确认' : behavior === 'waiting_input' ? '等你处理' :
       behavior === 'working' || record.requestOutcome ? requestStatus(record) : '在线';
     return { id: record.sessionId, name: labels.get(record.sessionId)!, status, behavior };
   });
@@ -70,9 +70,10 @@ export function onlineSessions(records: SessionState['sessions'], bubbles: Sessi
 
 /** Count live activity only. Connection presence and unread results are separate signals. */
 export function activeSessionLabel(records: SessionState['sessions']): string {
-  let requested = 0, working = 0, waiting = 0, latestWork = 0, latestWait = 0;
+  let submitted = 0, requested = 0, working = 0, waiting = 0, latestWork = 0, latestWait = 0;
   for (const record of Object.values(records)) {
     const behavior = sessionActivity(record);
+    if (record.connected && record.submitted) submitted++;
     if (behavior === 'approval_requested') requested++;
     if (!record.behaviorOrder) continue;
     if (behavior === 'working') {
@@ -83,10 +84,11 @@ export function activeSessionLabel(records: SessionState['sessions']): string {
       latestWait = Math.max(latestWait, record.behaviorOrder);
     }
   }
-  if (requested + working + waiting === 1) return requested ? '已请求确认' : working ? '工作中' : '等你处理';
+  if (submitted + requested + working + waiting === 1) return submitted ? '已提交' : requested ? '已请求确认' : working ? '工作中' : '等你处理';
   const parts = [working && `工作中 ${working}`, waiting && `等你处理 ${waiting}`].filter(Boolean);
   if (latestWait > latestWork) parts.reverse();
   if (requested) parts.push(`已请求确认 ${requested}`);
+  if (submitted) parts.push(`已提交 ${submitted}`);
   return parts.join(' · ');
 }
 

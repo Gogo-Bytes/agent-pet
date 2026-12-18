@@ -10,6 +10,12 @@
 | Codex 0.163.0 | 当前没有可接的版本化业务重试来源 | 保持未知；独立错误另见[错误事实边界](CODEX-ERROR-FEEDBACK-LIMIT.md) |
 | Codex 0.175.0 | [模型请求的尝试序号](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/events/model_request.rs#L115-L119)涵盖重试与模型回退 | 同一采样请求从第 2 次起在连接详情显示序号。新轮次或中断清除序号，单次失败不产生整轮未读，不推断下一次重试。 |
 
+## Claude Code 与 Codex CLI 的回复和中断
+
+- Claude Code 的 [Stop](https://code.claude.com/docs/en/hooks#stop) 表示主会话结束一次响应。其他 hook 可以要求继续。即使没有后台任务，`stop_hook_active: false` 也只说明此前没有因 Stop 续跑。按 [prompt_id](https://code.claude.com/docs/en/hooks#common-input-fields) 关联当前提示，工具出错、子代理停止和主会话的 [StopFailure](https://code.claude.com/docs/en/hooks#stopfailure) 含义各自独立。
+- Claude Code 从 [2.1.335 起提供 Interrupt](https://code.claude.com/docs/en/hooks#interrupt)。退出和用 Ctrl+Enter 发送排队消息打断时不触发。当前 12 组观察规则未注册该事件，旧版连接也不能靠工具的 `is_interrupt` 推断整轮中断。以后接入时需要区分旧规则与新规则，保留原有配置的恢复和撤回能力。
+- Codex CLI 0.175.0 的 [主循环](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/src/session/turn.rs#L832-L889) 在无需继续采样时调用 Stop，处理完其他 hook 的决定之后仍可回到同一轮。其 [Stop 输入](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/events/stop.rs#L21-L35) 的最后一条回复可为空。判断回复时要排除空缺，不能把每次模型请求返回都当作面向用户的回复。
+
 ## pi：SDK 事件不等于扩展事件
 
 公开 v0.85.1 固定提交 **`d981de1229ef899957bbe968bc8dcda02a21f477`**，包名 `@earendil-works/pi-coding-agent`。公开源码版本不证明本机运行字节一致。

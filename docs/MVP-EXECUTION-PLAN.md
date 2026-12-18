@@ -6,12 +6,17 @@
 
 动态进度、阻塞和验收结果以对应 Issue 为准。下列 PR 是实现入口，合入不代表所有宿主、原生场景或发行包均已验收。
 
+### Claude Code 与 Codex CLI 核心状态优先
+
+1. [#25 Agent 能力与安装方式兼容](https://github.com/Gogo-Bytes/agent-pet/issues/25) · [CLI 准入规则](../PRODUCT-REQUIREMENTS.md#cli-版本与连接准入) · [PR #41](https://github.com/Gogo-Bytes/agent-pet/pull/41)
+
+先补两款 CLI 的主会话状态。按[标准行为](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为)分别核对工作、等待处理、完成与失败，确保中断、续跑和下一轮能正确撤下旧状态。复用已有验收证据，优先验证新增信号。桌面宿主接入与通用体验优化排在这项之后。
+
 ### macOS 日用收尾
 
-1. [#32 桌面和首页反馈](https://github.com/Gogo-Bytes/agent-pet/issues/32) · [标准行为](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为) · [触发能力](PET-TRIGGER-AUDIT.md)
-2. [#27 独立应用恢复、多窗口、系统集成与资源表现](https://github.com/Gogo-Bytes/agent-pet/issues/27) · [PR #39](https://github.com/Gogo-Bytes/agent-pet/pull/39)
-3. [#28 Antigravity CLI 接入与桌面宿主调研](https://github.com/Gogo-Bytes/agent-pet/issues/28) · [PR #40](https://github.com/Gogo-Bytes/agent-pet/pull/40)。优先完成 CLI 路径，Codex 与 Antigravity 桌面宿主分别评估。
-4. [#25 Agent 能力与安装方式兼容](https://github.com/Gogo-Bytes/agent-pet/issues/25) · [CLI 准入规则](../PRODUCT-REQUIREMENTS.md#cli-版本与连接准入) · [PR #41](https://github.com/Gogo-Bytes/agent-pet/pull/41)
+2. [#32 桌面和首页反馈](https://github.com/Gogo-Bytes/agent-pet/issues/32) · [标准行为](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为) · [触发能力](PET-TRIGGER-AUDIT.md)
+3. [#27 独立应用恢复、多窗口、系统集成与资源表现](https://github.com/Gogo-Bytes/agent-pet/issues/27) · [PR #39](https://github.com/Gogo-Bytes/agent-pet/pull/39)
+4. Codex 与 Antigravity 桌面宿主分别评估接入，复用 [#28 调研](https://github.com/Gogo-Bytes/agent-pet/issues/28) 和 [PR #40](https://github.com/Gogo-Bytes/agent-pet/pull/40)。
 
 ### 后续产品能力与平台
 

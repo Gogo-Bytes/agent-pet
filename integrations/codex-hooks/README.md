@@ -23,6 +23,18 @@ precedence. Stop or disconnect during an outstanding request leaves its result
 unconfirmed. A missing end alone cannot establish failure. Native IDs, error details
 and response content stay out of shared observations.
 
+## Reply notifications
+
+A [root Stop](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/events/stop.rs#L21-L35)
+for the current turn can produce a reply notification. The observer checks only whether
+`last_assistant_message` is a nonempty string and sends a boolean. No text is forwarded.
+The [turn can still continue](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/src/session/turn.rs#L832-L889).
+A new sampling request, tool result or matching interrupt clears the notification.
+A submission alone preserves it. Repeated Stop events without observed intervening
+activity share one notification. The 64 KiB input ceiling applies to the entire hook.
+Older observers without the flag retain their prior behavior. To enable replies, remove
+and re-add the connection after preview, review the rules in Codex and start a fresh session.
+
 ## Connection setup: scan once, never pick a program file
 
 Main owns revalidatable installation discovery evidence, not an executable picker or

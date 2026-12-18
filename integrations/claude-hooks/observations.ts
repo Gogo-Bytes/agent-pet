@@ -12,13 +12,13 @@ const failureReasons: Partial<Record<ClaudeFailureKind, TaskFailure>> = {
 
 type Session = {
   nativeId: string; id: string; revision: number; connected: boolean;
-  prompt?: string; observedPrompt?: string; work?: string; failure?: ClaudeFailureKind; ended: boolean; saturated: boolean;
+  prompt?: string; observedPrompt?: string; replied?: boolean; work?: string; failure?: ClaudeFailureKind; ended: boolean; saturated: boolean;
   prompts: Set<string>; tools: Set<string>;
 };
 // Only post-execution facts may replace the published work identity.
 function confirmWork(session: Session, promptId: string): boolean {
   if (session.observedPrompt === promptId) return false;
-  session.observedPrompt = promptId; session.work = randomUUID(); delete session.failure;
+  session.observedPrompt = promptId; session.work = randomUUID(); delete session.failure; delete session.replied;
   return true;
 }
 type Run = { sessions: Map<string, Session>; current: Session };
@@ -38,7 +38,7 @@ export function createClaudeObservations(options: {
     try {
       const failure = session.failure && failureReasons[session.failure];
       const observation: SessionObservation = { sessionId: session.id, provider: 'claude', processInstanceId: runId,
-        providerSessionId: session.id, status: session.failure ? 'error' : 'unknown', connected: session.connected,
+        providerSessionId: session.id, status: session.failure ? 'error' : session.replied ? 'replied' : 'unknown', connected: session.connected,
         ...(failure && { failure }),
         agentName: options.name(), observedAt: (options.now?.() ?? new Date()).toISOString(), revision: ++session.revision,
         ...(session.work ? { workId: session.work } : {}), capabilities: {},
@@ -89,13 +89,19 @@ export function createClaudeObservations(options: {
         session.tools.add(fact.toolCallId);
         // Older observers still send tool categories. None is a pet action or a turn outcome.
         if (confirmWork(session, fact.promptId)) emit(runId, session);
+        else if (session.replied) {
+          // Confirmed tool activity after Stop starts another response in this prompt.
+          delete session.replied; session.work = randomUUID(); emit(runId, session);
+        }
       } else if (fact.kind === 'turn-failed') {
         confirmWork(session, fact.promptId);
         if (session.failure) return;
-        session.failure = fact.failure; emit(runId, session);
+        delete session.replied; session.failure = fact.failure; emit(runId, session);
       } else if (fact.kind === 'response-stopped') {
-        // Claude responded; another hook may continue it, so the outcome stays unknown.
-        if (confirmWork(session, fact.promptId)) emit(runId, session);
+        const fresh = confirmWork(session, fact.promptId);
+        if (session.failure || session.replied) return;
+        if (fact.hasReply) session.replied = true;
+        if (fresh || session.replied) emit(runId, session);
       }
       // approval-check/permission-prompt do not supply a reliable paired clear;
       // compact-started and tool-requested are blockable precursors, not activity.

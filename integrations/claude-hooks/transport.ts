@@ -10,7 +10,7 @@ const fields: Record<ClaudeHookFact['kind'], readonly string[]> = {
   'session-started': ['source'], 'session-ended': [], 'turn-submitted': [],
   'tool-requested': ['toolCallId', 'activity'], 'tool-succeeded': ['toolCallId', 'activity'],
   'approval-check': ['activity'], 'tool-failed': ['toolCallId', 'activity', 'interrupted'],
-  'permission-prompt': [], 'response-stopped': ['continuedByHook', 'backgroundWork'],
+  'permission-prompt': [], 'response-stopped': ['hasReply', 'continuedByHook', 'backgroundWork'],
   'turn-failed': ['failure'], 'compact-started': [], 'compact-finished': [],
 };
 function object(value: unknown): value is Record<string, unknown> {
@@ -31,6 +31,7 @@ export function validClaudeHookFact(value: unknown): value is ClaudeHookFact {
   if (fields[kind].includes('activity') && (typeof value.activity !== 'string' || !['reading', 'writing', 'searching', 'executing', 'other'].includes(value.activity))) return false;
   if (kind === 'session-started' && (typeof value.source !== 'string' || !['startup', 'resume', 'clear', 'compact'].includes(value.source))) return false;
   if (kind === 'tool-failed' && !nullableBoolean(value.interrupted)) return false;
+  if (kind === 'response-stopped' && 'hasReply' in value && typeof value.hasReply !== 'boolean') return false;
   if (kind === 'response-stopped' && (typeof value.continuedByHook !== 'boolean' || !nullableBoolean(value.backgroundWork))) return false;
   if (kind === 'turn-failed' && !(claudeFailureKinds as readonly unknown[]).includes(value.failure)) return false;
   return true;

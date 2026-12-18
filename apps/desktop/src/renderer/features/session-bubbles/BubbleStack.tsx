@@ -9,11 +9,11 @@ import { rectStyle } from '../../shared/rect-style.js';
 import { motion, type MotionStyle } from 'motion/react';
 import { GlassButton } from '../../shared/ui/Glass.js';
 import { useReducedMotionPreference } from '../../shared/use-reduced-motion.js';
+import { bubbleStatus } from './bubble-status.js';
 import styles from './BubbleStack.module.css';
 import { Icon } from '../../management/components/icons.js';
 
 const MotionGlassButton = motion.create(GlassButton);
-const labels = { working: '正在工作', 'completed-unread': '已完成', 'error-unread': '发生错误' };
 export function BubbleStack({ bridge, state, layout, hidden, reducedMotion = false, onOpen }: {
   bridge: PetBridge; state: SessionState; layout: OverlayLayout | null;
   hidden: boolean; reducedMotion?: boolean; onOpen: (session: BubbleRef) => Promise<void>;
@@ -84,7 +84,7 @@ export function BubbleStack({ bridge, state, layout, hidden, reducedMotion = fal
           const session = state.sessions[bubble.sessionId];
           if (session) void onOpen({ notificationId: bubble.notificationId, provider: session.provider, sessionId: session.sessionId });
         }}>
-        <span className={styles.statusIcon} aria-hidden="true"><Icon name={bubble.status === 'working' ? 'clock' : bubble.status === 'completed-unread' ? 'check' : 'alert'} /></span><span className={styles.copy}><strong>{bubble.name}</strong><span>{labels[bubble.status]}</span></span>
+        <span className={styles.statusIcon} aria-hidden="true"><Icon name={bubbleStatus[bubble.status].icon} /></span><span className={styles.copy}><strong>{bubble.name}</strong><span>{bubbleStatus[bubble.status].label}</span></span>
       </MotionGlassButton>)}
     </motion.div>
   </div>;

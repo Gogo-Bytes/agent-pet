@@ -43,9 +43,13 @@ export function App({ store }: { store: PetStore }) {
     top: above ? 'auto' : layout.bubbles.y + 4,
     bottom: above ? layout.bounds.height - layout.bubbles.y - layout.bubbles.height + 4 : 'auto',
   } : {};
+  const showBubble = {
+    working: true, 'reply-unread': preferences.reply,
+    'completed-unread': preferences.completed, 'error-unread': preferences.error,
+  };
   const notice = message ?? (error || modelNotice);
   return <>
-    <BubbleStack bridge={store.bridge} state={{ ...sessions, bubbles: sessions.bubbles.filter(bubble => bubble.status === 'working' || (bubble.status === 'completed-unread' ? preferences.completed : preferences.error)) }} layout={layout} hidden={hidden || !preferences.bubbles} reducedMotion={preferences.reduced} onOpen={openSession} />
+    <BubbleStack bridge={store.bridge} state={{ ...sessions, bubbles: sessions.bubbles.filter(bubble => showBubble[bubble.status]) }} layout={layout} hidden={hidden || !preferences.bubbles} reducedMotion={preferences.reduced} onOpen={openSession} />
     <div data-pet-controls-region style={{ position: 'absolute', ...rectStyle(groupRect) }}
       onPointerEnter={() => setControlsHovered(true)} onPointerLeave={() => setControlsHovered(false)}>
       <PetCanvas visible={visible} store={store} rect={insideGroup(layout?.pet)} onNotice={setModelNotice} />

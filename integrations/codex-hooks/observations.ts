@@ -4,7 +4,7 @@ import type { CodexHookFact } from './normalize.js';
 export const CODEX_FEEDBACK_MS = 2000;
 type Session = {
   id: string; revision: number; connected: boolean; ended: boolean; saturated: boolean;
-  turn?: string; work?: string; compactedTurn?: string; interrupted: boolean; turns: Set<string>; tools: Set<string>;
+  turn?: string; replyTurn?: string; work?: string; compactedTurn?: string; interrupted: boolean; turns: Set<string>; tools: Set<string>;
   requests: Map<string, number>; activeRequest?: string; attempt?: number; outcome?: NonNullable<SessionObservation['requestOutcome']>;
   capabilities: ObservationCapabilities; feedback?: CompanionFacts; timer?: ReturnType<typeof setTimeout>;
 };
@@ -25,7 +25,7 @@ export function createCodexObservations(options: {
     try {
       const observation: SessionObservation = {
         provider: 'codex', sessionId: session.id, providerSessionId: session.id, processInstanceId: runId,
-        agentName: options.name(), status: session.activeRequest ? 'working' : 'unknown', connected: session.connected,
+        agentName: options.name(), status: session.activeRequest ? 'working' : session.replyTurn ? 'replied' : 'unknown', connected: session.connected,
         ...(session.outcome && { requestOutcome: session.outcome }),
         ...(session.attempt && { requestAttempt: session.attempt }),
         observedAt: (options.now?.() ?? new Date()).toISOString(), revision: ++session.revision,
@@ -44,6 +44,13 @@ export function createCodexObservations(options: {
       clear(session); emit(runId, session);
     }, CODEX_FEEDBACK_MS);
     session.timer.unref?.(); emit(runId, session);
+  };
+  // Submissions may still be blocked. Replace a reply only once the next
+  // request or tool result confirms activity, including same-turn continuations.
+  const resumeAfterReply = (session: Session) => {
+    if (!session.replyTurn) return false;
+    delete session.replyTurn; session.work = randomUUID();
+    return true;
   };
   const endActivity = (session: Session) => {
     if (session.activeRequest) session.outcome = 'unconfirmed';
@@ -86,7 +93,8 @@ export function createCodexObservations(options: {
         if (session.turns.size >= 256) { session.saturated = true; endActivity(session); emit(runId, session); return; }
         session.requests.clear(); delete session.activeRequest; delete session.attempt; delete session.outcome;
         clear(session); session.turns.add(fact.turnId); session.turn = fact.turnId;
-        session.work = randomUUID(); session.interrupted = false; emit(runId, session); return;
+        if (!session.replyTurn) session.work = randomUUID();
+        session.interrupted = false; emit(runId, session); return;
       }
       if (!fact.turnId || fact.turnId !== session.turn || session.interrupted) return;
       if (fact.kind === 'model-request') {
@@ -100,6 +108,7 @@ export function createCodexObservations(options: {
         if (seen !== undefined && (attempt < seen || (phase === 'started' && attempt === seen))) return;
         session.requests.set(requestId, attempt);
         if (phase === 'started') {
+          resumeAfterReply(session);
           session.activeRequest = requestId; delete session.outcome;
         } else {
           if (session.activeRequest !== requestId) return;
@@ -110,6 +119,7 @@ export function createCodexObservations(options: {
       }
       if (fact.kind === 'turn-interrupted') {
         delete session.activeRequest; delete session.attempt; session.outcome = 'interrupted';
+        if (session.replyTurn === fact.turnId) resumeAfterReply(session);
         session.interrupted = true; session.capabilities.cancelled = 'supported';
         feedback(runId, session, { activities: [], waitingForInput: false,
           occurrence: { id: randomUUID(), kind: 'cancelled' } }); return;
@@ -118,7 +128,8 @@ export function createCodexObservations(options: {
         if (session.tools.has(fact.toolCallId)) return;
         if (session.tools.size >= 1024) { session.saturated = true; endActivity(session); emit(runId, session); return; }
         session.tools.add(fact.toolCallId);
-        if (fact.activity === 'other') return;
+        const resumed = resumeAfterReply(session);
+        if (fact.activity === 'other') { if (resumed) emit(runId, session); return; }
         session.capabilities[fact.activity] = 'supported';
         feedback(runId, session, { activities: [], waitingForInput: false,
           recentActivity: { id: randomUUID(), kind: fact.activity } });
@@ -129,7 +140,14 @@ export function createCodexObservations(options: {
         feedback(runId, session, { activities: [], waitingForInput: false,
           recentActivity: { id: randomUUID(), kind: 'compacting' } });
       } else if (fact.kind === 'stop-requested') {
-        endActivity(session); emit(runId, session);
+        endActivity(session);
+        // A later turn can stop without a text reply, even if its sampling
+        // hooks were unavailable. Retire the prior reply without inventing one.
+        if (session.replyTurn !== fact.turnId) {
+          resumeAfterReply(session);
+          if (fact.hasReply) session.replyTurn = fact.turnId;
+        }
+        emit(runId, session);
       }
     },
     retire(runId: string): void {

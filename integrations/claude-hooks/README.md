@@ -113,13 +113,21 @@ complete the parent.
 | Notification.permission_prompt | Reminder, not paired sustained waiting; idle_prompt does not prove waiting |
 | PostToolUse / PostToolUseFailure | A matching result can confirm the new prompt ran. Tool type and outcome do not trigger pet actions, including with older senders. Neither proves whole-turn failure, cancellation or success. |
 | StopFailure | A matching known prompt gives an unread error. Only recognized authentication, access, billing, rate limit, service, request and model categories refine the recovery hint. Other categories remain generic. No body parsing. |
-| Stop / PreCompact | Neither proves whole-task success or ongoing compaction |
+| Stop | A matching root prompt with a confirmed reply can raise a reply notification. Another hook can continue the turn. |
+| PreCompact | No sustained compaction signal |
 | PostCompact | No pet action or session update. Finishing compaction does not finish a task or replace an unread result. |
 | SessionEnd / OS exit / pause | Clear feedback/observation at the appropriate identity layer, not success/failure/cancellation |
 
 No supported completion, whole-turn cancellation, thinking/responding, sustained waiting
 or business retry is inferred from these precursors. `max_output_tokens` is accepted by
 the normalizer but not classified as output_limited; [version/source boundary](../../docs/PROVIDER-ANIMATION-EVIDENCE.md).
+For [Stop](https://code.claude.com/docs/en/hooks#stop), the observer sends only a boolean
+indicating whether `last_assistant_message` is a nonempty string. The 64 KiB hook limit
+still applies. A matching follow-up tool result clears the reply, and StopFailure
+supersedes it with an error. Repeated Stop events without observed intervening activity
+are coalesced. Older observers have no reply flag. To opt in, remove and re-add the
+connection after preview, then start a new session. These hooks do not subscribe to Interrupt.
+
 Submitting a prompt only changes private hook correlation. A blocked submit therefore leaves the previous unread error intact. The first matching tool result, Stop or StopFailure gives the new prompt its own work ID. Stop proves a response ran, not that it succeeded or is still running. Old presence-only records stay task-unknown.
 
 Session cleanup continues even if a consumer throws or rejects. Replacement rechecks closed/run/current after disconnect callbacks so

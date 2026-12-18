@@ -10,7 +10,7 @@ const fields: Record<CodexHookFact['kind'], readonly string[]> = {
   'session-started': ['source'], 'session-ended': [], 'turn-submitted': [], 'turn-interrupted': [],
   'model-request': ['requestId', 'attempt', 'phase'],
   'tool-requested': ['toolCallId', 'activity'], 'tool-returned': ['toolCallId', 'activity'],
-  'approval-check': ['activity'], 'stop-requested': ['alreadyContinued'],
+  'approval-check': ['activity'], 'stop-requested': ['hasReply', 'alreadyContinued'],
   'compact-requested': ['trigger'], 'compact-finished': ['trigger'],
 };
 function object(value: unknown): value is Record<string, unknown> {
@@ -33,6 +33,7 @@ export function validCodexHookFact(value: unknown): value is CodexHookFact {
   if (fields[kind].includes('toolCallId') && !id(value.toolCallId)) return false;
   if (fields[kind].includes('activity') && !['writing', 'executing', 'other'].some(activity => value.activity === activity)) return false;
   if (kind === 'session-started' && !['startup', 'resume', 'clear', 'compact', 'fork'].some(source => value.source === source)) return false;
+  if (kind === 'stop-requested' && 'hasReply' in value && typeof value.hasReply !== 'boolean') return false;
   if (kind === 'stop-requested' && typeof value.alreadyContinued !== 'boolean') return false;
   if (fields[kind].includes('trigger') && value.trigger !== 'manual' && value.trigger !== 'auto') return false;
   return true;

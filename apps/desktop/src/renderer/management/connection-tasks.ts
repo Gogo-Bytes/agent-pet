@@ -1,7 +1,7 @@
 import { standardBehavior, type SessionBubble, type SessionRecord, type SessionState } from '@agent-pet/domain';
 import { configurationOnline, type ConfigurationsState } from '../../shared/configurations.js';
 
-export const taskKinds = ['waiting_input', 'error-unread', 'completed-unread', 'working'] as const;
+export const taskKinds = ['waiting_input', 'error-unread', 'reply-unread', 'completed-unread', 'working'] as const;
 export type TaskKind = typeof taskKinds[number];
 
 export function sessionActivity(session: SessionRecord) {
@@ -18,6 +18,7 @@ export function projectConnectionTasks(state: ConfigurationsState | null, sessio
   const totals: Record<TaskKind, { count: number; connections: string[] }> = {
     waiting_input: { count: 0, connections: [] },
     'error-unread': { count: 0, connections: [] },
+    'reply-unread': { count: 0, connections: [] },
     'completed-unread': { count: 0, connections: [] },
     working: { count: 0, connections: [] },
   };
@@ -47,6 +48,6 @@ export function projectConnectionTasks(state: ConfigurationsState | null, sessio
     }
     for (const bubble of group.unread) if (bubble.status !== 'working') count(bubble.status);
   }
-  return { groups, totals, unreadCount: totals['error-unread'].count + totals['completed-unread'].count };
+  return { groups, totals, unreadCount: totals['error-unread'].count + totals['reply-unread'].count + totals['completed-unread'].count };
 }
 export type ConnectionTasks = ReturnType<typeof projectConnectionTasks>;

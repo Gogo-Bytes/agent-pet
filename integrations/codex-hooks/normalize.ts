@@ -9,7 +9,7 @@ export type CodexHookFact = Identity & (
   | { kind: 'model-request'; turnId: string; requestId: string; attempt: number; phase: 'started' | 'completed' | 'failed' | 'cancelled' }
   | { kind: 'tool-requested' | 'tool-returned'; turnId: string; toolCallId: string; activity: CodexToolActivity }
   | { kind: 'approval-check'; turnId: string; activity: CodexToolActivity }
-  | { kind: 'stop-requested'; turnId: string; alreadyContinued: boolean }
+  | { kind: 'stop-requested'; turnId: string; alreadyContinued: boolean; hasReply?: boolean }
   | { kind: 'compact-requested' | 'compact-finished'; turnId: string; trigger: 'manual' | 'auto' }
 );
 export type CodexHookResult =
@@ -80,7 +80,8 @@ export function normalizeCodexHook(input: string): CodexHookResult {
     case 'PermissionRequest':
       return identifier(value.tool_name) ? accepted({ ...turn, kind: 'approval-check', activity: activity(value.tool_name) }) : invalidFields;
     case 'Stop':
-      return typeof value.stop_hook_active === 'boolean' ? accepted({ ...turn, kind: 'stop-requested', alreadyContinued: value.stop_hook_active }) : invalidFields;
+      return typeof value.stop_hook_active === 'boolean' ? accepted({ ...turn, kind: 'stop-requested', alreadyContinued: value.stop_hook_active,
+        hasReply: typeof value.last_assistant_message === 'string' && value.last_assistant_message.length > 0 }) : invalidFields;
     case 'PreCompact':
     case 'PostCompact':
       if (value.trigger !== 'manual' && value.trigger !== 'auto') return invalidFields;

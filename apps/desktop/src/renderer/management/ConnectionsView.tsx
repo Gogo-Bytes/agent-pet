@@ -16,10 +16,11 @@ import { AntigravityConnectionControls, antigravityConnectionSummary } from './A
 import type { DiscoveryActions } from './useDetectedSetup.js';
 import { RemoveConnectionDialog } from './RemoveConnectionDialog.js';
 import { activeSessionLabel, connectionLabels, lastSession, onlineSessions, petLabel, providerSubtitle } from './home-projection.js';
+import { bubbleStatus } from '../features/session-bubbles/bubble-status.js';
 import { taskKinds, type ConnectionTasks, type TaskKind } from './connection-tasks.js';
 import './connections.css';
 
-const taskLabels = { waiting_input: '等你处理', 'error-unread': '错误未读', 'completed-unread': '完成未读', working: '工作中' };
+const taskLabels = { waiting_input: '等你处理', 'error-unread': '错误未读', 'reply-unread': '回复未读', 'completed-unread': '完成未读', working: '工作中' };
 
 const marks: Record<AgentConfiguration['provider'], IconName> = { pi: 'pi', codex: 'command', claude: 'flower', antigravity: 'sparkles', opencode: 'code', gemini: 'sparkles', cursor: 'diagonal' };
 export function AgentMark({ record }: { record: Pick<AgentConfiguration, 'provider'> }) { return <span className={`menu-agent-mark agent-${record.provider}`} aria-hidden="true"><Icon name={marks[record.provider]} /></span>; }
@@ -73,7 +74,7 @@ const recovery: Record<TaskFailure, string> = {
 
 function ClaudeFeedback({ sessions }: { sessions: SessionState['sessions'] }) {
   const latest = lastSession(sessions);
-  if (!latest || latest.connected !== false || latest.status === 'error') return null;
+  if (!latest || latest.connected !== false || latest.status === 'error' || latest.status === 'replied') return null;
   return <details className="cfg-feedback">
     <summary>上次会话 · {latest.workId ? '已收到任务反馈' : '未确认任务执行'}</summary>
     <p>{latest.workId ? '未确认最终结果，请在 Claude Code 中查看。' :
@@ -101,10 +102,10 @@ function UnreadResults({ results, acknowledge, statusRef }: {
   return <section className="cfg-card cfg-info-card cfg-unread" ref={list} aria-label="未读结果">
     {results.map(({ notificationId, status, name, failure }, index) => {
       const error = status === 'error-unread';
-      const label = error ? '发生错误' : '已完成';
+      const { label, icon } = bubbleStatus[status];
       return <div key={notificationId} data-task={status} tabIndex={-1} className="cfg-card-row">
         <div className="cfg-card-row-info">
-          <span className="cfg-card-label"><Icon name={error ? 'alert' : 'check'} size={14} />{label}</span>
+          <span className="cfg-card-label"><Icon name={icon} size={14} />{label}</span>
           <strong className="cfg-pet-name">{name}</strong>
           {error && <span className="cfg-recovery">{failure ? recovery[failure] : '请在原会话中查看错误详情，再决定是否重试。'}</span>}
         </div>

@@ -92,6 +92,8 @@ export function animationForStatus(
   switch (status) {
     case 'working':
       return working || idle || '';
+    case 'reply-unread':
+      return idle || '';
     case 'error-unread':
       return animations.error || animations.attention || idle || '';
     case 'completed-unread':

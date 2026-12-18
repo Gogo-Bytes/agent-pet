@@ -5,13 +5,14 @@ export type Provider = 'codex' | 'pi' | 'claude' | 'antigravity';
 export type SessionStatus =
   | 'working'
   | 'completed'
+  | 'replied'
   | 'error'
   | 'idle'
   | 'waiting_input'
   | 'unknown'
   | 'offline';
 
-export type DisplayStatus = 'working' | 'completed-unread' | 'error-unread';
+export type DisplayStatus = 'working' | 'reply-unread' | 'completed-unread' | 'error-unread';
 export type TaskFailure = 'authentication' | 'access' | 'billing' | 'rate-limit' | 'service' | 'request' | 'model';
 
 export type SessionObservation = {
@@ -182,7 +183,8 @@ export function acknowledgeBubble(
     (candidate) => candidate.sessionId !== sessionId || candidate.status === 'working',
   );
   const sessions = { ...state.sessions };
-  if (bubble && bubble.status !== 'working' && session && standardBehavior(session) !== 'waiting_input') delete sessions[sessionId];
+  if (bubble?.unread && session && standardBehavior(session) !== 'waiting_input' &&
+      !(session.status === 'replied' && session.connected !== false)) delete sessions[sessionId];
   const meta = {
     ...sessionMeta,
     [sessionId]: {
@@ -226,6 +228,8 @@ function toDisplayStatus(status: SessionStatus): DisplayStatus | undefined {
   switch (status) {
     case 'working':
       return 'working';
+    case 'replied':
+      return 'reply-unread';
     case 'completed':
       return 'completed-unread';
     case 'error':
@@ -244,7 +248,7 @@ function isAcknowledgedTerminal(
   observation: SessionObservation,
 ): boolean {
   return (
-    observation.status === 'completed' || observation.status === 'error'
+    observation.status === 'completed' || observation.status === 'error' || observation.status === 'replied'
   ) && previousMeta?.acknowledgedTerminal === terminalKey(observation);
 }
 

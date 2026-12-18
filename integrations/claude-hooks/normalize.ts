@@ -15,7 +15,7 @@ export type ClaudeHookFact = { providerSessionId: string; promptId?: string; chi
   | { kind: 'approval-check'; activity: ClaudeToolActivity }
   | { kind: 'tool-failed'; toolCallId: string; activity: ClaudeToolActivity; interrupted: boolean | null }
   | { kind: 'permission-prompt' }
-  | { kind: 'response-stopped'; continuedByHook: boolean; backgroundWork: boolean | null }
+  | { kind: 'response-stopped'; continuedByHook: boolean; hasReply?: boolean; backgroundWork: boolean | null }
   | { kind: 'turn-failed'; failure: ClaudeFailureKind }
   | { kind: 'compact-started' | 'compact-finished' }
 );
@@ -104,6 +104,7 @@ export function normalizeClaudeHook(input: string): ClaudeHookResult {
       const hasWork = (Array.isArray(tasks) && tasks.length > 0) || (Array.isArray(crons) && crons.length > 0);
       // Other Stop hooks can continue the turn. No completed-unread claim here.
       return accepted({ providerSessionId, kind: 'response-stopped', continuedByHook: value.stop_hook_active,
+        hasReply: typeof value.last_assistant_message === 'string' && value.last_assistant_message.length > 0,
         backgroundWork: hasWork ? true : Array.isArray(tasks) && Array.isArray(crons) ? false : null });
     }
     case 'StopFailure': {

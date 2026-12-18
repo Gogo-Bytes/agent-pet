@@ -4,7 +4,7 @@
 
 ## 1. Architectural intent and product boundaries
 
-Agent Pet is a local, read-only desktop projection of configured coding-agent sessions. The business invariant is **one Pet per online, explicitly bound configuration, many independent Sessions per configuration, at most one visible bubble per Session**. A restarted agent run is a new Session; sessions are neither aggregated nor deduplicated. The product surfaces only `working`, `completed-unread`, and `error-unread`.
+Agent Pet is a local, read-only desktop projection of configured coding-agent sessions. The business invariant is **one Pet per online, explicitly bound configuration, many independent Sessions per configuration, at most one visible bubble per Session**. A restarted agent run is a new Session; sessions are neither aggregated nor deduplicated. Bubble states are `working`, `reply-unread`, `completed-unread`, and `error-unread`.
 
 The architecture therefore separates:
 
@@ -21,7 +21,7 @@ Excluded from every layer: agent approval/control/send/pause/steer actions, clou
 
 The **Session Observation** context owns the normalized facts emitted by an enabled Adapter. A Session has an adapter/provider identity, provider session id (opaque), start/observation identity, optional agent/project names, and latest normalized status. It must not expose prompt, code, transcript, tokens, or tool details to the UI merely because an adapter observed them.
 
-An internal adapter event may include `working`, `completed`, `error`, `unknown`, connection state, timestamp, and correlation metadata. Provider payloads are infrastructure input, not domain entities. The reducer tolerates duplicates, out-of-order events, reconnects, and unknown future values. It does not infer completion from an arbitrary process disappearing.
+An internal adapter event may include `working`, `replied`, `completed`, `error`, `unknown`, connection state, timestamp, and correlation metadata. Provider payloads are infrastructure input, not domain entities. The reducer tolerates duplicates, out-of-order events, reconnects, and unknown future values. It does not infer completion from an arbitrary process disappearing.
 
 The legacy pi receiver admits Session transport ownership only on a validated hello publication, not on the observation’s `baseline` flag. Metadata/companion updates may retain that flag to preserve unread results, but cannot reclaim ownership from a replacement peer; superseded close events likewise cannot clear the current owner. Configuration namespaces and managed admission remain unchanged.
 
@@ -29,7 +29,7 @@ Claude’s private observation mapper owns feedback timers before invoking consu
 
 ### Session Presentation context
 
-This context maps each observed Session to at most one Bubble projection. A working Session has a visible working bubble. A transition from working to completed/error updates the same bubble and marks it unread. Acknowledgement is an explicit domain command: it removes the completed/error bubble from the visible set and clears transient unread state. Unread state is intentionally in-memory and is not restored after restart.
+This context maps each observed Session to at most one Bubble projection. A working Session has a visible working bubble. A reply, completion or error replaces the same session’s bubble and marks it unread. A reply alone leaves the task outcome open and triggers no animation. Acknowledging a reply clears the bubble and keeps the live session. A confirmed continuation can produce another reply with a fresh notification ID. Unread state is intentionally in-memory and is not restored after restart.
 
 The display name is calculated only from Agent-provided name, then project name, then an Adapter-generated fallback. Bubble content is limited to that name and the supported status. The domain never embeds a renderer component or coordinates.
 
@@ -166,7 +166,7 @@ The shared player presents connected only over idle/neutral presence, once; curr
 
 Persist only local preferences, registered asset metadata/bindings and durable connection evidence needed to reconnect: configured targets, validated installation identity, owned deployment records and window/visibility preferences. Protected activation records are separate from Renderer-safe metadata. Use an Electron main-owned OS-appropriate application data directory with atomic writes and restrictive permissions.
 
-Do not persist completed/error unread state in release one. Do not collect or persist prompts, message text, transcript contents or raw provider payloads. Connection tokens/activation material are different: they stay in protected Main-private records and authorized generated hooks, never ordinary preferences, Renderer snapshots, logs or public artifacts. Runtime session state, bubbles, adapter connection state, and acknowledgements live in memory. Asset bytes are local user-selected data, not cloud-synced data. Config migrations are versioned and fail closed to safe defaults.
+Do not persist reply/completed/error unread state in release one. Do not collect or persist prompts, message text, transcript contents or raw provider payloads. Connection tokens/activation material are different: they stay in protected Main-private records and authorized generated hooks, never ordinary preferences, Renderer snapshots, logs or public artifacts. Runtime session state, bubbles, adapter connection state, and acknowledgements live in memory. Asset bytes are local user-selected data, not cloud-synced data. Config migrations are versioned and fail closed to safe defaults.
 
 ### Durable connection identity and restart
 

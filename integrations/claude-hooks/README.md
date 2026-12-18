@@ -122,10 +122,13 @@ complete the parent.
 | PostCompact | No pet action or session update. Finishing compaction does not finish a task or replace an unread result. |
 | SessionEnd / OS exit / pause | Clear feedback/observation at the appropriate identity layer, not success/failure/cancellation |
 
-PermissionRequest alone produces one non-unread request indicator. Further execution,
-stop, failure, interrupt, prompt switch or disconnection clears it. Concurrent tools
-lack paired approval IDs. A result can clear the indicator early. No completion,
-thinking or business retry is inferred from these precursors. `max_output_tokens` is accepted by
+Overlapping PermissionRequest events share one indicator with no unread count.
+Each request adds one pending item. Permission notifications only change the
+indicator to waiting. Each distinct tool result removes one item. The last result,
+a finished batch, streaming, stop, failure, interrupt, prompt switch or disconnection
+clears the indicator. PermissionRequest lacks a tool ID, so an unrelated automatic
+result in a mixed batch can still clear it early. No completion, thinking or
+business retry is inferred from these precursors. `max_output_tokens` is accepted by
 the normalizer but not classified as output_limited; [version/source boundary](../../docs/PROVIDER-ANIMATION-EVIDENCE.md).
 For [Stop](https://code.claude.com/docs/en/hooks#stop), the observer sends only a boolean
 indicating whether `last_assistant_message` is a nonempty string. The 64 KiB hook limit

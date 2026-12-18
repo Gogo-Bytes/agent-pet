@@ -13,7 +13,8 @@ const failureReasons: Partial<Record<ClaudeFailureKind, TaskFailure>> = {
 type Session = {
   nativeId: string; id: string; revision: number; connected: boolean;
   prompt?: string; observedPrompt?: string; replied?: boolean; work?: string; failure?: ClaudeFailureKind; ended: boolean; saturated: boolean;
-  activity?: 'working' | 'approval_requested' | 'waiting_input'; interrupted?: boolean;
+  activity?: { status: 'working' } | { status: 'approval_requested' | 'waiting_input'; pending: number };
+  interrupted?: boolean;
   prompts: Set<string>; tools: Set<string>;
 };
 // Submission alone cannot displace a previous unread result.
@@ -38,14 +39,15 @@ export function createClaudeObservations(options: {
   const emit = (runId: string, session: Session) => {
     try {
       const failure = session.failure && failureReasons[session.failure];
+      const waitingForInput = session.activity?.status === 'waiting_input';
       const observation: SessionObservation = { sessionId: session.id, provider: 'claude', processInstanceId: runId,
         providerSessionId: session.id, connected: session.connected,
-        status: session.activity ?? (session.failure ? 'error' : session.replied ? 'replied' : 'unknown'),
+        status: session.activity?.status ?? (session.failure ? 'error' : session.replied ? 'replied' : 'unknown'),
         ...(session.interrupted && { requestOutcome: 'interrupted' }),
         ...(failure && { failure }),
         agentName: options.name(), observedAt: (options.now?.() ?? new Date()).toISOString(), revision: ++session.revision,
-        ...(session.work ? { workId: session.work } : {}), capabilities: session.activity === 'waiting_input' ? { waiting_input: 'supported' } : {},
-        facts: { activities: [], waitingForInput: session.activity === 'waiting_input' } };
+        ...(session.work ? { workId: session.work } : {}), capabilities: waitingForInput ? { waiting_input: 'supported' } : {},
+        facts: { activities: [], waitingForInput } };
       const result: unknown = options.publish(observation); void Promise.resolve(result).catch(() => {});
     } catch { /* Consumer failure must not interrupt session cleanup or affect the Agent. */ }
   };
@@ -91,30 +93,38 @@ export function createClaudeObservations(options: {
       if (!fact.promptId || fact.promptId !== session.prompt || session.interrupted) return;
       if (session.observedPrompt === fact.promptId && session.failure) return;
       if (fact.kind === 'approval-check') {
-        if (session.activity === 'approval_requested' || session.activity === 'waiting_input') return;
+        // PermissionRequest has no tool ID. Count overlapping checks under one
+        // indicator. Repeated permission notifications never add another check.
+        if (session.activity && session.activity.status !== 'working') {
+          session.activity.pending++;
+          return;
+        }
         confirmWork(session, fact.promptId);
-        session.activity = 'approval_requested'; emit(runId, session);
+        session.activity = { status: 'approval_requested', pending: 1 }; emit(runId, session);
       } else if (fact.kind === 'permission-prompt') {
         // A notification can be delayed. Require a still-open request and
         // a deployed Interrupt hook to clear it when the user presses Esc.
-        if (!activity || session.activity !== 'approval_requested') return;
-        session.activity = 'waiting_input'; emit(runId, session);
+        if (!activity || session.activity?.status !== 'approval_requested') return;
+        session.activity.status = 'waiting_input'; emit(runId, session);
       } else if (fact.kind === 'turn-interrupted') {
         if (!activity) return;
         confirmWork(session, fact.promptId);
         delete session.activity; session.interrupted = true; emit(runId, session);
       } else if (fact.kind === 'response-streaming' || fact.kind === 'batch-finished') {
-        if (!activity || session.activity === 'working') return;
+        if (!activity || session.activity?.status === 'working') return;
         confirmWork(session, fact.promptId);
-        session.activity = 'working'; emit(runId, session);
+        session.activity = { status: 'working' }; emit(runId, session);
       } else if (fact.kind === 'tool-succeeded' || fact.kind === 'tool-failed') {
         if (session.tools.has(fact.toolCallId)) return;
         if (session.tools.size >= 1024) { session.saturated = true; delete session.activity; emit(runId, session); return; }
         session.tools.add(fact.toolCallId);
         const fresh = confirmWork(session, fact.promptId);
-        if (fresh || session.activity === 'approval_requested' || session.activity === 'waiting_input') {
-          delete session.activity; emit(runId, session);
-        }
+        if (session.activity && session.activity.status !== 'working') {
+          session.activity.pending--;
+          if (session.activity.pending > 0) return;
+          delete session.activity;
+        } else if (!fresh) return;
+        emit(runId, session);
       } else if (fact.kind === 'turn-failed') {
         confirmWork(session, fact.promptId);
         delete session.activity; session.failure = fact.failure; emit(runId, session);

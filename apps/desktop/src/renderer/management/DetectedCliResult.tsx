@@ -40,7 +40,10 @@ export function DetectedCliResult({ record, actions, ...result }: {
   const shortLabel = provider === 'pi' ? 'pi' : provider === 'claude' ? 'Claude' : provider === 'codex' ? 'Codex' : 'Antigravity';
   const verified = result.provider === 'pi' ? result.state.installations.filter(v => v.compatibility === 'verified-layout')
     .map(v => ({ id: v.id, text: `${v.version ?? '版本未确认'} · ${v.path}` })) : result.state.installations.filter(v => v.compatibility === 'verified')
-    .map(v => ({ id: v.id, text: `${kinds[v.kind]}${v.version ? ` ${v.version}` : ''} · ${v.entryPath}` }));
+    .map(v => {
+      const kind = provider === 'codex' && v.kind === 'native' ? 'ChatGPT 内置' : kinds[v.kind];
+      return { id: v.id, text: `${kind}${v.version ? ` ${v.version}` : ''} · ${v.entryPath}` };
+    });
   const [selectedId, setSelectedId] = useState('');
   const selected = verified.find(value => value.id === selectedId) ?? verified[0];
   const standalone = result.provider === 'codex' && result.state.installations.some(i => i.id === selected?.id && i.kind === 'standalone');

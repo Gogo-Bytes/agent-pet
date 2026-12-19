@@ -6,24 +6,25 @@
 
 动态进度、阻塞和验收结果以对应 Issue 为准。下列 PR 是实现入口，合入不代表所有宿主、原生场景或发行包均已验收。
 
-### Claude Code 与 Codex CLI 核心状态优先
+### 桌面宿主与安装兼容
 
-1. [#25 Agent 能力与安装方式兼容](https://github.com/Gogo-Bytes/agent-pet/issues/25) · [CLI 准入规则](../PRODUCT-REQUIREMENTS.md#cli-版本与连接准入) · [PR #41](https://github.com/Gogo-Bytes/agent-pet/pull/41)
+1. [#45 Codex Desktop](https://github.com/Gogo-Bytes/agent-pet/issues/45) · 桌面会话送达、状态映射与独立 CLI 共存
+2. [#25 Claude Code 安装兼容](https://github.com/Gogo-Bytes/agent-pet/issues/25) · 官方独立安装与 Homebrew Cask · [CLI 准入规则](../PRODUCT-REQUIREMENTS.md#cli-版本与连接准入) · [PR #41](https://github.com/Gogo-Bytes/agent-pet/pull/41)
+3. [#46 Antigravity Desktop](https://github.com/Gogo-Bytes/agent-pet/issues/46) · App 事件来源、配置归属与会话退出
 
-先补两款 CLI 的主会话状态。按[标准行为](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为)分别核对工作、等待处理、完成与失败，确保中断、续跑和下一轮能正确撤下旧状态。复用已有验收证据，优先验证新增信号。桌面宿主接入与通用体验优化排在这项之后。
+复用 [#28 调研](https://github.com/Gogo-Bytes/agent-pet/issues/28)、[PR #40](https://github.com/Gogo-Bytes/agent-pet/pull/40) 和已有 CLI 验收证据。桌面端按[宿主证据](PROVIDER-ANIMATION-EVIDENCE.md)核对事件来源，再按[标准行为](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为)验证实际送达的状态。
 
 ### macOS 日用收尾
 
-2. [#32 桌面和首页反馈](https://github.com/Gogo-Bytes/agent-pet/issues/32) · [标准行为](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为) · [触发能力](PET-TRIGGER-AUDIT.md)
-3. [#27 独立应用恢复、多窗口、系统集成与资源表现](https://github.com/Gogo-Bytes/agent-pet/issues/27) · [PR #39](https://github.com/Gogo-Bytes/agent-pet/pull/39)
-4. Codex 与 Antigravity 桌面宿主分别评估接入，复用 [#28 调研](https://github.com/Gogo-Bytes/agent-pet/issues/28) 和 [PR #40](https://github.com/Gogo-Bytes/agent-pet/pull/40)。
+4. [#32 桌面和首页反馈](https://github.com/Gogo-Bytes/agent-pet/issues/32) · [标准行为](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为) · [触发能力](PET-TRIGGER-AUDIT.md)
+5. [#27 独立应用恢复、多窗口、系统集成与资源表现](https://github.com/Gogo-Bytes/agent-pet/issues/27) · [PR #39](https://github.com/Gogo-Bytes/agent-pet/pull/39)
 
 ### 后续产品能力与平台
 
-5. [#24 单次与循环播放策略](https://github.com/Gogo-Bytes/agent-pet/issues/24)。结合 [#17](https://github.com/Gogo-Bytes/agent-pet/issues/17) 的持续状态动画讨论播放、打断与恢复。
-6. [#29 宠物资产升级、备份、迁移与恢复](https://github.com/Gogo-Bytes/agent-pet/issues/29)。先确认最小范围，不默认建设商店或云同步。
-7. [#30 桌面产品签名、安装、升级与卸载](https://github.com/Gogo-Bytes/agent-pet/issues/30)。依赖 [#27](https://github.com/Gogo-Bytes/agent-pet/issues/27) 独立 `.app` 日用验收通过。
-8. [#26 Windows 适配与首个 Agent 接入](https://github.com/Gogo-Bytes/agent-pet/issues/26)。待 macOS 主链路定型后选定首个 Windows 版本、架构和 Provider。
+6. [#24 单次与循环播放策略](https://github.com/Gogo-Bytes/agent-pet/issues/24)。结合 [#17](https://github.com/Gogo-Bytes/agent-pet/issues/17) 的持续状态动画讨论播放、打断与恢复。
+7. [#29 宠物资产升级、备份、迁移与恢复](https://github.com/Gogo-Bytes/agent-pet/issues/29)。先确认最小范围，不默认建设商店或云同步。
+8. [#30 桌面产品签名、安装、升级与卸载](https://github.com/Gogo-Bytes/agent-pet/issues/30)。依赖 [#27](https://github.com/Gogo-Bytes/agent-pet/issues/27) 独立 `.app` 日用验收通过。
+9. [#26 Windows 适配与首个 Agent 接入](https://github.com/Gogo-Bytes/agent-pet/issues/26)。待 macOS 主链路定型后选定首个 Windows 版本、架构和 Provider。
 
 ### 阻塞 / 冻结项
 

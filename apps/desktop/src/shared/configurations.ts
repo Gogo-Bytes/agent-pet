@@ -64,7 +64,7 @@ export interface ConfigurationsApi {
   cancelScan(requestId: string): Promise<void>;
   prepareDetected(installationId: string, requestId: string): Promise<DetectedSetupResult>;
   prepareDetectedClaude(installationId: string, requestId: string): Promise<DetectedSetupResult>;
-  prepareDetectedCodex(installationId: string, requestId: string, configurationId: string | null, shared: boolean): Promise<DetectedSetupResult>;
+  prepareDetectedCodex(installationId: string, requestId: string, configurationId: string | null, shared: boolean | string): Promise<DetectedSetupResult>;
   prepareDetectedAntigravity(installationId: string, requestId: string, configurationId: string | null): Promise<DetectedSetupResult>;
   cancelDetected(requestId: string): Promise<void>;
   rename(id: string, name: string): Promise<ConfigurationsState>;

@@ -168,7 +168,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
   ipcMain.handle(`management:configurations-prepare-detected-${provider}`, async (event, ...args: unknown[]) => {
     assert(event);
     const validArgs = provider === 'codex'
-      ? args.length === 4 && typeof args[3] === 'boolean'
+      ? args.length === 4 && (typeof args[3] === 'boolean' || typeof args[3] === 'string')
       : provider === 'antigravity'
         ? args.length === 3
         : args.length === 2;
@@ -184,7 +184,11 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     if (configurationId && (!selectedRecord || selectedRecord.provider !== provider || !canPrepareSelected ||
         targets?.get(configurationId) !== selectedRecord.targetPath)) throw new Error(`${label} 配置已变化，请重新扫描。`);
     const candidate = discovery.candidate(candidateId);
-    if (!candidate) return { state: configurations.snapshot(), configurationId: null, reason: 'scan-expired' } satisfies DetectedSetupResult;
+    const paired = provider === 'codex' && typeof args[3] === 'string';
+    const desktop = paired ? codexDiscovery.candidate(id(args[3])) : null;
+    if (!candidate || (paired && (candidate.kind !== 'standalone' || desktop?.executable !== desktopExecutable))) {
+      return { state: configurations.snapshot(), configurationId: null, reason: 'scan-expired' } satisfies DetectedSetupResult;
+    }
     if (setupWorkPending) throw new Error('配置检查正在结束，请稍候重试。');
     setupWorkPending = true;
     const current = window()!, revision = generation, target = selectedRecord?.targetPath ?? discovery.targetPath;
@@ -204,6 +208,10 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
     // The trusted Renderer presents this Main-owned target's read scope first. Writes still require confirm.
     const work = (async (): Promise<DetectedSetupResult> => {
       const stopped = (): DetectedSetupResult => ({ state: configurations.snapshot(), configurationId: null, reason: 'cancelled' });
+      const checkDesktop = async () => !desktop ||
+        (await inspectCodexInstallation(desktop.entryPath, new ReadBudget(controller.signal)).catch(() => null))?.executable === desktopExecutable;
+      if (!await checkDesktop()) return { state: configurations.snapshot(), configurationId: null, reason: 'installation-unverified' };
+      if (!active()) return stopped();
       const checked = await inspect(candidate.entryPath, dirname(target), new ReadBudget(controller.signal)).catch(() => null);
       if (!active()) return stopped();
       if (checked?.compatibility !== 'verified') return { state: configurations.snapshot(), configurationId: null, reason: 'installation-unverified' };
@@ -218,6 +226,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       const discoverCodex = async (): Promise<string | null> => {
         try {
           if (!active() || configurations.snapshot().records.find(value => value.id === record.id)?.targetPath !== targetPath) return null;
+          if (!await checkDesktop()) return null;
           const checked = await inspectCodexInstallation(candidate.entryPath, new ReadBudget());
           return active() && checked?.compatibility === 'verified' && checked.executable === candidate.executable &&
             configurations.snapshot().records.find(value => value.id === record.id)?.targetPath === targetPath ? candidate.executable : null;
@@ -240,7 +249,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
         ? await (provider === 'claude'
             ? configurations.previewDetectedClaude(record.id, candidate.entryPath, candidate.executable)
             : provider === 'codex'
-              ? configurations.previewDetectedCodex(record.id, discoverCodex, args[3] === true && candidate.kind === 'standalone')
+              ? configurations.previewDetectedCodex(record.id, discoverCodex, desktop ? 'desktop' : args[3] === true && candidate.kind === 'standalone')
               : configurations.previewDetectedAntigravity(record.id, discoverAntigravity))
         : created;
       const planId = state.records.find(value => value.id === record.id)?.[provider]?.preview?.id;
@@ -252,7 +261,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       return { state, configurationId: record.id };
     })().catch(detectedLocationFailure).finally(() => { setupWorkPending = false; });
     // The signed bundle is verified on selection and again before and after preparing the hook.
-    const verificationMs = provider === 'codex' && candidate.entryPath === desktopExecutable ? 3 * desktopFileVerificationMs : 0;
+    const verificationMs = provider === 'codex' && (desktop || candidate.entryPath === desktopExecutable) ? 3 * desktopFileVerificationMs : 0;
     const timer = setTimeout(() => job.cancel('timeout'), limits.milliseconds + verificationMs);
     try { return await Promise.race([work, cancellation]); }
     finally { clearTimeout(timer); if (setup === job) setup = undefined; }

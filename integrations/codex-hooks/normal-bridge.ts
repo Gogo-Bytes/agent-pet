@@ -8,7 +8,7 @@ import type { NativeHostProbe } from '../hook-runtime/native-host.js';
  */
 export async function startCodexNormalBridge(options: {
   configurationId: string; executable: string; standaloneExecutable?: string | undefined; observerExecutable: string; probePath: string;
-  name(): string; publish(observation: SessionObservation): void;
+  name(): string; publish(observation: SessionObservation, bundled: boolean): void;
   onChange?(state: { observedHosts: number; observedSessions: number }): void;
   probe?: NativeHostProbe;
 }) {
@@ -18,10 +18,12 @@ export async function startCodexNormalBridge(options: {
   // Ingress owns host admission and replay checks. Keep session state only for its live runs.
   const live = new Map<string, ReturnType<typeof createCodexObservations>>();
   const presence = await startCodexNativePresence({ ...options, token,
-    onFact: ({ runId, fact }) => {
+    onFact: ({ runId, fact, bundled }) => {
       let observations = live.get(runId);
       if (!observations) {
-        observations = createCodexObservations(options); live.set(runId, observations);
+        // Capture the verified sender for this run, including its final retirement.
+        observations = createCodexObservations({ name: options.name, publish: value => options.publish(value, bundled) });
+        live.set(runId, observations);
       }
       if (fact.kind !== 'session-ended') observations.admitVerifiedSession(runId, fact.providerSessionId, fact.turnId);
       observations.accept({ runId, fact });

@@ -329,7 +329,7 @@ export class Configurations {
   previewDetectedClaude(id: string, entryPath: string, executable: string): Promise<ConfigurationsState> {
     return this.operation(id, connection => connection instanceof ClaudeNormalPresence ? connection.preview(entryPath, executable) : undefined);
   }
-  previewDetectedCodex(id: string, discover: () => Promise<string | null>, shared: boolean): Promise<ConfigurationsState> {
+  previewDetectedCodex(id: string, discover: () => Promise<string | null>, shared: boolean | 'desktop'): Promise<ConfigurationsState> {
     return this.operation(id, connection => connection instanceof CodexConnection ? connection.preview(discover, shared) : undefined);
   }
   previewDetectedAntigravity(id: string, discover: () => Promise<string | null>): Promise<ConfigurationsState> {

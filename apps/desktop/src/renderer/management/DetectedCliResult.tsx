@@ -34,7 +34,8 @@ export function DetectedCliResult({ record, actions, ...result }: {
   const { busy, onSelect, onRescan, onManual } = actions;
   const { checking, prepare, cancel, failure, clearFailure } = useDetectedSetup(provider, actions);
   const existing = record && !checking && !canPrepare(record) ? record : undefined;
-  const [shared, setShared] = useState(false);
+  const [shared, setShared] = useState<boolean | string>(false);
+  const desktop = result.provider === 'codex' && result.state.installations.find(i => i.kind === 'native' && i.compatibility === 'verified');
   const scopeId = useId();
   const label = provider === 'pi' ? 'pi 默认配置' : provider === 'claude' ? 'Claude Code' : provider === 'codex' ? 'Codex CLI' : 'Antigravity CLI';
   const shortLabel = provider === 'pi' ? 'pi' : provider === 'claude' ? 'Claude' : provider === 'codex' ? 'Codex' : 'Antigravity';
@@ -73,8 +74,13 @@ export function DetectedCliResult({ record, actions, ...result }: {
       {!existing && verified.length > 1 && <label className="cfg-installation-choice"><span>选择要连接的程序</span><ModalSelect aria-label={`${shortLabel} 程序安装`} disabled={busy || checking} value={selected?.id}
         onChange={event => { setSelectedId(event.target.value); setShared(false); clearFailure(); }}>{verified.map(value => <option key={value.id} value={value.id}>{value.text}</option>)}</ModalSelect></label>}
       {!existing && standalone && <label className="cfg-shared-host">
-        <input type="checkbox" checked={shared} disabled={busy || checking} onChange={event => setShared(event.target.checked)} />
+        <input type="checkbox" checked={shared === true} disabled={busy || checking} onChange={event => setShared(event.target.checked)} />
         同时连接此配置的共享 app-server
+      </label>}
+      {!existing && standalone && desktop && <label className="cfg-shared-host">
+        <input type="checkbox" checked={shared === desktop.id} disabled={busy || checking}
+          onChange={event => setShared(event.target.checked ? desktop.id : false)} />
+        同时连接 ChatGPT 内置 Codex（两端仅观察会话上下线）
       </label>}
       {!existing && selected && <div className="cfg-read-row">
         <div id={scopeId} className="cfg-read-scope">

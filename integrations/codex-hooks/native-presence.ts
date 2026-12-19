@@ -20,7 +20,7 @@ type Host = { identity: NativeHostIdentity; runId: string; sessions: Map<string,
 /** Normal-start ingress. A verified native event proves observation, not CLI-window lifetime or task success. */
 export async function startCodexNativePresence(options: {
   token: string; executable: string; standaloneExecutable?: string | undefined; observerExecutable: string; probePath: string;
-  onFact(delivery: { runId: string; fact: CodexHookFact }): void;
+  onFact(delivery: { runId: string; fact: CodexHookFact; bundled: boolean }): void;
   onRetire(runId: string): void;
   onChange?(state: { observedHosts: number; observedSessions: number }): void;
   /** Self-owned fixture boundary; application callers omit it. */
@@ -83,7 +83,7 @@ export async function startCodexNativePresence(options: {
       if (host.seen.size >= 1024) { retire(host); publish(); return false; } // Saturation disconnects; no stale online baseline.
       host.seen.add(delivery.eventId);
       if (delivery.fact.kind === 'session-ended') host.sessions.set(id, false);
-      call(() => options.onFact({ runId: host!.runId, fact: { ...delivery.fact } }));
+      call(() => options.onFact({ runId: host!.runId, fact: { ...delivery.fact }, bundled: identity.executable === desktopExecutable }));
       if (!available()) return false;
       publish(); return available();
     } });

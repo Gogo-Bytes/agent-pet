@@ -2,7 +2,7 @@
 
 Current path: native command hooks → protected activation → independently verified
 macOS host identity → private mapper → Configurations/Application/Home/desktop.
-Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Registering an optional hook does not guarantee delivery. For the observed macOS desktop bundle layout, setup instead offers only `SessionStart` and `SessionEnd`. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Real desktop delivery has not been confirmed. Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
+Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Registering an optional hook does not guarantee delivery. For the observed macOS desktop bundle layout, setup instead offers only `SessionStart` and `SessionEnd`. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Local desktop delivery was observed with project hooks in [#45](https://github.com/Gogo-Bytes/agent-pet/issues/45). Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
 
 ## Model requests
 
@@ -59,7 +59,21 @@ rechecks the selected entry, host and owned hooks before replacing private bindi
 activation records. It does not edit `hooks.json`. If the replacement needs different
 hook registrations, remove the old connection and preview a fresh setup instead.
 
-The selected target is actual CODEX_HOME (normally `~/.codex`, not a project's `.codex`).
+Automatic discovery targets CODEX_HOME (normally `~/.codex`). For a
+[trusted project](https://learn.chatgpt.com/docs/hooks), manually select
+the project's `.codex` directory to scope the rules to that project.
+The shared app-server option requires a managed host in the selected configuration.
+
+With a verified standalone CLI and the signed ChatGPT bundle, a single connection
+can pin both paths and install one pair of session hooks. This choice limits
+both hosts to session start and end. Standalone task hooks remain available
+in the separate CLI mode. Existing registrations do not gain another host
+automatically. Session labels and numbering are separate for the two verified
+programs. The bundle can also be invoked from a terminal, so the executable
+alone does not identify a desktop conversation. A bundled process may report
+an additional short session. Keep distinct sessions separate until their own
+end events or verified host retirement.
+
 Read consent permits only bounded target hooks.json (64KiB) and ancestor/program metadata;
 separate confirmation appends only the planned event groups. The confirmation shows the selected program, the file to create or append to, and what the pet can observe with this host. The event list, redacted command placeholder and fixed timeout are not shown in this dialog; the underlying hook plan and its validation do not change. Neither existing
 private hooks nor activation/token paths are sent to Renderer. Existing JSON values/unrelated bytes,

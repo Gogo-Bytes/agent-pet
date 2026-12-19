@@ -129,7 +129,7 @@ export function CodexConnectionControls({ record, latest, api, run, busy, visibl
               </div>
             )}
             <PreviewLocation icon="command" label={preview.previous ? '新程序' : 'Codex 程序'} path={preview.cli ?? preview.executable} />
-            {preview.cli && preview.cli !== preview.executable && <PreviewLocation icon="link" label="共享 app-server" path={preview.executable} />}
+            {preview.cli && preview.cli !== preview.executable && <PreviewLocation icon="link" label={preview.pairedDesktop ? 'ChatGPT 内置 Codex' : '共享 app-server'} path={preview.executable} />}
             <PreviewLocation
               icon="code"
               label={preview.previous ? '不改动的 Hooks 配置' : preview.exists ? '将向这个文件追加观察规则' : '将新建观察规则文件'}

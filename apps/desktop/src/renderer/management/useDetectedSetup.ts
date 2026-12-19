@@ -26,7 +26,7 @@ export function useDetectedSetup(provider: keyof InstallationScan, { visible, bu
   }
   useEffect(() => () => { pending.current?.cancel(); }, []);
   useEffect(() => { if (!visible) cancel(); }, [visible]);
-  async function prepare(installationId: string, selectedConfigurationId: string | undefined, shared: boolean) {
+  async function prepare(installationId: string, selectedConfigurationId: string | undefined, shared: boolean | string) {
     if (pending.current || busy || !visible) return;
     setChecking(true); setFailure(undefined);
     const requestId = crypto.randomUUID();

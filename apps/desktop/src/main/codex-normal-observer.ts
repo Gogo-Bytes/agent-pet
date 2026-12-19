@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { startCodexNormalBridge } from '../../../../integrations/codex-hooks/normal-bridge.js';
-import { eventsForCodexHost } from '../../../../integrations/codex-hooks/desktop-signature.js';
+import { desktopExecutable, eventsForCodexHost } from '../../../../integrations/codex-hooks/desktop-signature.js';
 import { createCodexNormalHookDocument, type CodexHookEvents } from '../../../../integrations/codex-hooks/hook-source.js';
 import { privatePath, readPrivateFile, verifyPrivateDirectory } from '../../../../integrations/hook-runtime/private-activation.js';
 type BridgeOptions = Parameters<typeof startCodexNormalBridge>[0];
@@ -21,7 +21,8 @@ export class CodexNormalObserver {
   private status: 'not-configured' | 'waiting-for-event' | 'observing' | 'stopped' | 'failed' = 'not-configured';
   private sessions = 0;
   private lastUnconfirmedSession: string | undefined;
-  constructor(private readonly options: Omit<BridgeOptions, 'onChange'> & {
+  constructor(private readonly options: Omit<BridgeOptions, 'onChange' | 'publish'> & {
+    publish(observation: Parameters<BridgeOptions['publish']>[0]): void;
     directory: string; nodeExecutable: string; runAsNode: boolean; events?: CodexHookEvents;
     onChange?(): void;
     /** Self-owned cancellation fixture only; production callers use the native bridge. */
@@ -57,21 +58,24 @@ export class CodexNormalObserver {
   }
   private async open() {
     const generation = this.generation;
-    // One connection can span several CLI processes. Never reuse a sibling's
-    // label while any of those sessions is still live.
-    const numbers = new Map<string, number>();
-    let next = 1;
-    const publish: BridgeOptions['publish'] = observation => {
+    // A short-lived bundled session must not consume the independent CLI's label.
+    const paired = this.options.executable === desktopExecutable && !!this.options.standaloneExecutable;
+    const group = (suffix: string) => ({ suffix, numbers: new Map<string, number>(), next: 1 });
+    const primary = group(paired ? ' · 内置' : '');
+    const standalone = paired ? group(' · 独立 CLI') : primary;
+    const publish: BridgeOptions['publish'] = (observation, bundled) => {
       const { sessionId, connected, requestOutcome } = observation;
-      const number = numbers.get(sessionId) ?? next++;
-      const name = observation.agentName ?? this.options.name();
+      const labels = bundled ? primary : standalone;
+      const { numbers } = labels;
+      const number = numbers.get(sessionId) ?? labels.next++;
+      const name = (observation.agentName ?? this.options.name()) + labels.suffix;
       const agentName = number === 1 ? name : `${name} · ${number}`;
       if (connected === false) {
         numbers.delete(sessionId);
         if (requestOutcome === 'unconfirmed') this.lastUnconfirmedSession = agentName;
         if (!numbers.size) {
-          next = 1;
-          this.lastUnconfirmedSession = undefined;
+          labels.next = 1;
+          if (!primary.numbers.size && !standalone.numbers.size) this.lastUnconfirmedSession = undefined;
         }
       } else numbers.set(sessionId, number);
       this.options.publish({ ...observation, agentName });

@@ -24,7 +24,7 @@ export class CodexConnection {
   private observer: CodexNormalObserver | undefined;
   private readonly runtimeDirectory: string;
   private readonly listeners = new Set<() => void>();
-  private shared = false;
+  private shared: boolean | 'desktop' = false;
   private legacyHooks = false;
   private discover: (() => Promise<string | null>) | undefined;
   private plan: ({ id: string; cli: string; executable: string } & ({ source: string; hook: CodexHookPlan } | { previous: string; previousCli?: string })) | undefined;
@@ -61,6 +61,7 @@ export class CodexConnection {
 
   snapshot(): CodexConnectionState {
     const current = this.observer?.snapshot(), hooksPath = join(this.options.targetDirectory, 'hooks.json');
+    const pairedDesktop = this.plan?.executable === desktopExecutable && this.plan.cli !== desktopExecutable;
     return { revision: this.revision, status: this.status === 'waiting' || this.status === 'observing' ?
       current?.status === 'observing' ? 'observing' : this.status === 'observing' ? 'waiting' : this.status : this.status,
       configured: this.configured, ...(this.configured && !this.store.error && { registeredHooksPath: hooksPath }),
@@ -69,9 +70,9 @@ export class CodexConnection {
       notice: this.notice, canConfigure: !this.closed && !this.busy && !this.configured && !this.store.error,
       canRebind: !this.closed && !this.busy && this.configured && this.status === 'disabled' && !this.store.error,
       canResume: !this.closed && !this.busy && this.configured && !this.observer && !this.store.error,
-      preview: this.plan && 'previous' in this.plan ? { id: this.plan.id, cli: this.plan.cli, executable: this.plan.executable,
+      preview: this.plan && 'previous' in this.plan ? { id: this.plan.id, cli: this.plan.cli, executable: this.plan.executable, pairedDesktop,
         previous: [...new Set([this.plan.previousCli ?? this.plan.previous, this.plan.previous])], path: hooksPath, exists: true,
-        canApply: true, events: [], addition: null } : this.plan ? { id: this.plan.id, cli: this.plan.cli, hooksDisabled: !!this.plan.hook.hooksDisabled, executable: this.plan.executable, path: this.plan.hook.path,
+        canApply: true, events: [], addition: null } : this.plan ? { id: this.plan.id, cli: this.plan.cli, pairedDesktop, hooksDisabled: !!this.plan.hook.hooksDisabled, executable: this.plan.executable, path: this.plan.hook.path,
         exists: this.plan.hook.exists, canApply: this.plan.hook.canApply, events: [...this.events(this.plan.executable)], addition: this.plan.hook.addition } : null };
   }
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
@@ -93,13 +94,16 @@ export class CodexConnection {
     const expected = JSON.parse(this.document(executable)) as { hooks: { SessionStart: { hooks: { command: string }[] }[] } };
     return command === expected.hooks.SessionStart[0]!.hooks[0]!.command;
   }
-  private host(cli: string) { return resolveCodexHostExecutable(cli, this.options.targetDirectory, this.shared, this.options.inspectExecutable); }
+  private host(cli: string) {
+    if (this.shared === 'desktop') return { executable: desktopExecutable };
+    return resolveCodexHostExecutable(cli, this.options.targetDirectory, this.shared, this.options.inspectExecutable);
+  }
   private createObserver(executable: string, cli?: string) {
     return new CodexNormalObserver({ ...this.options, directory: this.runtimeDirectory, executable, events: this.events(executable), standaloneExecutable: cli !== executable ? cli : undefined,
       onChange: () => { if (!this.closed) this.emit(); } });
   }
   /** Main-owned discovery evidence, rechecked on retries and before any installation writes. */
-  async preview(discover?: () => Promise<string | null>, shared = false): Promise<CodexConnectionState> {
+  async preview(discover?: () => Promise<string | null>, shared: boolean | 'desktop' = false): Promise<CodexConnectionState> {
     const state = this.snapshot();
     if (!state.canConfigure && !(state.canRebind && discover)) return state;
     if (discover) { this.discover = discover; this.shared = shared; }

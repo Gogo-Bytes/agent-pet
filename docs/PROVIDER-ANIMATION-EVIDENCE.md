@@ -55,11 +55,11 @@ Google 的[迁移公告](https://developers.googleblog.com/en/an-important-updat
 
 OpenAI 的[插件打包说明](https://developers.openai.com/plugins/build/plugins)明确支持手动安装的桌面插件携带生命周期 hooks；安装或启用不等于信任，用户须单独审阅当前 hook 定义。含 hooks 的插件不能进入公共插件目录。这是桌面端自身的入口，不是 [standalone CLI 0.163.0 接入](../integrations/codex-hooks/README.md)的兼容声明。
 
-按[官方事件字段](https://learn.chatgpt.com/docs/hooks)，可先评估只订阅 `SessionStart` / `SessionEnd`：前者的 `source` 可为恢复、清空或压缩，不能一律算新任务；后者不是成功或退出桌面程序的证明。`session_id` 在子代理事件中可复用父会话 ID。文档列出的公共字段不足以验证本机桌面宿主进程及其所属配置。`UserPromptSubmit.prompt` 和 `Stop.last_assistant_message` 可含正文，不纳入此候选范围，也不打开 `transcript_path`。
+**双端共用宠物，独立映射任务和未读。** 项目级 `.codex/hooks.json` 可同时服务 ChatGPT 内置程序与独立 CLI。新连接共用一组会话和任务规则，各自通过进程身份核验，内置程序另外核验运行签名。连接页按来源独立编号，单端退出不重排另一端。旧连接保留已审核范围。
 
-**双端按已授权配置共用宠物，按核验过的程序分别标记会话。** 项目级 `.codex/hooks.json` 可同时服务 ChatGPT 内置程序与独立 CLI。两端共用一组会话规则，各自通过进程身份核验，内置程序另外核验运行签名。连接页按来源独立编号，单端退出不重排另一端。现有独立 CLI 连接保留原任务规则。
+[官方事件字段](https://learn.chatgpt.com/docs/hooks)中的 `SessionStart.source` 表示会话启动方式。实测内置主会话可以在未观察到提交的情况下开始请求。主会话首次出现的轮次可由根模型采样开始事件建立，按请求和尝试次数匹配返回。仅在同轮 `Stop` 含非空回复时提醒新回复。审批请求不能证明弹窗仍在等待，[SessionEnd](https://learn.chatgpt.com/docs/hooks#sessionend) 也不能证明任务成功。
 
-[SessionEnd 语义](https://learn.chatgpt.com/docs/hooks#sessionend)区分归档打开的对话与切换页面。仅切走或收到回复不能推断下线。实机观察到一次桌面请求可能伴随额外的短会话，现有事件无法判定用途。保留各自的结束信号，不按时间合并，也不把会话起止推断为工作或完成。
+实测额外的内置会话以 `fork` 启动，未提供非空 `transcript_path`，随后仍能提交、采样和中断。收到这种启动事件后，同一宿主本次运行内忽略该分支的计数和后续状态。带记录路径的分支仍单独计数，不按时长合并。若漏收启动事件，或真实用户分支也缺少记录路径，现有信号无法可靠区分。观察程序按字节跳过提示、回复和路径正文，只判断回复及路径是否为非空字符串，不打开记录文件。
 
 “ChatGPT 内置”指应用包中的签名程序。同一程序也能从命令行启动，签名只核实程序身份。与独立 CLI 共用配置目录时，各自仍需匹配连接预览中选定的宿主。[CODEX_HOME](https://learn.chatgpt.com/docs/config-file/environment-variables) 可指定 CLI 和 app-server 的配置目录，不能据此认定桌面应用数据已隔离。桌面会话与共存验收见 [#45](https://github.com/Gogo-Bytes/agent-pet/issues/45)。
 

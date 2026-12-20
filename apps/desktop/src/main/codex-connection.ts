@@ -81,6 +81,7 @@ export class CodexConnection {
   private events(executable: string) {
     // Keep the exact reviewed profile on restore and rebind. Older hosts can
     // still connect, but lack the attempt identity introduced in 0.171.
+    if (executable === desktopExecutable && !this.legacyHooks) return requestHookEvents;
     const release = codexRelease(executable);
     if (release && !this.legacyHooks) {
       const [major, minor] = release.version.split('.').map(Number);

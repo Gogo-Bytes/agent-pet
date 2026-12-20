@@ -1,3 +1,4 @@
+import { requestHookEvents, type CodexHookEvents } from './hook-source.js';
 import { randomBytes } from 'node:crypto';
 import type { SessionObservation } from '../../packages/domain/src/index.js';
 import { createCodexObservations } from './observations.js';
@@ -7,6 +8,7 @@ import type { NativeHostProbe } from '../hook-runtime/native-host.js';
  * No Codex installation, Agent launch, TOML edit, hook trust or Renderer filesystem access.
  */
 export async function startCodexNormalBridge(options: {
+  events?: CodexHookEvents;
   configurationId: string; executable: string; standaloneExecutable?: string | undefined; observerExecutable: string; probePath: string;
   name(): string; publish(observation: SessionObservation, bundled: boolean): void;
   onChange?(state: { observedHosts: number; observedSessions: number }): void;
@@ -17,7 +19,7 @@ export async function startCodexNormalBridge(options: {
   const token = randomBytes(32).toString('hex');
   // Ingress owns host admission and replay checks. Keep session state only for its live runs.
   const live = new Map<string, ReturnType<typeof createCodexObservations>>();
-  const presence = await startCodexNativePresence({ ...options, token,
+  const presence = await startCodexNativePresence({ ...options, token, desktopTaskHooks: options.events === requestHookEvents,
     onFact: ({ runId, fact, bundled }) => {
       let observations = live.get(runId);
       if (!observations) {

@@ -2,7 +2,7 @@
 
 Current path: native command hooks → protected activation → independently verified
 macOS host identity → private mapper → Configurations/Application/Home/desktop.
-Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Registering an optional hook does not guarantee delivery. For the observed macOS desktop bundle layout, setup instead offers only `SessionStart` and `SessionEnd`. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Local desktop delivery was observed with project hooks in [#45](https://github.com/Gogo-Bytes/agent-pet/issues/45). Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
+Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Registering an optional hook does not guarantee delivery. New connections to the macOS desktop bundle use the expanded task profile. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Local desktop delivery was observed with project hooks in [#45](https://github.com/Gogo-Bytes/agent-pet/issues/45). Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
 
 ## Model requests
 
@@ -15,7 +15,9 @@ This does not change CLI admission. Ownership v1 keeps the reviewed event set ac
 restore and rebind. Ownership v2 records the expanded plan. To opt in on an old
 connection, remove it, preview a new connection, then review the hooks in Codex.
 
-Only root `sampling` in the current turn can signal working. The private mapper tracks
+Only root `sampling` can signal working. A verified request start with a new
+turn ID can open that turn if no submit was delivered. An end cannot open a
+turn in an existing session. Previous turn IDs stay retired. The mapper tracks
 the highest attempt per request (up to 1024 request IDs per turn) and ignores stale
 ends from earlier attempts. A matching end clears working. The connection shows
 the request outcome, never a task verdict or an unread result. Root Interrupt takes
@@ -65,14 +67,19 @@ the project's `.codex` directory to scope the rules to that project.
 The shared app-server option requires a managed host in the selected configuration.
 
 With a verified standalone CLI and the signed ChatGPT bundle, a single connection
-can pin both paths and install one pair of session hooks. This choice limits
-both hosts to session start and end. Standalone task hooks remain available
-in the separate CLI mode. Existing registrations do not gain another host
-automatically. Session labels and numbering are separate for the two verified
-programs. The bundle can also be invoked from a terminal, so the executable
-alone does not identify a desktop conversation. A bundled process may report
-an additional short session. Keep distinct sessions separate until their own
-end events or verified host retirement.
+can pin both paths and install one set of twelve task and lifecycle hooks.
+Older session-only registrations keep their original scope. Each verified
+program has independent session labels and numbering. The bundle can also run
+from a terminal, so its signature alone cannot identify the client UI.
+
+A signed bundled `SessionStart` with `source: fork` and no nonempty
+`transcript_path` can generate a separate sequence of submits, sampling and
+interrupts. The receiver excludes that ID for the verified host run before
+counting sessions or publishing activity. This rule depends on receiving
+the start first. A user fork with the same signals would also be excluded.
+A fork with a transcript remains independent, regardless of duration. The
+observer checks only the presence of a nonempty string, never decodes the
+path and never opens the transcript.
 
 Read consent permits only bounded target hooks.json (64KiB) and ancestor/program metadata;
 separate confirmation appends only the planned event groups. The confirmation shows the selected program, the file to create or append to, and what the pet can observe with this host. The event list, redacted command placeholder and fixed timeout are not shown in this dialog; the underlying hook plan and its validation do not change. Neither existing

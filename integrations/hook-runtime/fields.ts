@@ -7,7 +7,8 @@ const escapes = Buffer.from('"/\\bfnrt');
  * in bytes, decoding only top-level field names and selected scalar values.
  * Never materialize skipped strings, nested objects or an input-wide string.
  */
-export function readScalarFields(input: Buffer, fields: ReadonlySet<string>): Record<string, unknown> {
+export function readScalarFields(input: Buffer, fields: ReadonlySet<string>,
+  presenceOnly?: ReadonlySet<string>): Record<string, unknown> {
   const record: Record<string, unknown> = Object.create(null);
   let pos = 0;
   const invalid = (): never => { throw new Error('Invalid hook input'); };
@@ -71,7 +72,7 @@ export function readScalarFields(input: Buffer, fields: ReadonlySet<string>): Re
         skipString();
         if (depth === 0) {
           const key: string = JSON.parse(input.toString('utf8', start, pos));
-          if (fields.has(key)) field = key;
+          if (fields.has(key) || presenceOnly?.has(key)) field = key;
         }
         spaces();
         if (!take(':')) invalid();
@@ -85,7 +86,9 @@ export function readScalarFields(input: Buffer, fields: ReadonlySet<string>): Re
         skipScalar();
         if (field) {
           if (Object.hasOwn(record, field)) invalid();
-          record[field] = JSON.parse(input.toString('utf8', start, pos));
+          record[field] = presenceOnly?.has(field)
+            ? input[start] === 34 && pos - start > 2
+            : JSON.parse(input.toString('utf8', start, pos));
         }
       }
       spaces();

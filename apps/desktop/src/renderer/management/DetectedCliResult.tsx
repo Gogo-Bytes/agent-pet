@@ -80,7 +80,7 @@ export function DetectedCliResult({ record, actions, ...result }: {
       {!existing && standalone && desktop && <label className="cfg-shared-host">
         <input type="checkbox" checked={shared === desktop.id} disabled={busy || checking}
           onChange={event => setShared(event.target.checked ? desktop.id : false)} />
-        同时连接 ChatGPT 内置 Codex（两端仅观察会话上下线）
+        同时连接 ChatGPT 内置 Codex
       </label>}
       {!existing && selected && <div className="cfg-read-row">
         <div id={scopeId} className="cfg-read-scope">

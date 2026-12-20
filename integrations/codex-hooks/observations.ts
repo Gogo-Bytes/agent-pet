@@ -87,14 +87,18 @@ export function createCodexObservations(options: {
       if (!session || session.ended) return;
       if (fact.kind === 'session-ended') { disconnect(runId, session); return; }
       if (session.saturated) return;
-      // A root PreCompact can precede (or replace) submit. It identifies the turn, not activity.
-      if (fact.kind === 'turn-submitted' || fact.kind === 'compact-requested') {
+      // A desktop turn can start sampling without a delivered submit. Only
+      // a fresh root request can open that turn, never a late end or retry
+      // from a previous turn. Process its first attempt below as usual.
+      const sampling = fact.kind === 'model-request' && fact.phase === 'started' && !session.turns.has(fact.turnId);
+      if (fact.kind === 'turn-submitted' || fact.kind === 'compact-requested' || sampling) {
         if (session.turns.has(fact.turnId)) return;
         if (session.turns.size >= 256) { session.saturated = true; endActivity(session); emit(runId, session); return; }
         session.requests.clear(); delete session.approval; delete session.activeRequest; delete session.attempt; delete session.outcome;
         clear(session); session.turns.add(fact.turnId); session.turn = fact.turnId;
         if (!session.replyTurn) session.work = randomUUID();
-        session.interrupted = false; emit(runId, session); return;
+        session.interrupted = false;
+        if (!sampling) { emit(runId, session); return; }
       }
       if (!fact.turnId || fact.turnId !== session.turn || session.interrupted) return;
       if (fact.kind === 'approval-check') {

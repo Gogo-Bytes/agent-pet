@@ -16,9 +16,10 @@ function parse(text: string): Delivery | null {
     nativePid(v.hookPid) && typeof v.eventId === 'string' && uuid.test(v.eventId) && validCodexHookFact(v.fact) &&
     v.fact.childId === undefined ? v as Delivery : null;
 }
-type Host = { identity: NativeHostIdentity; runId: string; sessions: Map<string, boolean>; seen: Set<string> };
+type Host = { identity: NativeHostIdentity; runId: string; sessions: Map<string, boolean>; hiddenForks: Set<string>; seen: Set<string> };
 /** Normal-start ingress. A verified native event proves observation, not CLI-window lifetime or task success. */
 export async function startCodexNativePresence(options: {
+  desktopTaskHooks?: boolean;
   token: string; executable: string; standaloneExecutable?: string | undefined; observerExecutable: string; probePath: string;
   onFact(delivery: { runId: string; fact: CodexHookFact; bundled: boolean }): void;
   onRetire(runId: string): void;
@@ -65,22 +66,33 @@ export async function startCodexNativePresence(options: {
         try { await verifyDesktopSignature(identity.pid); } catch { return false; }
         const checked = await checkedNativeProbe(probe, identity.pid);
         if (!available() || !checked || !sameHost(identity, checked) || retired.has(identityKey(identity))) return false;
-        if (delivery.fact.kind !== 'session-started' && delivery.fact.kind !== 'session-ended') return false;
       }
+      if (options.executable === desktopExecutable && !options.desktopTaskHooks &&
+          delivery.fact.kind !== 'session-started' && delivery.fact.kind !== 'session-ended') return false;
       let host = hosts.get(identity.pid);
       if (host && !sameHost(identity, host.identity)) { retire(host); publish(); return false; }
       if (!host) {
         if (delivery.fact.kind === 'session-ended' || hosts.size >= MAX_ACTIVE_HOSTS) return false;
-        host = { identity, runId: randomUUID(), sessions: new Map(), seen: new Set() }; hosts.set(identity.pid, host);
+        host = { identity, runId: randomUUID(), sessions: new Map(), hiddenForks: new Set(), seen: new Set() }; hosts.set(identity.pid, host);
       }
       const id = delivery.fact.providerSessionId;
+      // A bundled fork without a transcript can submit, sample and interrupt
+      // independently. Suppress its whole stream, including late deliveries,
+      // without consuming a visible session slot or a label.
+      if (host.hiddenForks.has(id)) return true;
       if (host.sessions.get(id) === false) return false;
+      if (host.seen.has(delivery.eventId)) return true;
+      if (host.seen.size >= 1024) { retire(host); publish(); return false; } // Saturation disconnects; no stale online baseline.
       if (!host.sessions.has(id)) {
+        if (identity.executable === desktopExecutable && delivery.fact.kind === 'session-started' &&
+            delivery.fact.source === 'fork' && delivery.fact.hasTranscript === false) {
+          host.seen.add(delivery.eventId);
+          host.hiddenForks.add(id);
+          return true;
+        }
         if (delivery.fact.kind === 'session-ended' || host.sessions.size >= 32) return false;
         host.sessions.set(id, true);
       }
-      if (host.seen.has(delivery.eventId)) return true;
-      if (host.seen.size >= 1024) { retire(host); publish(); return false; } // Saturation disconnects; no stale online baseline.
       host.seen.add(delivery.eventId);
       if (delivery.fact.kind === 'session-ended') host.sessions.set(id, false);
       call(() => options.onFact({ runId: host!.runId, fact: { ...delivery.fact }, bundled: identity.executable === desktopExecutable }));

@@ -119,7 +119,14 @@ entry and bounded legacy layout metadata, never background log bodies. Upgrade/p
 mismatch requires revalidation, not accepting an arbitrary “codex” process.
 
 `native-receiver.ts` authenticates loopback route/headers/authority and bounded input,
-with16 peers/queued checks and a1500ms absolute deadline; stop fences late validation.
+with 16 peers/queued checks and a 1500 ms socket deadline. For the signed
+desktop executable, a receipt acknowledges queueing after the ancestry check.
+The hook can exit while Main verifies the live signature, which can take
+longer than the hook’s one-second wait. Main allows at most 16 pending desktop
+events. It checks signatures independently with a five-second timeout, rechecks
+each host identity in receipt order and only then publishes. Checks that fail,
+expire or finish after shutdown cannot update the pet.
+
 `native-presence.ts` admits up to 32 concurrent host runs per configuration. Each has
 its own observation state, up to 32 sessions and 1024 event IDs. Retiring a host stops
 its timers and releases its slot; the native receiver separately remembers the last
@@ -136,6 +143,16 @@ Waiting longer at an empty thread is not a valid startup-hook test. SessionEnd c
 archival/deletion or idle-session cleanup, not necessarily terminal closure; see
 [official lifecycle](https://learn.chatgpt.com/docs/hooks#sessionend). Shared-daemon sessions
 and host lifetimes are distinct.
+
+The signed desktop host can reuse a conversation ID after archival. Within
+the same verified host run, a fresh `SessionStart` with source `resume` reopens
+that conversation. Without this signal the receiver can miss a resumed turn.
+A successful hook receipt alone does not prove that signature verification
+and the final host check succeeded.
+
+The mapper keeps the session alias, revision, unread reply and turn history,
+but detaches the old turn and request outcome. Archiving an active turn counts
+as an interruption only if a matching `Interrupt` arrives. See [#45](https://github.com/Gogo-Bytes/agent-pet/issues/45).
 
 ## Facts and privacy
 

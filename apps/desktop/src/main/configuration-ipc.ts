@@ -8,7 +8,7 @@ import type { Configurations } from './configurations.js';
 import type { PiPreflight } from './pi-preflight.js';
 import { inspectClaudeInstallation, type ClaudeDiscovery } from './claude-discovery.js';
 import { inspectCodexInstallation, type CodexDiscovery } from './codex-discovery.js';
-import { desktopExecutable, desktopFileVerificationMs } from '../../../../integrations/codex-hooks/desktop-signature.js';
+import { desktopExecutable, desktopVerificationMs } from '../../../../integrations/codex-hooks/desktop-signature.js';
 import { inspectAntigravityInstallation, type AntigravityDiscovery } from './antigravity-discovery.js';
 import { configurationName, configurationPath } from './configurations-store.js';
 import { assertWindowSender } from './window-trust.js';
@@ -261,7 +261,7 @@ export function registerConfigurationIpc({ window, configurations, sessions, qui
       return { state, configurationId: record.id };
     })().catch(detectedLocationFailure).finally(() => { setupWorkPending = false; });
     // The signed bundle is verified on selection and again before and after preparing the hook.
-    const verificationMs = provider === 'codex' && (desktop || candidate.entryPath === desktopExecutable) ? 3 * desktopFileVerificationMs : 0;
+    const verificationMs = provider === 'codex' && (desktop || candidate.entryPath === desktopExecutable) ? 3 * desktopVerificationMs : 0;
     const timer = setTimeout(() => job.cancel('timeout'), limits.milliseconds + verificationMs);
     try { return await Promise.race([work, cancellation]); }
     finally { clearTimeout(timer); if (setup === job) setup = undefined; }

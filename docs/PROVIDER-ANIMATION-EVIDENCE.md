@@ -59,6 +59,13 @@ OpenAI 的[插件打包说明](https://developers.openai.com/plugins/build/plugi
 
 [官方事件字段](https://learn.chatgpt.com/docs/hooks)中的 `SessionStart.source` 表示会话启动方式。实测内置主会话可以在未观察到提交的情况下开始请求。主会话首次出现的轮次可由根模型采样开始事件建立，按请求和尝试次数匹配返回。仅在同轮 `Stop` 含非空回复时提醒新回复。审批请求不能证明弹窗仍在等待，[SessionEnd](https://learn.chatgpt.com/docs/hooks#sessionend) 也不能证明任务成功。
 
+**ChatGPT.app 26.1215.22330 桌面主会话实测**
+
+- `PermissionRequest` 映射为「已请求确认」。本次工具返回后清除，随后继续采样。未观察到需要手动拒绝的弹窗。
+- 运行中归档依次收到请求取消、`Interrupt` 和 `SessionEnd`。只有匹配当前轮次的中断事件才显示「本轮已中断」。
+- 恢复已有对话后，使用不可用的模型发起请求，`PostModelRequest` 返回 `failed`。连接页显示「模型请求失败」，不产生整轮错误未读。创建对话时被拦截且未发出的请求不作推断。
+- 同一进程收到 `SessionStart(resume)` 后，原会话重新上线并显示新轮次的工作状态与结果。再次归档时保留新结果。若缺少恢复事件，接收端核对进程链后仍可能无法发布新状态，不能用上次会话的结果作为恢复证据。
+
 实测额外的内置会话以 `fork` 启动，未提供非空 `transcript_path`，随后仍能提交、采样和中断。收到这种启动事件后，同一宿主本次运行内忽略该分支的计数和后续状态。带记录路径的分支仍单独计数，不按时长合并。若漏收启动事件，或真实用户分支也缺少记录路径，现有信号无法可靠区分。观察程序按字节跳过提示、回复和路径正文，只判断回复及路径是否为非空字符串，不打开记录文件。
 
 “ChatGPT 内置”指应用包中的签名程序。同一程序也能从命令行启动，签名只核实程序身份。与独立 CLI 共用配置目录时，各自仍需匹配连接预览中选定的宿主。[CODEX_HOME](https://learn.chatgpt.com/docs/config-file/environment-variables) 可指定 CLI 和 app-server 的配置目录，不能据此认定桌面应用数据已隔离。桌面会话与共存验收见 [#45](https://github.com/Gogo-Bytes/agent-pet/issues/45)。

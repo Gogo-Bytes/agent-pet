@@ -76,6 +76,18 @@ export function createCodexObservations(options: {
      * This is an unknown baseline, never a synthetic SessionStart or task success.
      */
     admitVerifiedSession,
+    resumeDesktopSession(runId: string, fact: CodexHookFact): boolean {
+      const run = runs.get(runId);
+      const session = run?.sessions.get(fact.providerSessionId);
+      if (closed || run?.retired || !session?.ended || fact.childId) return false;
+      if (fact.kind !== 'session-started' || fact.source !== 'resume') return false;
+      // Detach the previous turn, keeping its ID in the history so late
+      // requests cannot replace the resumed session's next turn.
+      session.ended = false; session.connected = true; session.interrupted = false;
+      delete session.turn; delete session.attempt; delete session.outcome;
+      emit(runId, session);
+      return true;
+    },
     accept({ runId, fact }: { runId: string; fact: CodexHookFact }): void {
       if (closed || fact.childId) return;
       let run = runs.get(runId);

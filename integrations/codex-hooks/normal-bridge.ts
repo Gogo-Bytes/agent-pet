@@ -20,6 +20,7 @@ export async function startCodexNormalBridge(options: {
   // Ingress owns host admission and replay checks. Keep session state only for its live runs.
   const live = new Map<string, ReturnType<typeof createCodexObservations>>();
   const presence = await startCodexNativePresence({ ...options, token, desktopTaskHooks: options.events === requestHookEvents,
+    resumeDesktopSession: (runId, fact) => live.get(runId)?.resumeDesktopSession(runId, fact) ?? false,
     onFact: ({ runId, fact, bundled }) => {
       let observations = live.get(runId);
       if (!observations) {

@@ -20,7 +20,7 @@ function passEvidence(stdout) {
   if (evidenceLines.length !== 1) return undefined;
   try {
     const evidence = JSON.parse(evidenceLines[0].slice(PASS_EVIDENCE_PREFIX.length));
-    if (!evidence || evidence.evidence !== 'B4.3 electron main worker smoke' || evidence.electron !== '36.9.5' ||
+    if (!evidence || evidence.evidence !== 'B4.3 electron main worker smoke' || evidence.electron !== '43.10.1' ||
       typeof evidence.node !== 'string' || evidence.node.length === 0 || evidence.napi !== '8' ||
       evidence.arch !== 'arm64' || evidence.lifecycle !== requiredLifecycle ||
       typeof evidence.addonValidation !== 'string' || !evidence.addonValidation.startsWith('loaded by Darwin Worker backend;') ||

@@ -2,8 +2,15 @@ packages:
   - apps/*
   - packages/*
 
+overrides:
+  # The builder and node-gyp still request tar 7, which lacks the extraction fixes.
+  'tar@7': 8.0.5
+  'app-builder-lib>semver': 7.8.6
+  # These two consumers use the named API. Older call sites still need minimatch 3/5.
+  'app-builder-lib>minimatch': 11.0.18
+  '@electron/universal>minimatch': 11.0.18
+
 allowBuilds:
-  electron: true
   electron-winstaller: false
   esbuild: true
 

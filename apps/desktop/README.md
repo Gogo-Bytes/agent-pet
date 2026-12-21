@@ -1,6 +1,8 @@
 # Desktop development
 
-Run from the repository root with existing dependencies:
+Use Node.js 22.12 or newer. The development command runs Electron's installer
+before electron-vite starts. It downloads the binary on first use and reuses
+the installed version on subsequent launches. Run from the repository root:
 
 ```sh
 pnpm --filter @agent-pet/desktop dev
@@ -81,8 +83,8 @@ AGENT_PET_BUILD_DIR=/tmp/agent-pet-build-unique pnpm package:mac
 On macOS this produces two local bundles: `mac-arm64/Agent Pet.app` for Apple Silicon
 and `mac/Agent Pet.app` for Intel. The script refuses a nonempty output directory
 and checks the native architecture of the main executable, Electron framework and
-process probe in both bundles. macOS 11.0 is the deployment target, not a verified
-minimum for every feature. Packaging does not install, publish, use a Developer ID
+process probe in both bundles. The packager uses the installed Electron version.
+Electron 43 requires macOS 12.0 or newer. Packaging does not install, publish, use a Developer ID
 certificate or request notarization.
 
 ### Manual replacement and removal

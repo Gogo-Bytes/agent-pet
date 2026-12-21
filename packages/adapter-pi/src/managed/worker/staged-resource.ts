@@ -5,7 +5,7 @@ import { isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 export const STAGED_RESOURCE_SCHEMA = 1;
 export const STAGED_NATIVE_VERSION = 1;
 export const STAGED_NAPI_VERSION = 8;
-export const STAGED_ELECTRON_VERSION = '36.9.5';
+export const STAGED_ELECTRON_VERSION = '43.10.1';
 
 export type StagedResourceEntry = { path: string; sha256: string };
 export type StagedResourceManifest = {

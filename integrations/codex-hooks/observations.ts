@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { CompanionFacts, ObservationCapabilities, SessionObservation } from '../../packages/domain/src/index.js';
 import type { CodexHookFact } from './normalize.js';
 export const CODEX_FEEDBACK_MS = 2000;
+const MAX_TURNS = 256;
 type Session = {
   id: string; revision: number; connected: boolean; ended: boolean; saturated: boolean;
   approval?: boolean; turn?: string; replyTurn?: string; work?: string; compactedTurn?: string; interrupted: boolean; turns: Set<string>; tools: Set<string>;
@@ -80,12 +81,16 @@ export function createCodexObservations(options: {
       const run = runs.get(runId);
       const session = run?.sessions.get(fact.providerSessionId);
       if (closed || run?.retired || !session?.ended || fact.childId) return false;
-      if (fact.kind !== 'session-started' || fact.source !== 'resume') return false;
-      // Detach the previous turn, keeping its ID in the history so late
-      // requests cannot replace the resumed session's next turn.
+      // SessionStart can be missing after unarchiving. Only a first sampling
+      // attempt in an unseen turn can substitute for an explicit resume.
+      const explicit = fact.kind === 'session-started' && fact.source === 'resume';
+      if (!explicit && (fact.kind !== 'model-request' || fact.phase !== 'started' || fact.attempt !== 1 ||
+          session.saturated || session.turns.size >= MAX_TURNS || session.turns.has(fact.turnId))) return false;
       session.ended = false; session.connected = true; session.interrupted = false;
       delete session.turn; delete session.attempt; delete session.outcome;
-      emit(runId, session);
+      // Keep the original identity, unread reply and turn history. For a
+      // new request, accept() immediately publishes working without an idle flash.
+      if (explicit) emit(runId, session);
       return true;
     },
     accept({ runId, fact }: { runId: string; fact: CodexHookFact }): void {
@@ -105,7 +110,7 @@ export function createCodexObservations(options: {
       const sampling = fact.kind === 'model-request' && fact.phase === 'started' && !session.turns.has(fact.turnId);
       if (fact.kind === 'turn-submitted' || fact.kind === 'compact-requested' || sampling) {
         if (session.turns.has(fact.turnId)) return;
-        if (session.turns.size >= 256) { session.saturated = true; endActivity(session); emit(runId, session); return; }
+        if (session.turns.size >= MAX_TURNS) { session.saturated = true; endActivity(session); emit(runId, session); return; }
         session.requests.clear(); delete session.approval; delete session.activeRequest; delete session.attempt; delete session.outcome;
         clear(session); session.turns.add(fact.turnId); session.turn = fact.turnId;
         if (!session.replyTurn) session.work = randomUUID();

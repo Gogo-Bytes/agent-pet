@@ -146,7 +146,10 @@ and host lifetimes are distinct.
 
 The signed desktop host can reuse a conversation ID after archival. Within
 the same verified host run, a fresh `SessionStart` with source `resume` reopens
-that conversation. Without this signal the receiver can miss a resumed turn.
+that conversation. If this signal is missing, a root sampling `PreModelRequest`
+can reopen it directly into working on attempt 1 of a previously unseen turn.
+The fallback requires room in the session's turn history. Submissions, retries,
+late results and known turns cannot reopen an ended session.
 A successful hook receipt alone does not prove that signature verification
 and the final host check succeeded.
 

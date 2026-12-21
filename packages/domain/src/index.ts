@@ -187,8 +187,13 @@ export function acknowledgeBubble(
     (candidate) => candidate.sessionId !== sessionId || !candidate.unread,
   );
   const sessions = { ...state.sessions };
-  if (bubble?.unread && session && standardBehavior(session) !== 'waiting_input' &&
-      !(session.status === 'replied' && session.connected !== false)) delete sessions[sessionId];
+  if (bubble?.unread && session && standardBehavior(session) !== 'waiting_input') {
+    if (session.connected === false) delete sessions[sessionId];
+    else if (session.status === 'completed' || session.status === 'error') {
+      // Acknowledging a result ends its presentation, not the live session.
+      sessions[sessionId] = { ...session, status: 'idle', behaviorOrder: 0 };
+    }
+  }
   const meta = {
     ...sessionMeta,
     [sessionId]: {

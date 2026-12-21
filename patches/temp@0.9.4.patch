@@ -1,0 +1,64 @@
+diff --git a/lib/temp.js b/lib/temp.js
+--- a/lib/temp.js
++++ b/lib/temp.js
+@@ -5,4 +5,3 @@
+ let os         = require('os');
+-let rimraf     = require('rimraf');
+ let mkdirp     = require('mkdirp');
+ let osTmpdir   = require('os').tmpdir();
+@@ -10,3 +9,3 @@
+-const rimrafSync = rimraf.sync;
+-
++const removalOptions = { recursive: true, force: true, maxRetries: 6 };
++
+ //== helpers
+@@ -124,5 +123,5 @@
+   var toDelete;
+   while ((toDelete = filesToDelete.shift()) !== undefined) {
+-    rimrafSync(toDelete, { maxBusyTries: 6 });
++    fs.rmSync(toDelete, removalOptions);
+     count++;
+   }
+@@ -146,5 +145,5 @@
+   }
+   var toDelete;
+-  var rimrafCallback = function(err) {
++  var onRemove = function(err) {
+     if (!left) {
+       // Prevent processing if aborted
+@@ -166,5 +165,5 @@
+   };
+   while ((toDelete = filesToDelete.shift()) !== undefined) {
+-    rimraf(toDelete, { maxBusyTries: 6 }, rimrafCallback);
++    fs.rm(toDelete, removalOptions, onRemove);
+   }
+   return promise;
+@@ -178,5 +177,5 @@
+   var toDelete;
+   while ((toDelete = dirsToDelete.shift()) !== undefined) {
+-    rimrafSync(toDelete, { maxBusyTries: 6 });
++    fs.rmSync(toDelete, removalOptions);
+     count++;
+   }
+@@ -200,5 +199,5 @@
+   }
+   var toDelete;
+-  var rimrafCallback = function (err) {
++  var onRemove = function (err) {
+     if (!left) {
+       // Prevent processing if aborted
+@@ -206,6 +205,5 @@
+     }
+     if (err) {
+-      // rimraf handles most "normal" errors; pass the error to the
+-      // callback and abort processing
++      // Pass the error to the callback and abort processing.
+       callback(err, count);
+       left = 0;
+@@ -220,5 +218,5 @@
+   };
+   while ((toDelete = dirsToDelete.shift()) !== undefined) {
+-    rimraf(toDelete, { maxBusyTries: 6 }, rimrafCallback);
++    fs.rm(toDelete, removalOptions, onRemove);
+   }
+   return promise;

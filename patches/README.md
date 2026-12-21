@@ -1,5 +1,21 @@
 # Dependency patches
 
+## `temp@0.9.4`
+
+`electron-winstaller` uses `temp` to track installer work directories.
+The patch replaces its four cleanup calls with Node's `fs.rm` and `fs.rmSync`.
+They receive literal paths, tolerate missing entries and retry busy paths up
+to six times. The existing callbacks, counts and exit cleanup stay in place.
+The matching pnpm override removes the unused `rimraf@2` dependency.
+Remove the patch and that override together when the installer drops this
+dependency or upstream adopts literal-path cleanup.
+
+The other route to [the glob advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)
+is ASAR packaging. The workspace pins ASAR 4 and Universal 3 together because
+Universal 2 expects a default export from ASAR. Recheck both overrides when
+upgrading electron-builder. Confirm the resolved glob version is at least
+14.0.6 and compare both macOS bundles with the previous build.
+
 ## `@react-three/fiber@9.7.0`
 
 `@react-three__fiber@9.7.0.patch` changes the web Canvas initialization call from

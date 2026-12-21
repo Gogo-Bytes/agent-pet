@@ -48,7 +48,7 @@ The product's versioned vocabulary of Pet actions available to artists. Inclusio
 
 ### Animation mapping
 
-An asset's optional association between a trigger and an exact GLB clip name (`string | null`). No association means the asset does not implement that trigger; it does not make the Pet invalid. The confirmed [in/loop/out design](docs/PET-ANIMATION-TRANSITIONS.md) is a future bounded extension, not a currently supported mapping format.
+An optional mapping from a trigger to a GLB clip name (`string | null`). Schema 3 also supports [in/loop/out stages](apps/desktop/src/renderer/shared/ANIMATION-TRANSITIONS.md) for `idle`, `working`, and `dragging`. A missing mapping leaves the Pet valid and allows fallback.
 
 ### Open Session
 The user-visible action of bringing the originating Agent window or session to the foreground. It is Adapter-specific and may report unsupported or not-found rather than guaranteeing success.

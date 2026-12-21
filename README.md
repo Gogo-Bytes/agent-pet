@@ -19,7 +19,7 @@
 
 **尚未实测的入口：** Claude 用户级插件的真实事件送达、Claude Desktop 本地 Code 会话，以及 Codex 桌面内置程序的事件送达。Codex 的 hook 需用户在宿主中审阅并信任；尚未实测 CLI 和 Desktop 首次配置时是否主动显示审阅入口。
 
-**重启与下一轮：** Agent Pet 重启后，pi 配置需要显式恢复观察；重新连接时上报当前状态，不补播离线期间的完成事件。Claude 和 Codex 的未暂停配置自动恢复观察，下一轮只依据新收到的匹配事件。三者都不能从桌宠保证跳回原终端会话。动画还取决于绑定宠物包的映射；具体信号见[触发能力对照](docs/PET-TRIGGER-AUDIT.md)。
+**重启与下一轮：** Agent Pet 重启后，pi 配置需要显式恢复观察；重新连接时上报当前状态，不补播离线期间的完成事件。Claude 和 Codex 的未暂停配置自动恢复观察，下一轮只依据新收到的匹配事件。三者都不能从桌宠保证跳回原终端会话。动画还取决于绑定宠物包的映射；具体信号见[触发能力对照](packages/pet-runtime/TRIGGER-MAPPING.md)。
 
 ## 项目入口
 
@@ -27,7 +27,7 @@
 - [文档导航](docs/README.md)
 - [当前优先级与任务入口](docs/MVP-EXECUTION-PLAN.md)
 - [产品需求](PRODUCT-REQUIREMENTS.md) · [领域术语](CONTEXT.md)
-- [宠物作者指南](docs/PET-ARTIST-GUIDE.md)
+- [宠物作者指南](packages/pet-runtime/ARTIST-GUIDE.md)
 - [工程规则](AGENTS.md) · [GitHub 工作流](.agents/skills/github-workflow/SKILL.md)
 
 本地构建和自动化测试不等于原生交互、跨机器或正式发布验收。真实配置读写、模型请求、推送及线上仓库操作分别确认授权；生产签名、公证和完整隔离验收仍不作为已通过能力宣传。

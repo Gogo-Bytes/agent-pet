@@ -26,9 +26,9 @@ managed auth/ack or cryptographic server authentication.
 - Name updates do not revive acknowledged results; fallback may use cwd basename, not
   a first prompt. `session_shutdown` cleans runtime, never invents task completion.
 - Business retry remains unknown:0.85.1 SDK retry is not forwarded to ExtensionAPI.
-  Socket retry and compaction willRetry are not replacements; [fixed-source explanation](../../docs/PROVIDER-ANIMATION-EVIDENCE.md).
+  Socket retry and compaction willRetry are not replacements; [fixed-source explanation](../PROVIDER-CAPABILITIES.md).
 
-[Trigger capabilities](../../docs/PET-TRIGGER-AUDIT.md) describe which facts can reach
+[Trigger capabilities](../../packages/pet-runtime/TRIGGER-MAPPING.md) describe which facts can reach
 animations. Fixed-version [extension types](https://github.com/earendil-works/pi/blob/d981de1229ef899957bbe968bc8dcda02a21f477/packages/coding-agent/src/core/extensions/types.ts)
 and [AgentSession](https://github.com/earendil-works/pi/blob/d981de1229ef899957bbe968bc8dcda02a21f477/packages/coding-agent/src/core/agent-session.ts)
 are the upstream contract, not the RPC event schema. Only ctx.mode==='tui' enables observation;
@@ -68,8 +68,8 @@ copies to force loading. Extensions have full host permissions, not a sandbox.
 Only the user opens/reloads pi at a safe time; TUI rejects reload during streaming/compaction.
 Deployment proves neither loading nor online/business activity. Updates/backups and
 selective withdrawal require exact ownership and separate consent; deleting the file does
-not unload a running extension. See [security](../../docs/SECURITY-BOUNDARIES.md) and
-[restart identity](../../docs/ARCHITECTURE-DESIGN.md#durable-connection-identity-and-restart).
+not unload a running extension. See [security](../../SECURITY-BOUNDARIES.md) and
+[restart identity](../../ARCHITECTURE.md#durable-connection-identity-and-restart).
 
 ## Reconnection and ownership
 

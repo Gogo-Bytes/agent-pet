@@ -7,7 +7,7 @@
 | pi 0.85.1 | AgentSession 有 retry start/end，但 ExtensionAPI 不转发 | retrying 保持 unknown，不伪注册 pi.on，不用 socket 重连替代业务重试 |
 | Claude npm 2.1.301 | normalize 接受 StopFailure.error=max_output_tokens；官方滚动网页列举该类别 | 缺同版本分类条件及与上下文容量/限流的可靠区分，matching-prompt turn-failed 仍是通用 error/错误未读 |
 | Claude retrying | Hook 表没有已证实可配对的通用业务重试生命周期 | PermissionDenied.retry 是控制输出，不是已执行事实 |
-| Codex 0.163.0 | 当前没有可接的版本化业务重试来源 | 保持未知；独立错误另见[错误事实边界](CODEX-ERROR-FEEDBACK-LIMIT.md) |
+| Codex 0.163.0 | 当前没有可接的版本化业务重试来源 | 保持未知；独立错误另见[错误事实边界](codex-hooks/ERROR-FEEDBACK-LIMIT.md) |
 
 ## pi：SDK 事件不等于扩展事件
 
@@ -41,7 +41,7 @@ Google 的[迁移公告](https://developers.googleblog.com/en/an-important-updat
 
 ## 候选宿主：Codex 桌面端
 
-OpenAI 的[插件打包说明](https://developers.openai.com/plugins/build/plugins)明确支持手动安装的桌面插件携带生命周期 hooks；安装或启用不等于信任，用户须单独审阅当前 hook 定义。含 hooks 的插件不能进入公共插件目录。这是桌面端自身的入口，不是 [standalone CLI 0.163.0 接入](../integrations/codex-hooks/README.md)的兼容声明。
+OpenAI 的[插件打包说明](https://developers.openai.com/plugins/build/plugins)明确支持手动安装的桌面插件携带生命周期 hooks；安装或启用不等于信任，用户须单独审阅当前 hook 定义。含 hooks 的插件不能进入公共插件目录。这是桌面端自身的入口，不是 [standalone CLI 0.163.0 接入](codex-hooks/README.md)的兼容声明。
 
 按[官方事件字段](https://learn.chatgpt.com/docs/hooks)，可先评估只订阅 `SessionStart` / `SessionEnd`：前者的 `source` 可为恢复、清空或压缩，不能一律算新任务；后者不是成功或退出桌面程序的证明。`session_id` 在子代理事件中可复用父会话 ID。文档列出的公共字段不足以验证本机桌面宿主进程及其所属配置。`UserPromptSubmit.prompt` 和 `Stop.last_assistant_message` 可含正文，不纳入此候选范围，也不打开 `transcript_path`。
 
@@ -57,7 +57,7 @@ OpenAI 的[插件打包说明](https://developers.openai.com/plugins/build/plugi
 
 ## 本地映射约束
 
-- [Claude normalize](../integrations/claude-hooks/normalize.ts) 精确保留白名单类别，未知值归 unknown、正文丢弃；[observations](../integrations/claude-hooks/observations.ts) 拒绝 child/旧会话/无关联 prompt，匹配 turn-failed 清近期反馈、保留通用错误未读。
-- [pi 扩展](../integrations/pi-extension/index.ts) 只监听被动原生事件，retryDelay 仅 socket 恢复，agent_start 复用未 settled workId 不意味着重试。agent_settled 仍需 idle/本轮身份/终态守卫。
+- [Claude normalize](claude-hooks/normalize.ts) 精确保留白名单类别，未知值归 unknown、正文丢弃；[observations](claude-hooks/observations.ts) 拒绝 child/旧会话/无关联 prompt，匹配 turn-failed 清近期反馈、保留通用错误未读。
+- [pi 扩展](pi-extension/index.ts) 只监听被动原生事件，retryDelay 仅 socket 恢复，agent_start 复用未 settled workId 不意味着重试。agent_settled 仍需 idle/本轮身份/终态守卫。
 - [共享投影](../packages/pet-runtime/src/presentation.ts) 仅消费 supported 的细活动/occurrence。缺信号不能从动画 clip、计时器、正文或进程存在反推。
 - 若新增可靠细类，先覆盖 normalize→mapper→Application/投影及重复、旧 prompt、child、retire、新 work、通用错误和缺 clip fallback；保留错误未读，不制造成功。自动化合成字段证明映射行为，不证明原生产生语义。

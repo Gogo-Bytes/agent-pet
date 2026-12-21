@@ -1,6 +1,6 @@
 # 本机观察与数据保护边界
 
-本文维护当前约束及休眠 managed 核心的安全不变量，不是历史验收报告或生产启用许可。排期见 [MVP](MVP-EXECUTION-PLAN.md)，进程/IPC 分层见[架构](ARCHITECTURE-DESIGN.md)，具体 Provider 配置见各[模块说明](README.md#agent-接入)。
+本文维护当前约束及休眠 managed 核心的安全不变量，不是历史验收报告或生产启用许可。排期见 [MVP](docs/MVP-EXECUTION-PLAN.md)，进程/IPC 分层见[架构](ARCHITECTURE.md)，具体 Provider 配置见各[模块说明](docs/README.md#agent-接入)。
 
 ## 适用范围与权限
 
@@ -23,7 +23,7 @@
 
 ## 休眠 managed 核心
 
-公开 [`managed/index.ts`](../packages/adapter-pi/src/managed/index.ts) 的服务/客户端工厂与 production policy 在参数检查、文件或 socket 活动**之前**拒绝 `acl-unverified`。无启用开关、Main 接线或 legacy fallback；内部 native/Worker 实现不代表生产可用。测试 policy 只能用于自有 fixture，既有 guard、竞争、失败关闭与数据保留测试不得删除。
+公开 [`managed/index.ts`](packages/adapter-pi/src/managed/index.ts) 的服务/客户端工厂与 production policy 在参数检查、文件或 socket 活动**之前**拒绝 `acl-unverified`。无启用开关、Main 接线或 legacy fallback；内部 native/Worker 实现不代表生产可用。测试 policy 只能用于自有 fixture，既有 guard、竞争、失败关闭与数据保留测试不得删除。
 
 ### 准入、身份与协议
 
@@ -31,7 +31,7 @@
 - 目标 token 为32随机字节的规范小写 hex，定长解码后恒时比较。首帧 auth 与 auth_ok 绑定协议版本、授权集、目标、epoch、generation；ack 前不发 Session，普通 Session 帧无 token。认证+Session 同包抢跑、额外字段、重复认证和旧世代拒绝。
 - 客户端每次尝试重新读取经策略接受的 discovery/authority/credential，在发送 token 前验证端点；凭据引用不能成为任意文件路径。端点从受限 runtime root/实例派生，UTF-8 最多100字节，不截断、不删碰撞目录。发现仅在 listener 与权限校验成功后发布。
 - managed Session 带授权集/目标命名空间；每连接一个 Session，首次 hello 仅当前 working/idle，严格递增 wire seq，不回放离线结果。Application revision 在模块生命周期内单调，重连/Core 重开不重置；它不是持久因果序号。
-- 注册表最多128目标（包含 revoked tombstone），不驱逐撤销证据；队列、连接、认证 deadline、frame/byte/速率/背压均有硬限。常量以 [`auth-store.ts`](../packages/adapter-pi/src/managed/auth-store.ts)、[`frames.ts`](../packages/adapter-pi/src/managed/frames.ts)、[`protocol.ts`](../packages/adapter-pi/src/managed/protocol.ts) 为准，不以业务静默判离线。
+- 注册表最多128目标（包含 revoked tombstone），不驱逐撤销证据；队列、连接、认证 deadline、frame/byte/速率/背压均有硬限。常量以 [`auth-store.ts`](packages/adapter-pi/src/managed/auth-store.ts)、[`frames.ts`](packages/adapter-pi/src/managed/frames.ts)、[`protocol.ts`](packages/adapter-pi/src/managed/protocol.ts) 为准，不以业务静默判离线。
 - prepare：持久凭证→pending；enable：凭证/上下文复核→持久 enabled→准入；revoke：同步 deny/关闭全部目标 peers/失效排队事件→持久 revoked/epoch→选择性清理；rotate：deny/关闭→pending/新 epoch→新凭证→enabled→准入→清理旧凭证。清理失败不能重新准入。
 
 ### Owner、lease 与事务
@@ -59,7 +59,7 @@
 - 仅接受本地、尊重 ownership 的 APFS 和代码白名单 mount/ACL bits；私有可写对象拒绝 readonly/snapshot，祖先可按策略接受，各段保留自己的 fsid。未知、ignore-ownership、nonlocal、union 等拒绝。`/private/tmp` sticky 不是 managed 生产祖先豁免。
 - 同步原生 I/O 不放 Electron Main；Worker 有界请求、capability ownership、迟到结果 fencing、死亡和 stop/drain 必须保留。Promise 包装和测试 timeout 不能取消任意挂起内核调用。没有同 UID 原子 compare-and-read/ACL-and-mutate 承诺。
 
-实现入口：[`service.ts`](../packages/adapter-pi/src/managed/service.ts)、[`darwin-files-port.ts`](../packages/adapter-pi/src/managed/darwin-files-port.ts)、[`darwin-policy.ts`](../packages/adapter-pi/src/managed/darwin-policy.ts)、[`native addon`](../packages/adapter-pi/native/managed-darwin/managed-darwin.c)、[`worker`](../packages/adapter-pi/src/managed/worker)。ACL 公共 API 依据固定 Apple Libc [`acl_file.c`](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_file.c)、[`filesec.c`](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/gen/filesec.c)、[`statx_np.c`](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/sys/statx_np.c)；公开源码不是所有安装二进制/文件系统的认证。
+实现入口：[`service.ts`](packages/adapter-pi/src/managed/service.ts)、[`darwin-files-port.ts`](packages/adapter-pi/src/managed/darwin-files-port.ts)、[`darwin-policy.ts`](packages/adapter-pi/src/managed/darwin-policy.ts)、[`native addon`](packages/adapter-pi/native/managed-darwin/managed-darwin.c)、[`worker`](packages/adapter-pi/src/managed/worker)。ACL 公共 API 依据固定 Apple Libc [`acl_file.c`](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_file.c)、[`filesec.c`](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/gen/filesec.c)、[`statx_np.c`](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/sys/statx_np.c)；公开源码不是所有安装二进制/文件系统的认证。
 
 ## D6 与生产发布：延期，未通过
 
@@ -73,4 +73,4 @@
 - D6 lease-death fixture **故意保留 owner barrier**；包括全量测试在内的每次 harness 调用都可能留下该新目录。清理先等 native handles/child/socket settle，再检查精确身份和完整有界 allowlist；未知/失败/不确定一律保留。不得删除历史 fixture、扫描清理遗留目录、修改现有祖先 ACL 或自动重试恢复。
 - 本地 `.app` 不等于正式分发。签名/公证需要获准的 Developer ID、适当 Hardened Runtime/entitlements、timestamp、notarization/staple 和最终下载包的 Gatekeeper/升级/卸载验证；不要求用户关闭系统保护。ASAR 不是加密，不让外部 Node 假设可以直接读取 ASAR，不在运行时修改签名 bundle。
 
-D6 可检索入口：[`harness.ts`](../packages/adapter-pi/src/managed/d6/harness.ts)、[`evidence.ts`](../packages/adapter-pi/src/managed/d6/evidence.ts)；开发命令见[adapter README](../packages/adapter-pi/README.md)。签名规范见 [Electron](https://www.electronjs.org/docs/latest/tutorial/code-signing) 与 [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。
+D6 可检索入口：[`harness.ts`](packages/adapter-pi/src/managed/d6/harness.ts)、[`evidence.ts`](packages/adapter-pi/src/managed/d6/evidence.ts)；开发命令见[adapter README](packages/adapter-pi/README.md)。签名规范见 [Electron](https://www.electronjs.org/docs/latest/tutorial/code-signing) 与 [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。

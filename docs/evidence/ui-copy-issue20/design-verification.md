@@ -4,7 +4,7 @@
 
 ## 改动与静态检查
 
-- 研究：网络检索并读取 Apple、NN/g、DWP、GOV.UK 六篇一手来源，收录于 `docs/UI-CONTENT-DESIGN.md`；修改前批判见 `design-critique.md`。
+- 研究：网络检索并读取 Apple、NN/g、DWP、GOV.UK 六篇一手来源，收录于 [界面内容设计规范](../../../apps/desktop/src/renderer/management/UI-CONTENT-DESIGN.md)；修改前批判见 `design-critique.md`。
 - 连接空状态删除按钮复述，加载中仍显示状态。
 - Claude 日常能力说明改用原生 details；启用确认仍直接显示能力与限制。有具体 notice 时不再显示泛化正文。
 - Codex 在线删除对状态标题的屏幕阅读器重复；有具体 notice 时不再叠加“请查看提示”。

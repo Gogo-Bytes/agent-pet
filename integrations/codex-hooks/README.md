@@ -49,7 +49,7 @@ retained; rescan does not authorize cleanup or adoption of those residues.
 original hooks, program and private materials; paused state persists. Exit stops observation,
 not Agent. Removal preserves runtime material that already-loaded hooks may still use.
 Main owns one-use plans/generations; Renderer gets no execution API or private activation.
-Common preservation and authorization rules: [security boundaries](../../docs/SECURITY-BOUNDARIES.md).
+Common preservation and authorization rules: [security boundaries](../../SECURITY-BOUNDARIES.md).
 
 ## Startup and host identity
 
@@ -114,7 +114,7 @@ The following are adapter facts, not automatic pet actions. The desktop and home
   sustained working/waiting/compacting or completed-unread. Tool return is not task success.
 - No reliable general command/model error, read/search, thinking/responding or retry fact
   is synthesized. Missing result/timeout is not an error signal. See [versioned error
-  boundary](../../docs/CODEX-ERROR-FEEDBACK-LIMIT.md) and [fine capability limits](../../docs/PROVIDER-ANIMATION-EVIDENCE.md).
+  boundary](ERROR-FEEDBACK-LIMIT.md) and [fine capability limits](../PROVIDER-CAPABILITIES.md).
 - Missing animations follow the shared optional catalog; a fact does not prove a clip exists.
 
 Transport reuses the authenticated hook runtime with a separate provider codec/route and

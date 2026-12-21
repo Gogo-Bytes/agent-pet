@@ -25,7 +25,7 @@
 
 ### 阻塞 / 冻结项
 
-- [#16 Provider 细类来源阻塞：业务重试与输出限制](https://github.com/Gogo-Bytes/agent-pet/issues/16)。出现新的可靠契约或获准改变接入范围时再恢复，不阻塞上述任务。依据见[版本化来源与能力限制](PROVIDER-ANIMATION-EVIDENCE.md)；没有可靠事实就保持未知，不更换 SDK/RPC 宿主或解析正文补信号。
+- [#16 Provider 细类来源阻塞：业务重试与输出限制](https://github.com/Gogo-Bytes/agent-pet/issues/16)。出现新的可靠契约或获准改变接入范围时再恢复，不阻塞上述任务。依据见[版本化来源与能力限制](../integrations/PROVIDER-CAPABILITIES.md)；没有可靠事实就保持未知，不更换 SDK/RPC 宿主或解析正文补信号。
 
 已完成范围入口：[#15 Provider 增量验收](https://github.com/Gogo-Bytes/agent-pet/issues/15)、[#19 Codex 预览与目标变化处理](https://github.com/Gogo-Bytes/agent-pet/issues/19)（PR #21）；[#20 界面文案与交互清理](https://github.com/Gogo-Bytes/agent-pet/issues/20)（PR #23、#37、#38）；[#31 桌宠标准行为定义](https://github.com/Gogo-Bytes/agent-pet/issues/31)、[#33 pi 双会话动画去重](https://github.com/Gogo-Bytes/agent-pet/issues/33)（PR #34）；[#35 CLI 版本校验与连接准入](https://github.com/Gogo-Bytes/agent-pet/issues/35)（PR #36）；[#17 持续状态动画 in / loop / out](https://github.com/Gogo-Bytes/agent-pet/issues/17)（已通过用户真机桌面效果验收并关闭）；[#22 原生验收工具窗口定位](https://github.com/Gogo-Bytes/agent-pet/issues/22)（已确认非产品缺陷并关闭）。历史未测边界保留在对应 Issue，不将关闭或合入扩大为全部场景通过或已发布。
 
@@ -35,7 +35,7 @@
 
 原列其余后续工作均已迁入上方 [#25](https://github.com/Gogo-Bytes/agent-pet/issues/25)–[#30](https://github.com/Gogo-Bytes/agent-pet/issues/30)。当前仅保留尚未单独立项的生产安全延期项：
 
-- **生产安全与完整 D6**：跨用户 / socket ACL / peer 身份、原生 syscall 故障、持久性、依赖安全审计及需授权升级；要求见[安全边界](SECURITY-BOUNDARIES.md)。自动 repair/reset/revoke-all 仍未批准、未实现，正式发布前随 [#30](https://github.com/Gogo-Bytes/agent-pet/issues/30) 核对门槛。
+- **生产安全与完整 D6**：跨用户 / socket ACL / peer 身份、原生 syscall 故障、持久性、依赖安全审计及需授权升级；要求见[安全边界](../SECURITY-BOUNDARIES.md)。自动 repair/reset/revoke-all 仍未批准、未实现，正式发布前随 [#30](https://github.com/Gogo-Bytes/agent-pet/issues/30) 核对门槛。
 
 ## 不变的执行与权限边界
 

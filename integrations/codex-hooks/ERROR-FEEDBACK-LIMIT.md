@@ -19,7 +19,7 @@ MCP 等其他工具结果存在不同结构，不从任意 tool_response 中猜 
 
 ## 回归约束
 
-[`error-boundary.test.ts`](../integrations/codex-hooks/error-boundary.test.ts) 穿过 normalize → 私有 observations → Application → 宠物投影，保护以下语义：
+[事件解析](normalize.ts)和[会话观察](observations.ts)会影响应用状态与桌宠展示。以下约束适用于这条链路。
 
 - 空输出、普通错误文字、伪造退出码头部和非契约 JSON 都不会变成成功、出错或取消；正文与原生 ID 不进入共享状态。
 - PreToolUse 后缺少结果，等待和 Stop 都不会制造成功/失败；连接保持。

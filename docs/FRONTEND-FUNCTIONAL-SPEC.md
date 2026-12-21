@@ -404,7 +404,7 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 
 多会话气泡独立，但一只连接宠物同一时刻只有一个选中的视觉状态。快速事件可能相互覆盖，不承诺排队播完。拖动优先于本地悬停/选择反馈，结束后恢复最新业务状态。连接动作不是每次页面打开都重播。
 
-`in / loop / out` 持续状态分阶段播放是已确认但尚未实施的后续设计，不能写成当前原型必须依赖的运行能力。
+原型基线之后，`7c47b9c` 加入了分阶段播放。版本 3 的宠物包可为 `idle`、`working` 和 `dragging` 配置 `in / loop / out`。界面按实际映射展示，旧包仍可使用单片段。
 
 ## 12. 空态、错误和忙碌状态的设计要求
 
@@ -515,7 +515,7 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 | 内容 | 核对来源 |
 | --- | --- |
 | 产品定位、只观察、多宠物与生命周期 | [产品需求](../PRODUCT-REQUIREMENTS.md)、[MVP 范围](MVP-EXECUTION-PLAN.md) |
-| 文案取舍与信息层级 | [界面内容设计规范](UI-CONTENT-DESIGN.md) |
+| 文案取舍与信息层级 | [界面内容设计规范](../apps/desktop/src/renderer/management/UI-CONTENT-DESIGN.md) |
 | 正式入口、导航、资产选择、恢复默认 | [ManagementApp.tsx](../apps/desktop/src/renderer/management/ManagementApp.tsx) |
 | 首页可见条件、状态、聚焦 | [home-projection.ts](../apps/desktop/src/renderer/management/home-projection.ts)、[CompanionScene.tsx](../apps/desktop/src/renderer/management/CompanionScene.tsx) |
 | 宠物、收藏、绑定、试播、导入 | [PetsView.tsx](../apps/desktop/src/renderer/management/PetsView.tsx)、[PetImportControl.tsx](../apps/desktop/src/renderer/management/PetImportControl.tsx) |
@@ -524,8 +524,8 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 | 设置选项、默认值、范围 | [SettingsView.tsx](../apps/desktop/src/renderer/management/SettingsView.tsx)、[preferences.ts](../apps/desktop/src/shared/preferences.ts) |
 | 桌面实例、工具栏、气泡 | [desktop-pets.ts](../apps/desktop/src/main/desktop-pets.ts)、[App.tsx](../apps/desktop/src/renderer/app/App.tsx)、[Toolbar.tsx](../apps/desktop/src/renderer/features/pet-controls/Toolbar.tsx)、[BubbleStack.tsx](../apps/desktop/src/renderer/features/session-bubbles/BubbleStack.tsx) |
 | 原生权限、菜单、删除限制 | [management.ts](../apps/desktop/src/main/management.ts)、[configuration-ipc.ts](../apps/desktop/src/main/configuration-ipc.ts)、[configurations.ts](../apps/desktop/src/main/configurations.ts) |
-| Provider 版本与事实能力 | [pi](../integrations/pi-extension/README.md)、[Claude](../integrations/claude-hooks/README.md)、[Codex](../integrations/codex-hooks/README.md)、[动画触发能力](PET-TRIGGER-AUDIT.md) |
-| 资产作者契约与未来动画 | [作者指南](PET-ARTIST-GUIDE.md)、[动作目录](../packages/pet-runtime/src/actions.ts)、[尚未实施的分阶段动画](PET-ANIMATION-TRANSITIONS.md) |
+| Provider 版本与事实能力 | [pi](../integrations/pi-extension/README.md)、[Claude](../integrations/claude-hooks/README.md)、[Codex](../integrations/codex-hooks/README.md)、[动画触发能力](../packages/pet-runtime/TRIGGER-MAPPING.md) |
+| 资产作者契约与动画播放 | [作者指南](../packages/pet-runtime/ARTIST-GUIDE.md)、[动作目录](../packages/pet-runtime/src/actions.ts)、[分阶段动画](../apps/desktop/src/renderer/shared/ANIMATION-TRANSITIONS.md) |
 
 仓库内 `test-support` 展示入口、原型和截图仅是设计/观察辅助，不是额外的产品功能。`PiConnectionPanel`、`PiPreflightPanel`、`PetSizeControl` 在此基线未被正式管理入口引用，不应把它们再画成必须保留的页面。
 

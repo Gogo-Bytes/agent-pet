@@ -1,10 +1,10 @@
 # 动画触发能力表
 
-当前目录有22项，**不等于每个 Provider 支持22项自动事件**。Provider 事实、产品触发和资产已有 clip 是三层能力。目录唯一源为 [`actions.ts`](../packages/pet-runtime/src/actions.ts)，映射/制作见[作者指南](PET-ARTIST-GUIDE.md)，运行时交接见[架构](ARCHITECTURE-DESIGN.md#renderer-local-interaction-playback)。本文保留既有路径作为能力知识入口，不维护历史验收流水。
+当前目录有22项，**不等于每个 Provider 支持22项自动事件**。Provider 事实、产品触发和资产已有 clip 是三层能力。目录唯一源为 [`actions.ts`](src/actions.ts)，映射/制作见[作者指南](ARTIST-GUIDE.md)，运行时交接见[架构](../../ARCHITECTURE.md#renderer-local-interaction-playback)。本文保留既有路径作为能力知识入口，不维护历史验收流水。
 
 ## 四项标准行为：当前 CLI 的证据
 
-[产品标准](../PRODUCT-REQUIREMENTS.md#桌宠的标准行为)规定宠物动作的含义。下表只回答「当前接入拿得到什么事实」，不是桌面效果的实机验收。Claude 指已启用任务事件的连接，不含旧的仅在线连接；Codex 指 standalone CLI，不含桌面程序。
+[产品标准](../../PRODUCT-REQUIREMENTS.md#桌宠的标准行为)规定宠物动作的含义。下表只回答「当前接入拿得到什么事实」，不是桌面效果的实机验收。Claude 指已启用任务事件的连接，不含旧的仅在线连接；Codex 指 standalone CLI，不含桌面程序。
 
 | 标准行为 | pi 0.85.1 TUI | Claude Code npm 2.1.301 | Codex CLI 0.163.0 |
 | --- | --- | --- | --- |
@@ -15,13 +15,13 @@
 
 **容易误用的两个信号：** pi 的取消和 Codex 的根 `Interrupt` 是清除状态的依据，不是第五个标准动作。提交本身不足以证明开始执行。Claude 用新提示 ID 关联后续消息，不因提交而更换对外的 `workId`。例如上一轮出错、下一次提交被拒，旧错误仍未读；只有匹配新提示的工具结果、回答停止或回答失败，才替换旧轮次。回答停止不等于成功。Codex 的轮次关联同样不代表持续工作。
 
-代码依据：[pi 扩展](../integrations/pi-extension/index.ts)、[Claude 观察映射](../integrations/claude-hooks/observations.ts)、[Codex 观察映射](../integrations/codex-hooks/observations.ts)。上游边界：[Claude 权限请求](https://code.claude.com/docs/en/hooks#permissionrequest-input)（滚动文档）、[Codex 0.163.0 可配置的 hooks](https://github.com/openai/codex/blob/83086188ae0614bd882818ff1aa23f3194962012/codex-rs/config/src/hook_config.rs#L35-L61)、[同轮 Stop 后可继续](https://github.com/openai/codex/blob/83086188ae0614bd882818ff1aa23f3194962012/codex-rs/core/src/session/turn.rs#L718-L755)。
+代码依据：[pi 扩展](../../integrations/pi-extension/index.ts)、[Claude 观察映射](../../integrations/claude-hooks/observations.ts)、[Codex 观察映射](../../integrations/codex-hooks/observations.ts)。上游边界：[Claude 权限请求](https://code.claude.com/docs/en/hooks#permissionrequest-input)（滚动文档）、[Codex 0.163.0 可配置的 hooks](https://github.com/openai/codex/blob/83086188ae0614bd882818ff1aa23f3194962012/codex-rs/config/src/hook_config.rs#L35-L61)、[同轮 Stop 后可继续](https://github.com/openai/codex/blob/83086188ae0614bd882818ff1aa23f3194962012/codex-rs/core/src/session/turn.rs#L718-L755)。
 
 ## 现有来源矩阵（含非标准动作）
 
 以下记录适配器仍能产生的事实，不等于自动播放清单。桌面和首页只把工作、等待和整轮终态映射为业务动作。旧扩展的工具、思考、压缩、工具错误和取消等细项不触发独立提示；素材手动试播不受影响。
 
-下表限当前有界接入：pi0.85.1、Claude npm2.1.301、Codex standalone0.163.0；“未知/未接”不是活动不存在。短工具结果反馈不代表工具还在执行。具体字段/身份限制见 [pi](../integrations/pi-extension/README.md)、[Claude](../integrations/claude-hooks/README.md)、[Codex](../integrations/codex-hooks/README.md)。
+下表限当前有界接入：pi0.85.1、Claude npm2.1.301、Codex standalone0.163.0；“未知/未接”不是活动不存在。短工具结果反馈不代表工具还在执行。具体字段/身份限制见 [pi](../../integrations/pi-extension/README.md)、[Claude](../../integrations/claude-hooks/README.md)、[Codex](../../integrations/codex-hooks/README.md)。
 
 | 触发 | pi | Claude | Codex / 本地边界 |
 | --- | --- | --- | --- |
@@ -36,9 +36,9 @@
 | `compacting` | before_compact 到 compact/failed/abort | 压缩不改变任务状态，不触发动作 | 当前根 turn 的 PostCompact 仍有单次反馈，不循环 |
 | `waiting_input` | ui_prompt_start/end 配对 | 无可靠配对清除，不用单个 permission_prompt 假装持续等待 | approval 不代表等待 |
 | `success` | 观察到终态，agent_settled 且 ctx.isIdle | Stop 可继续，不产 completed-unread | 同 Claude；工具返回也不代表任务成功 |
-| `error` | settled 的原生 error/length | 已知当前 prompt 的 StopFailure，保留错误未读 | 无统一可靠失败事实，见[边界](CODEX-ERROR-FEEDBACK-LIMIT.md) |
+| `error` | settled 的原生 error/length | 已知当前 prompt 的 StopFailure，保留错误未读 | 无统一可靠失败事实，见[边界](../../integrations/codex-hooks/ERROR-FEEDBACK-LIMIT.md) |
 | `tool_error` | tool end isError 且非 aborted | 工具失败不单独提示 | 无可靠失败字段，不猜正文 |
-| `retrying` | 当前 ExtensionAPI 不转发 SDK retry | 未证实可接生命周期 | 未证实可接生命周期；[来源](PROVIDER-ANIMATION-EVIDENCE.md) |
+| `retrying` | 当前 ExtensionAPI 不转发 SDK retry | 未证实可接生命周期 | 未证实可接生命周期；[来源](../../integrations/PROVIDER-CAPABILITIES.md) |
 | `output_limited` | stopReason length 到 settled | 只保留通用 error，细分类依据不足 | 无来源；不能猜上下文容量/限流 |
 | `cancelled` | aborted / 当前 run AbortSignal | 工具中止不证明整轮取消 | 明确 root Interrupt |
 | `attention` | 无独立生产事件 | 无独立生产事件 | 仅资产 fallback；配置 attention 不触发动画 |
@@ -59,6 +59,6 @@
 - 拖动优先于 hover/selected，释放后恢复最新业务请求/rest；局部反馈期间不消费业务 cue。缺局部 clip 不用 idle 打断工作；完成或真实热区离开、取消、blur/hidden/lostcapture/unmount 清理。桌面模型自身运动/DOM子节点切换不是退出；hover 完成后需离开再进入才能重播。工具条/resize/间隙不是 hover 动画热区。
 - connected 仅在 idle/中性 presence 呈现，低于业务/局部反馈；覆盖或 reduced/缺 clip 时不排队。首次偏好/绑定模型就绪前不在临时 starter 消费；每个视觉 surface 独立呈现，Main 不因 Renderer 重挂制造新连接边沿。
 - 可选映射按目录尝试兼容 fallback：细活动→working→idle；waiting→attention→idle；业务 once 回退 attention 仍单次，success/error 不互相替代，最终静态。单次动作末姿保留至完成帧，交接在 mixer.update 之后并以 update(0) 采样，不等于跨 clip 平滑混合。
-- 试播只证明资产有该 clip，不证明原生监听、窗口输入或 GPU 视觉；源码/合成测试、实际原生事实与视觉质量分别判断。持续状态阶段见[已确认但未实施的设计](PET-ANIMATION-TRANSITIONS.md)，不得提前使用未来包格式。
+- 试播只证明资产有该 clip，不证明原生监听、窗口输入或 GPU 视觉；源码/合成测试、实际原生事实与视觉质量分别判断。持续状态的阶段切换见[播放器设计](../../apps/desktop/src/renderer/shared/ANIMATION-TRANSITIONS.md)。
 
-实施入口：[业务投影](../packages/pet-runtime/src/presentation.ts)、[共享播放器](../apps/desktop/src/renderer/shared/usePetAnimation.ts)、[本地输入](../apps/desktop/src/renderer/shared/usePetInteraction.ts)、[配置聚合](../apps/desktop/src/main/configurations.ts)。产品当前保持 attention 仅回退、离线立即移除和 latest-wins；改变它们须明确产品范围，不因目录保留项自动增加行为。任务入口见[MVP](MVP-EXECUTION-PLAN.md)。
+实施入口：[业务投影](src/presentation.ts)、[共享播放器](../../apps/desktop/src/renderer/shared/usePetAnimation.ts)、[本地输入](../../apps/desktop/src/renderer/shared/usePetInteraction.ts)、[配置聚合](../../apps/desktop/src/main/configurations.ts)。产品当前保持 attention 仅回退、离线立即移除和 latest-wins；改变它们须明确产品范围，不因目录保留项自动增加行为。任务入口见[MVP](../../docs/MVP-EXECUTION-PLAN.md)。

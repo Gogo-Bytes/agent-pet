@@ -45,7 +45,7 @@ against fixtures. Credential existence never grants admission. Revoke immediatel
 closes peers, then persists, then selectively cleans; uncertainty retains a durable barrier.
 Native storage/Worker integration exists internally, not as a production promise.
 
-[Security boundaries](../../docs/SECURITY-BOUNDARIES.md#休眠-managed-核心) own the protocol,
+[Security boundaries](../../SECURITY-BOUNDARIES.md#休眠-managed-核心) own the protocol,
 receipt/transaction/OwnerClaim order, descriptor and ACL policy, Worker fencing and limits.
 **Full D6 remains BLOCKED** despite the current-account harness. Mode/owner/ACL fixtures
 cannot prove other-user denial or power-loss durability. No same-UID/root sandbox or
@@ -71,5 +71,5 @@ never production admission. Its sanitized evidence excludes credentials/token ha
 raw errors, account identities and production paths. The harness deliberately retains a
 lease-death owner barrier even when invoked through full tests; it must not be swept away.
 Unknown objects, pending work or cleanup uncertainty preserve fixture roots after handles/
-children settle. [D6 rules](../../docs/SECURITY-BOUNDARIES.md#d6-与生产发布延期未通过)
+children settle. [D6 rules](../../SECURITY-BOUNDARIES.md#d6-与生产发布延期未通过)
 apply to tests too; deleting documentation does not authorize deleting fixtures or guards.

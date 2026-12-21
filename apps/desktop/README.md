@@ -14,8 +14,8 @@ Real configuration access, model requests, login items and publishing require
 their own scope and consent.
 
 See [product requirements](../../PRODUCT-REQUIREMENTS.md),
-[architecture](../../docs/ARCHITECTURE-DESIGN.md),
-[security and data retention](../../docs/SECURITY-BOUNDARIES.md), and
+[architecture](../../ARCHITECTURE.md),
+[security and data retention](../../SECURITY-BOUNDARIES.md), and
 [current priorities](../../docs/MVP-EXECUTION-PLAN.md). Provider behavior and
 supported versions are documented for [pi](../../integrations/pi-extension/README.md),
 [Claude Code](../../integrations/claude-hooks/README.md), and
@@ -53,7 +53,7 @@ separate consent. The Provider guides define supported versions and setup steps.
 Preferences are stored separately from connection credentials. Resetting preferences
 preserves connections, assets, bindings and pet names. pi requires an explicit resume;
 Claude and Codex can restore unpaused connections. See
-[connection identity and restart](../../docs/ARCHITECTURE-DESIGN.md#durable-connection-identity-and-restart)
+[connection identity and restart](../../ARCHITECTURE.md#durable-connection-identity-and-restart)
 for persistence and recovery.
 
 ## Browser review

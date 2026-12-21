@@ -66,8 +66,8 @@ saving `upgrade-before.json`, prospective ownership and replacement observer/act
 receipt; uncertain failure preserves materials. Withdrawal requires all owned groups
 unambiguous and unchanged, not partial removal reported as success.
 
-Shared rules: [security boundaries](../../docs/SECURITY-BOUNDARIES.md).
-Durable identity/migration: [architecture](../../docs/ARCHITECTURE-DESIGN.md#durable-connection-identity-and-restart).
+Shared rules: [security boundaries](../../SECURITY-BOUNDARIES.md).
+Durable identity/migration: [architecture](../../ARCHITECTURE.md#durable-connection-identity-and-restart).
 
 ## Native presence and private identities
 
@@ -115,7 +115,7 @@ complete the parent.
 
 No supported completion, whole-turn cancellation, thinking/responding, sustained waiting
 or business retry is inferred from these precursors. `max_output_tokens` is accepted by
-the normalizer but not classified as output_limited; [version/source boundary](../../docs/PROVIDER-ANIMATION-EVIDENCE.md).
+the normalizer but not classified as output_limited; [version/source boundary](../PROVIDER-CAPABILITIES.md).
 Submitting a prompt only changes private hook correlation. A blocked submit therefore leaves the previous unread error intact. The first matching tool result, Stop or StopFailure gives the new prompt its own work ID. Stop proves a response ran, not that it succeeded or is still running. Old presence-only records stay task-unknown.
 
 Session cleanup continues even if a consumer throws or rejects. Replacement rechecks closed/run/current after disconnect callbacks so

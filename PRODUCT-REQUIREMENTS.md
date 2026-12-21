@@ -123,7 +123,7 @@ open session -> permission denied
 
 ## 6. 宠物资产
 
-当前支持内置资产和受约束的本地宠物包导入：文件夹选择、私有字节快照预览、一次确认安装、收藏选择与绑定共用既有播放器。包格式及预算见[作者指南](docs/PET-ARTIST-GUIDE.md)，实现边界见[架构中的导入管线](docs/ARCHITECTURE-DESIGN.md#7-glb-import-and-runtime-safety)。包根目录至少包含 `pet.glb` 和 `pet.json`，头像可选。不同 Agent 可以绑定不同宠物；未绑定时不显示该 Agent 的宠物，收藏页选中模型不等于完成绑定。
+当前支持内置资产和受约束的本地宠物包导入：文件夹选择、私有字节快照预览、一次确认安装、收藏选择与绑定共用既有播放器。包格式及预算见[作者指南](packages/pet-runtime/ARTIST-GUIDE.md)，实现边界见[架构中的导入管线](ARCHITECTURE.md#7-glb-import-and-runtime-safety)。包根目录至少包含 `pet.glb` 和 `pet.json`，头像可选。不同 Agent 可以绑定不同宠物；未绑定时不显示该 Agent 的宠物，收藏页选中模型不等于完成绑定。
 
 - 只支持 GLB。
 - 允许用户导入自定义 GLB。
@@ -154,7 +154,7 @@ open session -> permission denied
 
 ## 8. 主要验收场景
 
-以下业务场景仅适用于 Provider 已可靠提供的信号；未知能力不能靠模拟成功补齐。已确认但未实施的持续状态入场/退场见[唯一设计](docs/PET-ANIMATION-TRANSITIONS.md)，不是当前验收已通过项。
+以下业务场景仅适用于 Provider 已可靠提供的信号；未知能力不能靠模拟成功补齐。持续状态的入场与退场规则见[播放器设计](apps/desktop/src/renderer/shared/ANIMATION-TRANSITIONS.md)。具体素材的播放效果需单独验收。
 
 1. 启用一个 Adapter 后，正在工作的 Session 出现 working 气泡。
 2. Session 完成后，同一气泡转为 completed-unread。

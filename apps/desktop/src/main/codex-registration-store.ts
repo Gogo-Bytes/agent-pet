@@ -8,12 +8,15 @@ export type CodexRegistration = { schemaVersion: 1; configurationId: string; tar
 const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 /** App-private ownership and original hook evidence. Never restore the original over later edits. */
 export class CodexRegistrationStore {
-  error = false;
+  error: 'data-directory' | 'saved-invalid' | null = null;
   private readonly sources = new WeakMap<CodexRegistration, Buffer>();
   constructor(readonly directory: string, private readonly id: string, private readonly target: string) {}
-  read(): CodexRegistration | null {
+  read(recheckDirectory = false): CodexRegistration | null {
+    try { verifyPrivateDirectory(dirname(this.directory)); }
+    catch { this.error ??= 'data-directory'; return null; }
+    // A successful directory check cannot clear a damaged registration.
+    if (recheckDirectory && this.error === 'data-directory') this.error = null;
     try {
-      verifyPrivateDirectory(dirname(this.directory));
       try { fs.lstatSync(this.directory); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
       verifyPrivateDirectory(this.directory);
       const names: string[] = [], folder = fs.opendirSync(this.directory);
@@ -33,18 +36,18 @@ export class CodexRegistrationStore {
           !(v.original === null || (typeof v.original === 'string' && Buffer.byteLength(v.original) <= 65536)) ||
           !validCodexHookOwnership(v.ownership) || v.ownership.directory !== this.target) throw new Error();
       this.sources.set(v, Buffer.from(bytes)); return v;
-    } catch { this.error = true; return null; }
+    } catch { this.error = 'saved-invalid'; return null; }
   }
   initialize(value: CodexRegistration): boolean {
     if (this.error) return false;
     try { verifyPrivateDirectory(dirname(this.directory)); fs.mkdirSync(this.directory, { mode: 0o700 });
-      this.commit(value, false); return !!this.read(); } catch { this.error = true; return false; }
+      this.commit(value, false); return !!this.read(); } catch { this.error = 'saved-invalid'; return false; }
   }
   update(disabled: boolean, removed = false, binding?: Pick<CodexRegistration, 'executable' | 'cli'>): boolean {
     if (this.error) return false;
     const saved = this.read(); if (!saved) return false;
     try { this.commit({ ...saved, ...binding, disabled, removed }, true, this.sources.get(saved)); return !!this.read(); }
-    catch { this.error = true; return false; }
+    catch { this.error = 'saved-invalid'; return false; }
   }
   private commit(value: CodexRegistration, replacing: boolean, validatedSource?: Buffer) {
     const text = JSON.stringify(value);

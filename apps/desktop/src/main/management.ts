@@ -12,6 +12,7 @@ import { configurationOnline, type ConfigurationsState } from '../shared/configu
 import { registerConfigurationIpc } from './configuration-ipc.js';
 import { PreferenceStore } from './preferences.js';
 import { PiPreflight } from './pi-preflight.js';
+import type { PreflightState } from '../shared/pi-preflight.js';
 import { CodexDiscovery } from './codex-discovery.js';
 import { AntigravityDiscovery } from './antigravity-discovery.js';
 import { ClaudeDiscovery } from './claude-discovery.js';
@@ -30,6 +31,7 @@ export function createManagement(options: {
   onlineChanged?(online: boolean): void;
   configurationsChanged?(snapshot: ConfigurationsState): void;
   sessions?(): SessionState;
+  acknowledgeResult(notificationId: number): void;
   pi: { adapter: PiBridgeAdapter; publish: ObservationSink['publish']; developmentEnvironment: boolean };
 }) {
   const preferences = new PreferenceStore(join(app.getPath('userData'), 'preferences.json'));
@@ -88,7 +90,8 @@ export function createManagement(options: {
   const codexDiscovery = new CodexDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '', ...(process.env.CODEX_HOME ? { codexHome: process.env.CODEX_HOME } : {}) });
   const claudeDiscovery = new ClaudeDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '' });
   const antigravityDiscovery = new AntigravityDiscovery({ home: app.getPath('home'), guiPath: process.env.PATH ?? '' });
-  const configurationIpc = registerConfigurationIpc({ window: () => window, configurations, preflight, claudeDiscovery, codexDiscovery, antigravityDiscovery,
+  const configurationIpc = registerConfigurationIpc({ window: () => window, configurations, preflight,
+    detectPi: async () => runPreflight(() => preflight.detect()), claudeDiscovery, codexDiscovery, antigravityDiscovery,
     sessions: () => options.sessions?.() ?? { sessions: {}, bubbles: [] }, quitting: () => quitting });
   let tray: Tray | undefined;
   let runtimeError: string | null = null;
@@ -227,6 +230,11 @@ export function createManagement(options: {
       if (window!.isMaximized()) window!.unmaximize(); else window!.maximize();
     } else window!.close(); // Existing close handler owns background/quit and preview invalidation.
   });
+  ipcMain.handle('management:acknowledge-result', (event, notificationId: unknown) => {
+    assertWindowSender(window, event);
+    if (quitting || typeof notificationId !== 'number' || !Number.isSafeInteger(notificationId)) throw new Error('Invalid notification');
+    options.acknowledgeResult(notificationId);
+  });
   ipcMain.handle('management:get-state', event => { assertWindowSender(window, event); return state(); });
   ipcMain.handle('management:pet-assets-state', event => { assertWindowSender(window, event); return petAssets.snapshot(); });
   function readPetAssetFile(id: unknown, file: 'pet.glb' | 'avatar'): Uint8Array | null {
@@ -328,19 +336,20 @@ export function createManagement(options: {
     'management:pi-default-target': () => preflight.useDefaultTarget(),
     'management:pi-inspect': () => preflight.inspect(),
   };
-  for (const [channel, handle] of Object.entries(preflightHandlers)) ipcMain.handle(channel, (event, ...args: unknown[]) => {
-    assertWindowSender(window, event);
-    if (quitting || args.length) throw new Error('Invalid preflight request');
-    if (channel !== 'management:pi-state') {
-      if (connection.snapshot().busy) throw new Error('Connection operation busy');
-      connection.invalidate();
-    }
+  function runPreflight(handle: () => PreflightState | Promise<PreflightState>) {
+    if (connection.snapshot().busy) throw new Error('Connection operation busy');
+    connection.invalidate();
     const result = handle();
     if (result instanceof Promise) {
       preflightPending++;
       return result.finally(() => { preflightPending--; connection.invalidate(); });
     }
     return result;
+  }
+  for (const [channel, handle] of Object.entries(preflightHandlers)) ipcMain.handle(channel, (event, ...args: unknown[]) => {
+    assertWindowSender(window, event);
+    if (quitting || args.length) throw new Error('Invalid preflight request');
+    return channel === 'management:pi-state' ? handle() : runPreflight(handle);
   });
   ipcMain.handle('management:pi-select-installation', (event, ...args: unknown[]) => {
     assertWindowSender(window, event);
@@ -393,6 +402,9 @@ export function createManagement(options: {
       const bytes = readPetAssetFile(id, 'pet.glb');
       return bytes ? { bytes, ...(record?.manifest.animations ? { animations: record.manifest.animations } : {}) } : null;
     },
-    publishSessions(snapshot: SessionState) { if (window && !window.isDestroyed()) window.webContents.send('management:sessions', snapshot); },
+    publishSessions(snapshot: SessionState) {
+      configurations.retainSessionBindings(snapshot.sessions);
+      if (window && !window.isDestroyed()) window.webContents.send('management:sessions', snapshot);
+    },
     preferences: () => preferences.snapshot(), isQuitting: () => quitting };
 }

@@ -1,14 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { prepareLocalPlugin, checkLocalPlugin, registeredPluginDirectory, localPluginSettingsStatus, skillsPluginVersionNotice, type LocalPluginPlan } from './claude-local-plugin.js';
+import { prepareLocalPlugin, pluginHasActivity, checkLocalPlugin, registeredPluginDirectory, localPluginSettingsStatus, skillsPluginVersionNotice, type LocalPluginPlan } from './claude-local-plugin.js';
 import type { ClaudeConnectionState } from '../shared/claude-connection.js';
 import { startClaudeNativePresenceServer } from '../../../../integrations/claude-hooks/native-presence.js';
 import type { ClaudeHookFact } from '../../../../integrations/claude-hooks/normalize.js';
-import { claudeExecutableKind, inspectClaudeExecutable } from './claude-executable.js';
+import { claudeExecutableKind, inspectClaudeExecutable, supportsClaudeInterrupt } from './claude-executable.js';
 import { ClaudePresenceStore } from './claude-presence-store.js';
 import { prepareClaudeUserHook, applyClaudeUserHook, claudeHookStatus, withdrawClaudeUserHook,
-  prepareClaudeUserHookUpgrade, CLAUDE_USER_HOOK_EVENTS, isClaudeUserHookOwnership, type HookPlan, type HookOwnership } from './claude-user-hook.js';
+  prepareClaudeUserHookUpgrade, CLAUDE_ACTIVITY_EVENTS, CLAUDE_USER_HOOK_EVENTS, isClaudeUserHookOwnership, type HookPlan, type HookOwnership } from './claude-user-hook.js';
 
 export interface ClaudeNormalPresenceOptions {
   directory: string; configurationId: string; targetDirectory: string;
@@ -16,7 +16,7 @@ export interface ClaudeNormalPresenceOptions {
   runtimeAssets(): Promise<{ nativeHook?: string }>;
   chooseExecutable(): Promise<string | null>;
   inspectExecutable?(path: string): string | null;
-  onFact?(delivery: { runId: string; fact: ClaudeHookFact }): void;
+  onFact?(delivery: { runId: string; fact: ClaudeHookFact; activity: boolean }): void;
   onRetire?(runId: string): void;
 }
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -28,7 +28,7 @@ export class ClaudeNormalPresence {
   private readonly directory: string;
   private readonly store: ClaudePresenceStore;
   private readonly listeners = new Set<(state: ClaudeConnectionState) => void>();
-  private plan: { id: string; executable: string; selected: string; source: string; hook: HookPlan | LocalPluginPlan; operation: 'configure' | 'upgrade' } |
+  private plan: { id: string; executable: string; selected: string; source: string; events: typeof CLAUDE_ACTIVITY_EVENTS | typeof CLAUDE_USER_HOOK_EVENTS; hook: HookPlan | LocalPluginPlan; operation: 'configure' | 'upgrade' } |
     { id: string; executable: string; selected: string; previousExecutable: string; operation: 'rebind' } | undefined;
   private server: Awaited<ReturnType<typeof startClaudeNativePresenceServer>> | undefined;
   private opening: ReturnType<typeof startClaudeNativePresenceServer> | undefined;
@@ -68,7 +68,7 @@ export class ClaudeNormalPresence {
       observedRuns: this.observedRuns, launchers: this.launchers, launchCommand: null,
       preview: this.plan?.operation === 'rebind' ? { id: this.plan.id, operation: 'rebind', previousExecutable: this.plan.previousExecutable, executable: this.plan.executable, directory: this.directory,
         files: ['activation.json', 'receipt.json'].map(path => join(this.directory, path)) } : this.plan && summary ? { id: this.plan.id, executable: this.plan.executable, directory: this.directory,
-        operation: this.plan.operation, events: CLAUDE_USER_HOOK_EVENTS,
+        operation: this.plan.operation, events: this.plan.events,
         files: ['observer.cjs', 'activation.json', 'hook.json', ...(upgrading ? ['upgrade-before.json'] : ['settings-before.json']), 'receipt.json'].map(path => join(this.directory, path)),
         settings: { kind: 'stage' in summary ? 'plugin' : 'rules', path: summary.path, exists: summary.exists, canApply: summary.canApply, reason: summary.notice } } : null,
       canConfigure: !this.closed && !this.busy && !this.configured && !this.store.error,
@@ -115,10 +115,12 @@ export class ClaudeNormalPresence {
         const assets = await this.options.runtimeAssets();
         if (this.closed || generation !== this.generation) return this.snapshot();
         if (!assets.nativeHook || Buffer.byteLength(assets.nativeHook) > 512 * 1024) throw new Error();
-        const hook = ownership ? prepareClaudeUserHookUpgrade(ownership) : usesSkillsPlugin ?
-          prepareLocalPlugin(this.options.targetDirectory, this.command()) : prepareClaudeUserHook({
-          directory: this.options.targetDirectory, command: this.command(), events: CLAUDE_USER_HOOK_EVENTS });
-        this.plan = { id: randomUUID(), selected, executable, source: assets.nativeHook, hook, operation: upgrading ? 'upgrade' : 'configure' };
+        const activity = supportsClaudeInterrupt(executable);
+        const events = activity ? CLAUDE_ACTIVITY_EVENTS : CLAUDE_USER_HOOK_EVENTS;
+        const hook = ownership ? prepareClaudeUserHookUpgrade(ownership, events) : usesSkillsPlugin ?
+          prepareLocalPlugin(this.options.targetDirectory, this.command(), activity) : prepareClaudeUserHook({
+          directory: this.options.targetDirectory, command: this.command(), events });
+        this.plan = { id: randomUUID(), selected, executable, source: assets.nativeHook, events, hook, operation: upgrading ? 'upgrade' : 'configure' };
       }
       this.notice = 'none';
     } catch { if (generation === this.generation) this.notice = 'preview-failed'; }
@@ -135,14 +137,14 @@ export class ClaudeNormalPresence {
     const plugin = registeredPluginDirectory(this.options.targetDirectory, receipt);
     this.registeredTarget = rules ? { kind: 'rules', path: rules.path } : plugin ? { kind: 'plugin', path: plugin } : undefined;
   }
-  private async open(executable: string, tasks: boolean): Promise<string> {
+  private async open(executable: string, tasks: boolean, activity: boolean): Promise<string> {
     const token = randomBytes(32).toString('hex'), epoch = ++this.observationEpoch;
     const forwarded = new Set<string>();
     const opening = startClaudeNativePresenceServer({ token, executable, observerExecutable: this.options.observerExecutable,
       onFact: delivery => {
         if (this.closed || epoch !== this.observationEpoch || !tasks || !this.taskEvents) return;
         forwarded.add(delivery.runId);
-        return this.options.onFact?.(delivery) as undefined;
+        return this.options.onFact?.({ ...delivery, activity }) as undefined;
       },
       onRetire: runId => {
         // The old receiver owns this cleanup even after stop invalidates its epoch.
@@ -176,10 +178,16 @@ export class ClaudeNormalPresence {
     if (plan.operation === 'rebind') return this.resumeWith(plan);
     this.busy = true; const generation = ++this.generation; this.emit();
     try {
-      const checkProgram = () => this.checkProgram(plan.selected, plan.executable, 'stage' in plan.hook);
+      const checkProgram = () => {
+        if (!this.checkProgram(plan.selected, plan.executable, 'stage' in plan.hook)) return false;
+        if (supportsClaudeInterrupt(plan.executable) !== (plan.events === CLAUDE_ACTIVITY_EVENTS)) {
+          this.notice = 'stale-preview'; return false;
+        }
+        return true;
+      };
       if (!checkProgram()) return this.snapshot();
       if (plan.operation === 'upgrade') await this.closeServer();
-      const activation = await this.open(plan.executable, true);
+      const activation = await this.open(plan.executable, true, plan.events === CLAUDE_ACTIVITY_EVENTS);
       if (this.closed || generation !== this.generation) { await this.closeServer(); return this.snapshot(); }
       if (!checkProgram()) { await this.closeServer(); return this.snapshot(); }
       const staged = 'stage' in plan.hook ? plan.hook.stage() : null;
@@ -217,10 +225,16 @@ export class ClaudeNormalPresence {
       if (hook !== 'current') {
         this.status = saved.disabled && !this.store.error ? 'disabled' : 'failed'; this.notice = hook; return this.snapshot();
       }
-      const checkProgram = () => this.checkProgram(rebind?.selected ?? executable, executable, !ownership);
+      const activity = ownership ? ownership.schemaVersion === 2 && ownership.events.includes('Interrupt') :
+        pluginHasActivity(this.registration());
+      const checkProgram = () => {
+        if (!this.checkProgram(rebind?.selected ?? executable, executable, !ownership)) return false;
+        if (activity && !supportsClaudeInterrupt(executable)) { this.notice = 'changed-executable'; return false; }
+        return true;
+      };
       if (!checkProgram()) return this.snapshot();
       const version = ownership?.schemaVersion ?? 2;
-      const activation = await this.open(executable, version === 2);
+      const activation = await this.open(executable, version === 2, activity);
       // Window navigation revokes a rebind preview, not an enabled receipt's listener.
       if (this.closed || (rebind && generation !== this.generation)) { await this.closeServer(); return this.snapshot(); }
       if ((rebind || !ownership) && !checkProgram()) { await this.closeServer(); return this.snapshot(); }

@@ -12,6 +12,7 @@ export interface PiDeploymentPreview {
 export interface PiConnectionState {
   revision: number;
   status: 'not-configured' | 'configured-waiting' | 'connected' | 'disconnected' | 'failed';
+  observedSessions?: number;
   mode: 'desktop' | 'development-env';
   busy: boolean;
   canConfigure: boolean;
@@ -24,7 +25,8 @@ export interface PiConnectionState {
   notice: 'none' | 'choose-target' | 'busy' | 'invalid-plan' | 'installation-changed' | 'installation-unverified' | 'preview-failed' | 'stale-plan' |
     'deploy-failed-preserved' | 'start-failed' | 'runtime-failed' | 'removed' | 'already-absent' | 'retained-changed' |
     'retained-unknown' | 'failed-preserved' | 'stopped' | 'saved-invalid' | 'save-failed' | 'resume-required' |
-    'resume-refused' | 'disabled' | 'stop-failed' | 'stop-save-failed' | 'removed-save-failed';
+    'resume-missing-target' | 'resume-extension' | 'resume-permissions' | 'resume-occupied' | 'resume-refused' |
+    'disabled' | 'stop-failed' | 'stop-save-failed' | 'removed-save-failed';
 }
 export interface PiConnectionApi {
   getState(): Promise<PiConnectionState>;

@@ -92,6 +92,11 @@ export function animationForStatus(
   switch (status) {
     case 'working':
       return working || idle || '';
+    case 'submitted':
+    case 'approval_requested':
+    case 'waiting_input':
+    case 'reply-unread':
+      return idle || '';
     case 'error-unread':
       return animations.error || animations.attention || idle || '';
     case 'completed-unread':

@@ -3,7 +3,7 @@ import type { CodexConnectionState } from './codex-connection.js';
 import type { ClaudeConnectionState } from './claude-connection.js';
 import type { AntigravityConnectionState } from './antigravity-connection.js';
 import { PET_ASSET_ID } from './pet-assets.js';
-import type { Inspection, InstallationCandidate } from './pi-preflight.js';
+import type { Inspection, InstallationCandidate, PreflightState } from './pi-preflight.js';
 import type { CodexDiscoveryState } from './codex-discovery.js';
 import type { ClaudeDiscoveryState } from './claude-discovery.js';
 import type { AntigravityDiscoveryState } from './antigravity-discovery.js';
@@ -51,18 +51,20 @@ export interface CreateConfiguration {
   targetPath: string;
   installation?: InstallationCandidate | null;
 }
+export interface InstallationScan {
+  pi: PreflightState | null;
+  claude: ClaudeDiscoveryState | null;
+  codex: CodexDiscoveryState | null;
+  antigravity: AntigravityDiscoveryState | null;
+}
 export interface ConfigurationsApi {
   getState(): Promise<ConfigurationsState>;
   create(input: CreateConfiguration): Promise<ConfigurationsState>;
+  scanInstallations(requestId: string, configurationId: string | null): Promise<InstallationScan | null>;
+  cancelScan(requestId: string): Promise<void>;
   prepareDetected(installationId: string, requestId: string): Promise<DetectedSetupResult>;
-  detectClaude(requestId: string): Promise<ClaudeDiscoveryState>;
-  cancelClaudeScan(requestId: string): Promise<void>;
   prepareDetectedClaude(installationId: string, requestId: string): Promise<DetectedSetupResult>;
-  detectCodex(requestId: string): Promise<CodexDiscoveryState>;
-  cancelCodexScan(requestId: string): Promise<void>;
-  prepareDetectedCodex(installationId: string, requestId: string, configurationId: string | null, shared: boolean): Promise<DetectedSetupResult>;
-  detectAntigravity(requestId: string): Promise<AntigravityDiscoveryState>;
-  cancelAntigravityScan(requestId: string): Promise<void>;
+  prepareDetectedCodex(installationId: string, requestId: string, configurationId: string | null, shared: boolean | string): Promise<DetectedSetupResult>;
   prepareDetectedAntigravity(installationId: string, requestId: string, configurationId: string | null): Promise<DetectedSetupResult>;
   cancelDetected(requestId: string): Promise<void>;
   rename(id: string, name: string): Promise<ConfigurationsState>;

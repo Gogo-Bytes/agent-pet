@@ -26,17 +26,23 @@ flow. Discovery reads bounded metadata, not configuration, credentials or sessio
 and does not execute candidates. GUI discovery does not fix a terminal's PATH.
 
 For new connections to the default user directory, Agent Pet previews and installs a
-local `skills/agent-pet-observer/.claude-plugin/plugin.json` with the 12 observer hooks.
+local `skills/agent-pet-observer/.claude-plugin/plugin.json` with the observer hooks.
 It neither edits `settings.json` nor runs a marketplace command. A pre-existing plugin
 at that location is not adopted or replaced. Restore and removal check the saved file
 and directory identities and exact manifest; incomplete or edited trees are preserved.
 Claude Code [introduced automatic loading of skills-directory plugins in 2.1.157](https://github.com/anthropics/claude-code/releases/tag/v2.1.157).
 Only connections using this plugin require that loader. Agent Pet checks the selected npm package before offering or applying the setup, and before rebinding or restoring a plugin registration. An older or unreadable version cannot authorize a plugin write or replace the saved binding. Discovery and `settings.json` hook registrations do not use this version floor, including existing settings-based connections in the default directory.
-[Managed settings can block this source](https://code.claude.com/docs/en/plugins/loading);
-installation is not proof of event delivery. This route has not been exercised in a live session.
+[Managed settings can block this source](https://code.claude.com/docs/en/plugins/loading).
+An isolated session of Claude Code 2.1.332 installed via npm loaded the plugin
+automatically. The bound pet appeared on Home and disappeared when the CLI exited.
+See [#25](https://github.com/Gogo-Bytes/agent-pet/issues/25)
+for installation-specific evidence and [#32](https://github.com/Gogo-Bytes/agent-pet/issues/32)
+for WebFetch verification.
 
 Custom targets still preview `settings.json` changes and confirm only owned hooks.
-Existing registrations are restored in place, never migrated. Current task mode registers 12 groups. Legacy presence-only
+Existing registrations are restored in place, never migrated. Task mode registers 12 groups by default. New registrations with a known stable version
+from 2.1.335 onward add Interrupt, PostToolBatch and MessageDisplay (15 groups).
+Removing and re-adding after preview opts an older task connection into the extra groups. Legacy presence-only
 records retain one SessionStart until an explicit upgrade; resume never silently
 updates observer source or adds task hooks. New setup/upgrade requires a new Claude
 session. An already-running process without a startup callback to the new receiver
@@ -104,19 +110,34 @@ complete the parent.
 | Native input | Current projection / constraint |
 | --- | --- |
 | SessionStart | Bind root Session; compact/resume/clear are not new OS processes |
-| UserPromptSubmit | Associate prompt, not proven execution |
+| UserPromptSubmit | Associate the root prompt. Extended observers show a submission notice for up to 8 seconds without confirming execution. |
 | PreToolUse / PermissionRequest | Requested tool / approval check; no fabricated tool ID or running state |
-| Notification.permission_prompt | Reminder, not paired sustained waiting; idle_prompt does not prove waiting |
+| Notification.permission_prompt | Only promote a pending same-prompt permission request to waiting with the 15-group plan. Ignore idle_prompt. |
+| MessageDisplay / PostToolBatch | First non-final text batch or resolved tool batch starts working. Single-batch replies may skip this state. Skip delta and results in bytes. |
+| Interrupt | Retire current activity and reply and suppress further facts until the next root prompt. |
 | PostToolUse / PostToolUseFailure | A matching result can confirm the new prompt ran. Tool type and outcome do not trigger pet actions, including with older senders. Neither proves whole-turn failure, cancellation or success. |
-| StopFailure | Matching known prompt gives generic error/unread; unknown category stays unknown, no body parsing |
-| Stop / PreCompact | Neither proves whole-task success or ongoing compaction |
+| StopFailure | A matching known prompt gives an unread error. Only recognized authentication, access, billing, rate limit, service, request and model categories refine the recovery hint. Other categories remain generic. No body parsing. |
+| Stop | A matching root prompt with a confirmed reply can raise a reply notification. Another hook can continue the turn. |
+| PreCompact | No sustained compaction signal |
 | PostCompact | No pet action or session update. Finishing compaction does not finish a task or replace an unread result. |
 | SessionEnd / OS exit / pause | Clear feedback/observation at the appropriate identity layer, not success/failure/cancellation |
 
-No supported completion, whole-turn cancellation, thinking/responding, sustained waiting
-or business retry is inferred from these precursors. `max_output_tokens` is accepted by
+Overlapping PermissionRequest events share one indicator with no unread count.
+Each request adds one pending item. Permission notifications only change the
+indicator to waiting. Each distinct tool result removes one item. The last result,
+a finished batch, streaming, stop, failure, interrupt, prompt switch or disconnection
+clears the indicator. PermissionRequest lacks a tool ID, so an unrelated automatic
+result in a mixed batch can still clear it early. No completion, thinking or
+business retry is inferred from these precursors. `max_output_tokens` is accepted by
 the normalizer but not classified as output_limited; [version/source boundary](../PROVIDER-CAPABILITIES.md).
-Submitting a prompt only changes private hook correlation. A blocked submit therefore leaves the previous unread error intact. The first matching tool result, Stop or StopFailure gives the new prompt its own work ID. Stop proves a response ran, not that it succeeded or is still running. Old presence-only records stay task-unknown.
+For [Stop](https://code.claude.com/docs/en/hooks#stop), the observer sends only a boolean
+indicating whether `last_assistant_message` is a nonempty string. The 64 KiB hook limit
+still applies. A matching follow-up tool result clears the reply, and StopFailure
+supersedes it with an error. Repeated Stop events without observed intervening activity
+are coalesced. Older observers have no reply flag. To opt in, remove and re-add the
+connection after preview, then start a new session. The original 12 groups lack Interrupt.
+
+A [submission](https://code.claude.com/docs/en/hooks#userpromptsubmit) can still be blocked. The notice shares any previous unread bubble and leaves its identity and count intact. Expiry only clears the notice. The next observed state or disconnection cancels the timer. The first matching execution, approval, interrupt or response fact gives the new prompt its own work ID. Stop proves a response ran, not that it succeeded or is still running. Old presence-only records stay task-unknown.
 
 Session cleanup continues even if a consumer throws or rejects. Replacement rechecks closed/run/current after disconnect callbacks so
 reentry cannot revive a stopped mapper or overwrite a newer Session. Publication is

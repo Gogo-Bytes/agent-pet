@@ -14,12 +14,13 @@ export interface AntigravityConnectionState {
   canResume: boolean;
   notice:
     | 'none'
+    | 'scan-required'
     | 'rescan-required'
     | 'unsupported-installation'
     | 'preview-failed'
     | 'stale-preview'
     | 'save-failed'
-    | 'saved-invalid'
+    | 'data-directory' | 'saved-invalid'
     | 'retained';
   preview: {
     id: string;

@@ -33,15 +33,11 @@ const piPreflight: PiPreflightApi = {
 const configurations: ConfigurationsApi = {
   getState: () => ipcRenderer.invoke('management:configurations-state'),
   create: input => ipcRenderer.invoke('management:configurations-create', input),
+  scanInstallations: (requestId, configurationId) => ipcRenderer.invoke('management:configurations-scan', requestId, configurationId),
+  cancelScan: requestId => ipcRenderer.invoke('management:configurations-cancel-scan', requestId),
   prepareDetected: (id, requestId) => ipcRenderer.invoke('management:configurations-prepare-detected', id, requestId),
-  detectCodex: requestId => ipcRenderer.invoke('management:configurations-detect-codex', requestId),
-  cancelCodexScan: requestId => ipcRenderer.invoke('management:configurations-cancel-codex-scan', requestId),
   prepareDetectedCodex: (id, requestId, configurationId, shared) => ipcRenderer.invoke('management:configurations-prepare-detected-codex', id, requestId, configurationId, shared),
-  detectAntigravity: requestId => ipcRenderer.invoke('management:configurations-detect-antigravity', requestId),
-  cancelAntigravityScan: requestId => ipcRenderer.invoke('management:configurations-cancel-antigravity-scan', requestId),
   prepareDetectedAntigravity: (id, requestId, configurationId) => ipcRenderer.invoke('management:configurations-prepare-detected-antigravity', id, requestId, configurationId),
-  detectClaude: requestId => ipcRenderer.invoke('management:configurations-detect-claude', requestId),
-  cancelClaudeScan: requestId => ipcRenderer.invoke('management:configurations-cancel-claude-scan', requestId),
   prepareDetectedClaude: (id, requestId) => ipcRenderer.invoke('management:configurations-prepare-detected-claude', id, requestId),
   cancelDetected: requestId => ipcRenderer.invoke('management:configurations-cancel-detected', requestId),
   rename: (id, name) => ipcRenderer.invoke('management:configurations-rename', id, name),
@@ -82,6 +78,9 @@ const managementApi = {
   nativeWindowControls: process.platform === 'darwin',
   piPreflight, piConnection, configurations, locations, petAssets,
   windowAction(action: ManagementWindowAction): Promise<void> { return ipcRenderer.invoke('management:window-action', action); },
+  acknowledgeResult(notificationId: number): Promise<void> {
+    return ipcRenderer.invoke('management:acknowledge-result', notificationId);
+  },
   getSessions(): Promise<SessionState> { return ipcRenderer.invoke('management:sessions'); },
   openProject(): Promise<void> { return ipcRenderer.invoke('management:project'); },
   subscribeSessions(listener: (sessions: SessionState) => void): () => void {

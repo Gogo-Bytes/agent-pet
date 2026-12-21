@@ -1,6 +1,8 @@
 # Desktop development
 
-Run from the repository root with existing dependencies:
+Use Node.js 22.12 or newer. The development command runs Electron's installer
+before electron-vite starts. It downloads the binary on first use and reuses
+the installed version on subsequent launches. Run from the repository root:
 
 ```sh
 pnpm --filter @agent-pet/desktop dev
@@ -18,8 +20,9 @@ See [product requirements](../../PRODUCT-REQUIREMENTS.md),
 [security and data retention](../../SECURITY-BOUNDARIES.md), and
 [current priorities](../../docs/MVP-EXECUTION-PLAN.md). Provider behavior and
 supported versions are documented for [pi](../../integrations/pi-extension/README.md),
-[Claude Code](../../integrations/claude-hooks/README.md), and
-[Codex](../../integrations/codex-hooks/README.md). Current task status belongs in
+[Claude Code](../../integrations/claude-hooks/README.md),
+[Codex](../../integrations/codex-hooks/README.md), and
+[Antigravity CLI](../../integrations/antigravity-hooks/README.md). Current task status belongs in
 the linked Issue.
 
 ## Inspect animation starts in development
@@ -51,8 +54,9 @@ Discovery checks a bounded set of installation locations; reading a target requi
 separate consent. The Provider guides define supported versions and setup steps.
 
 Preferences are stored separately from connection credentials. Resetting preferences
-preserves connections, assets, bindings and pet names. pi requires an explicit resume;
-Claude and Codex can restore unpaused connections. See
+preserves connections, assets, bindings and pet names. On startup, normal pi, Claude,
+Codex and Antigravity CLI connections attempt to restore unpaused observation
+after validation. Manually paused connections stay paused. See
 [connection identity and restart](../../ARCHITECTURE.md#durable-connection-identity-and-restart)
 for persistence and recovery.
 
@@ -79,8 +83,8 @@ AGENT_PET_BUILD_DIR=/tmp/agent-pet-build-unique pnpm package:mac
 On macOS this produces two local bundles: `mac-arm64/Agent Pet.app` for Apple Silicon
 and `mac/Agent Pet.app` for Intel. The script refuses a nonempty output directory
 and checks the native architecture of the main executable, Electron framework and
-process probe in both bundles. macOS 11.0 is the deployment target, not a verified
-minimum for every feature. Packaging does not install, publish, use a Developer ID
+process probe in both bundles. The packager uses the installed Electron version.
+Electron 43 requires macOS 12.0 or newer. Packaging does not install, publish, use a Developer ID
 certificate or request notarization.
 
 ### Manual replacement and removal
@@ -107,8 +111,11 @@ user data directory to clean up a single connection.
 
 Check the version and relevant changes before repeating an earlier acceptance.
 For a real target, agree on the paths, reads, writes and cleanup before starting.
-The connection scan can also inspect pi installation locations; Claude and Codex
-show separate consent prompts.
+Automatic scanning requests one confirmation before checking the installation
+locations for pi, Claude Code, Codex CLI and Antigravity CLI. Scans from an
+existing Codex or Antigravity connection cover only that provider. Cancelling
+the prompt returns to the connection view. Target inspection and configuration
+changes still require separate confirmation.
 
 Use the intended app's full path, then verify its process, isolated data paths
 and management window URL. Refresh the accessibility tree after each action and

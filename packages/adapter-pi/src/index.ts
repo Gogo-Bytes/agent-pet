@@ -8,18 +8,14 @@ import type {
 } from '@agent-pet/adapter-core';
 import type { SessionObservation } from '@agent-pet/domain';
 import { parsePiBridgeMessage } from './protocol.js';
-import { PiSessionMapper } from './session-mapper.js';
+import { PiSessionMapper, type SessionMapperOptions } from './session-mapper.js';
 
 const MAX_LINE_BYTES = 64 * 1024;
 const MAX_PEERS = 32;
 const MAX_UNAUTHENTICATED_IDLE_MS = 1000;
+const LEASE_MS = 60_000; // Four 15 s heartbeat intervals, only for peers that opt in.
 
-type BridgeSessionOptions = {
-  token: string;
-  publish(observation: SessionObservation, isHello?: boolean): void;
-  publishDisconnected?(observation: SessionObservation): void;
-  connectionChanged?(state: 'connected' | 'degraded' | 'disconnected'): void;
-};
+type BridgeSessionOptions = Omit<SessionMapperOptions, 'namespace'> & { token: string };
 
 export class PiBridgeSession {
   private readonly mapper: PiSessionMapper;
@@ -49,41 +45,49 @@ export class PiBridgeAdapter implements SessionObservationAdapter {
     const sessionOwners = new Map<string, net.Socket>();
     const publish = (socket: net.Socket, observation: SessionObservation, isHello = false, disconnected = false): void => {
       const owner = sessionOwners.get(observation.sessionId);
-      if (disconnected) {
+      if (disconnected || observation.status === 'offline') {
         if (owner !== socket) return;
         sessionOwners.delete(observation.sessionId);
       } else if (isHello) {
         // Metadata can preserve an unread baseline, but only hello admits a new owner.
         sessionOwners.set(observation.sessionId, socket);
       } else if (owner !== socket) return;
-      sink.publish(observation);
+      sink.publish(observation.status === 'offline' ? { ...observation, connected: false } : observation);
     };
-    // TCP/socket acceptance is not online evidence. Only a validated hello counts,
-    // and each start() owns its peers independently even when the adapter is shared.
-    const connectedSockets = new Set<net.Socket>();
     let stopping = false;
+    let reported = 0;
+    // A session switch can retire an identity and admit another in one hello.
+    // Report only the final owner count, never a transient offline edge.
+    function reportPresence(): void {
+      if (stopping || reported === sessionOwners.size) return;
+      reported = sessionOwners.size;
+      try { sink.connectionChanged(reported ? 'connected' : 'disconnected', reported); }
+      catch { /* An observer failure cannot interrupt peer cleanup. */ }
+    }
     let stopPromise: Promise<void> | undefined;
     const server = net.createServer(socket => {
       if (stopping || sockets.size >= MAX_PEERS) { socket.destroy(); return; }
       sockets.add(socket);
       let authenticated = false;
+      let lease: NodeJS.Timeout | undefined;
       socket.setTimeout(MAX_UNAUTHENTICATED_IDLE_MS, () => { if (!authenticated) socket.destroy(); });
       let buffer = '';
       const bridge = new PiBridgeSession({
         token,
+        // Only accepted frames renew the lease. Raw bytes, stale sequence numbers
+        // and messages for a different session must not keep this peer online.
+        onActivity: requested => {
+          if (lease) lease.refresh();
+          else if (requested) lease = setTimeout(() => socket.destroy(), LEASE_MS).unref();
+        },
         publishDisconnected: observation => publish(socket, observation, false, true),
         publish: (observation, isHello) => { if (!stopping && !socket.destroyed) publish(socket, observation, isHello); },
         connectionChanged: state => {
           if (stopping) return;
           if (state === 'connected' && !socket.destroyed) {
             authenticated = true;
-            // Legacy extensions do not negotiate heartbeats; silence is not disconnection.
+            // Old extensions may be silent indefinitely after hello.
             socket.setTimeout(0);
-            const wasOnline = connectedSockets.size > 0;
-            connectedSockets.add(socket);
-            if (!wasOnline) sink.connectionChanged('connected');
-          } else if (state === 'disconnected' && connectedSockets.delete(socket) && connectedSockets.size === 0) {
-            sink.connectionChanged('disconnected');
           }
         },
       });
@@ -106,14 +110,17 @@ export class PiBridgeAdapter implements SessionObservationAdapter {
           }
           if (line) {
             try { bridge.handle(JSON.parse(line)); } catch { /* malformed input is isolated */ }
+            reportPresence();
           }
           newline = buffer.indexOf('\n');
         }
       });
       socket.on('close', () => {
+        clearTimeout(lease);
         sockets.delete(socket);
         try { bridge.disconnected(); } catch { /* observer failures cannot retain a closed peer */ }
         bridges.delete(bridge);
+        reportPresence();
       });
       socket.on('error', () => socket.destroy());
     });
@@ -129,13 +136,11 @@ export class PiBridgeAdapter implements SessionObservationAdapter {
       stop() {
         if (stopPromise) return stopPromise;
         stopping = true;
-        const wasOnline = connectedSockets.size > 0;
-        connectedSockets.clear();
         let cleanupFailed = false;
         // Install the shared promise before publishing cleanup: sinks may reenter stop().
         stopPromise = new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
           .then(() => {
-            if (wasOnline) sink.connectionChanged('disconnected');
+            if (reported) sink.connectionChanged('disconnected', 0);
             if (cleanupFailed) throw new Error('pi observer cleanup failed');
           });
         for (const bridge of bridges) {

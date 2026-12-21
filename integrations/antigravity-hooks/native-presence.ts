@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { lstatSync } from 'node:fs';
 import { startNativeReceiver } from '../hook-runtime/native-receiver.js';
 import { privatePath } from '../hook-runtime/private-activation.js';
 import {
@@ -6,6 +7,7 @@ import {
   createNativeHostProbe,
   nativePid,
   sameHost,
+  validNativeIdentity,
   verifyNativeHost,
   type NativeHostIdentity,
   type NativeHostProbe,
@@ -31,7 +33,17 @@ function parse(text: string): Delivery | null {
     : null;
 }
 
-type Host = { identity: NativeHostIdentity; runId: string; sessions: Set<string>; seen: Set<string> };
+type Host = { identity: NativeHostIdentity; fileId: string | null; runId: string; sessions: Set<string>; seen: Set<string> };
+
+function executableId(path: string): string | null {
+  try {
+    const file = lstatSync(path, { bigint: true });
+    if (!file.isFile() || !(file.mode & 0o111n)) return null;
+    return [file.dev, file.ino, file.uid, file.mode, file.size, file.mtimeNs].join(':');
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Normal-start ingress for Antigravity CLI hooks.
@@ -53,13 +65,24 @@ export async function startAntigravityNativePresence(options: {
       process.getuid?.() === undefined) {
     throw new Error('Invalid Antigravity native configuration');
   }
-  const probe = options.probe ?? createNativeHostProbe(options.probePath);
+  const nativeProbe = options.probe ?? createNativeHostProbe(options.probePath);
   if (!options.probe) {
     const warm = await createNativeHostProbe(options.probePath, 3000)(process.pid);
     if (!warm || warm.uid !== process.getuid?.()) throw new Error('Native helper unavailable');
   }
 
   const hosts = new Map<number, Host>();
+  // macOS reports agy.<timestamp>.old after an in-place update. Keep the original
+  // identity for both polling and hook ancestry, only for an already verified run.
+  const probe: NativeHostProbe = async pid => {
+    const current = await nativeProbe(pid);
+    const host = hosts.get(pid);
+    if (!host?.fileId || !validNativeIdentity(current, pid) || current.executable === host.identity.executable) return current;
+    const original = host.identity.executable;
+    if (!current.executable.startsWith(original) || !/^\.\d+\.old$/.test(current.executable.slice(original.length))) return current;
+    const pinned = { ...current, executable: original };
+    return sameHost(pinned, host.identity) && executableId(current.executable) === host.fileId ? pinned : current;
+  };
   const retired = new Set<string>();
   const retiredOrder: string[] = [];
   const MAX_ACTIVE_HOSTS = 32;
@@ -117,7 +140,7 @@ export async function startAntigravityNativePresence(options: {
       }
       if (!host) {
         if (hosts.size >= MAX_ACTIVE_HOSTS) return false;
-        host = { identity, runId: randomUUID(), sessions: new Set(), seen: new Set() };
+        host = { identity, fileId: executableId(identity.executable), runId: randomUUID(), sessions: new Set(), seen: new Set() };
         hosts.set(identity.pid, host);
       }
 

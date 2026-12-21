@@ -93,7 +93,10 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 - 展示所有**在线且显式绑定**的连接宠物，不按 Provider 或资产去重。
 - 默认是宠物全景，不给每只宠物常驻一套技术标签。
 - 点击一只模型，或使用对应 HTML 键盘入口，进入聚焦状态。
+- 同时有多只在线宠物时，首页底部按连接顺序显示名称和状态，可直接切换聚焦。「查看连接」打开当前聚焦宠物所属的连接详情。
+- 有在线宠物时，其他连接恢复失败可通过「需处理」数量进入首条故障详情。故障入口不展示离线宠物。
 - 聚焦时显示：Agent 类型、宠物名、当前状态、连接名称。
+- 同一连接有多个会话正在工作或等用户处理时，聚焦状态按行为分别显示会话数，最近发生的行为排在前面。只有一个活跃会话时沿用单项状态。
 - 点击空白、按 Escape 或返回全景，退出聚焦。
 - 被聚焦的连接离线或解绑后，清除失效聚焦。
 - 连接操作属于连接功能域，不在首页重做连接表单。
@@ -103,7 +106,7 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 | 场景 | 必须表达的事实 |
 | --- | --- |
 | 没有连接记录 | 显示「去添加连接」；没读到记录时不当作零条 |
-| 有记录但没有在线连接 | 显示「还没有在线宠物」和「查看连接」，不推断 Agent 是否已启动 |
+| 有记录但没有在线连接 | 有连接出错时显示「连接需要处理」，点「查看连接」进入首条出错连接的详情。其余情况显示「还没有在线宠物」，仅全部暂停时显示「所有连接都已暂停」。pi 退出但仍在监听时不算暂停 |
 | 有 Agent 在线，但在线连接都没选宠物 | 显示「去选宠物」，不生成默认桌宠 |
 | 一只/多只在线宠物 | 各自对应独立连接，多个同类型 Agent 也应可区分 |
 | 聚焦一只 | 显示身份与可信状态；可退回全景 |
@@ -178,7 +181,10 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 当前是列表/详情结构，窄窗口可从详情返回列表。原型可换形式，但必须支持：
 
 - 多条连接，同 Provider、同名连接也不误合并；当前上限 64 条。
+- 连接页和首页用同一套显示序号区分同名连接。序号按全部记录分配，暂停和下线不改变其他连接的序号，重命名仍编辑原名。
+- 多条连接时显示在线连接数与连接总数。列表按连接展示活动或连接状态。存在连接故障时，点「需处理」依次定位出错的连接。
 - 核心身份：连接名称、Provider、单一主要连接状态、配置位置。
+- 连接详情显示当前宠物或「未绑定」。通过「选宠物」或「管理绑定」给该连接绑定、改用或解绑，点选即保存，关闭弹窗不改绑定。与宠物页共享绑定记录，不切换收藏预览。
 - 配置位置可以省略显示，但在定位/授权需要时能够查看完整目标。
 - 原位重命名：自动选中原名称，非空、最多 40 字，保存/取消，失败保持可处理状态。
 - 添加方式：自动扫描为优先入口，手动添加为补充。
@@ -187,22 +193,23 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 ### 7.2 自动扫描
 
 ```text
-自动扫描 → 必要的原生扫描授权 → 正在查找安装
+自动扫描 → 一次原生授权 → 正在查找安装
   ├─ 用户取消 → 返回连接列表
   ├─ 无安装 / 部分扫描受限 / 扫描失败 → 重试或手动添加
-  └─ 找到候选 → 选择安装/查看已有连接
-       → 明确目标，读取并预览 → 检查中
+  └─ 找到候选 → 查看已有连接，或在结果卡片中核对安装与配置目录
+       → 读取并预览 → 检查中（可取消）
        → 展示精确连接变更 → 取消 或 确认连接
 ```
 
-- 扫描不自动安装、不执行候选程序、不启动 Agent。
-- 识别 pi、Claude Code、Codex；只对已验证安装提供可执行接入动作，不能把“发现路径”画成绿色“兼容”。
+- 授权前列出本次检查的程序和位置。确认后才开始查找，包括 pi。取消授权则返回连接页。扫描不自动安装、不执行候选程序、不启动 Agent。
+- 识别 pi、Claude Code、Codex、Antigravity CLI；只对已验证安装提供可执行接入动作，不能把“发现路径”画成绿色“兼容”。
 - 多安装时允许区分安装方式、版本和位置；技术明细不是默认页面必须铺开的内容。
 - 已有连接优先查看详情；尚未配置的 Codex 记录仍可继续读取与预览，不能被“已添加”堵死。
-- 可以取消扫描、重新扫描，部分 Provider 扫描失败不等于所有结果无效。从 Codex 详情发起的扫描及重扫只查 Codex，不请求 Claude 扫描授权，也不查 pi；macOS 的 Codex 扫描范围包括 ChatGPT.app 内置入口。
+- 可以取消扫描、重新扫描，部分 Provider 扫描失败不等于所有结果无效。从 Codex 或 Antigravity CLI 详情发起的扫描及重扫只请求和检查该 Agent；macOS 的 Codex 扫描范围包括 ChatGPT.app 内置入口。
 - Codex 自定义目标继续使用原连接位置，不能静默回退到默认配置。
 - 安装/目标发生变化，要求重新扫描或重新预览；不得确认过期计划。
-- 读取授权显示完整目标、该 Agent 的检查范围，以及不改动 Agent 配置的边界。目标尚无记录时说明预览会添加记录，取消写入不撤销记录；已有记录不重复提示。
+- 结果卡片直接显示完整目标、该 Agent 的检查范围，以及不改动 Agent 配置的边界。目标尚无记录时说明预览会添加记录，取消写入不撤销记录。已有记录不重复提示。
+- 选择安装不会读取配置。Codex 独立安装可选同时连接共享 app-server，默认关闭，切换安装后清除勾选。只有点击「读取并预览」才开始检查目标。确认写入仍需单独查看变更预览。
 
 ### 7.3 手动添加 / 更换位置
 
@@ -211,13 +218,15 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 | 阶段 | 输入/操作 | 继续条件 |
 | --- | --- | --- |
 | 选择配置文件夹 | 原生目录选择器，显示选定路径 | 已选择有效路径 |
-| 选择 Agent | 选择 Provider；pi 可检查/重新检查位置 | 已授权、有 Provider、无相同 Provider+位置的重复记录；pi 已完成一次检查 |
-| 命名连接 | 名称，默认“个人配置” | 非空且不超过 40 字 |
+| 选择 Agent | 核对或选择 Agent 类型，pi 可检查/重新检查位置 | 已授权、已选类型、同类型和位置没有重复记录，pi 已完成一次检查 |
+| 命名连接 | 核对类型和完整路径，编辑名称或按回车接受默认值 | 非空且不超过 40 字 |
 
 - 两个入口都直接打开系统目录选择器；取消选择回到原处。名称页可返回修改 Agent，目录可重选。
+- 手动添加时，根据目录末尾的 `.pi/agent`、`.claude`、`.codex`、`.agents` 或 `.gemini/config` 预选类型，允许改选。其他目录由用户选择类型。预选不触发扫描，也不证明安装可用。
+- 默认名称取 Agent 类型名，重名时从 2 开始追加序号。返回上一步保留自填名称。同类型和位置已添加时可直接「查看已有连接」。
 - 只接受从原生选择器取得并由 Main 核对的目录，没有路径粘贴或单独授权任意路径的入口。选择文件夹不触发 pi 配置读取；点「检查位置」才读取。
-- pi 检查发现问题可展示发现项；保存记录不代表允许部署，真正写入仍由后续预览限制。
-- 手动选择包含 pi、Claude Code、Codex、OpenCode、Gemini CLI、Cursor；后三种当前只可记录元数据，不能实际接入。
+- pi 添加或更换位置后，详情沿用刚刚对该目录的检查结果和发现项。检查结果仅在本次运行中保留，保存记录不代表允许部署，真正写入仍由后续预览限制。
+- 手动选择包含 pi、Claude Code、Codex、Antigravity CLI、OpenCode、Gemini CLI、Cursor；后三种当前只可记录元数据，不能实际接入。
 - 更换位置直接核对原位置和新位置；pi 仍需检查新目录，确认只改位置，不重选 Provider 或提交名称。已经部署/配置、存在不确定状态及旧兼容记录不能任意换目录，应先完成撤回再添加。
 - 不能把更换位置设计成把旧扩展自动搬到新目录。
 
@@ -238,23 +247,48 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 
 动作必须由实际可用能力控制，不仅凭状态文字猜测。位置检查结果、连接健康、Session 业务状态不能合并为一个“成功/失败”灯。
 
+pi、Codex 和 Antigravity CLI 在线时，详情显示该配置当前观察到的会话数。同一配置的多个会话仍共用一只宠物。pi 只在首次部署等待接入时提示 `/reload`。继续连接、应用重开或最后一个会话退出后，监听已就绪时显示「等待 pi 重新连接」，收到有效会话后再显示在线。
+
+pi 恢复失败时区分配置文件夹缺失、原扩展无法核验、监听目录权限异常和监听地址占用。只有确认原配置文件夹不存在时才显示「找不到配置文件夹」，提示将原文件夹放回页面列出的位置。路径不安全或不可读时保留核验失败提示。无法核验扩展时，旧的位置检查结果不能继续显示「位置可用」。
+
+允许恢复时显示「重试连接」，重新核验原有文件和监听目录，保留宠物绑定。成功后若上次检查发现文件夹不存在，位置检查回到「未检查」，其他检查发现的问题仍保留。
+
+连接详情在在线标记旁单独显示已确认的工作或等待状态，与首页聚焦时使用同一统计口径。每个会话只计入一项，等待期间不重复计作工作。离线、仅在线和未读结果均不计入活动数。
+
+「在线会话」只列当前连接仍在线的会话，按已有会话名、项目名或「会话」显示。同名时用序号区分，优先沿用已有的具名气泡标签。没有已确认的工作或等待行为时只显示在线。下线后移出列表，未读结果仍可单独处理。
+
+同一 Codex 连接的会话按首次观察顺序编号。首条沿用连接名称，后续用「· 2」「· 3」区分。只要还有会话在线，其他会话下线或结束请求都不改变已有编号，新会话也不复用空出的编号。若某条会话断开时请求结果仍未确认，详情单独标出最近一条这样的会话，避免误读其他会话的返回结果。全部下线后清空编号和并发断线提示，沿用上次会话反馈。
+
+保存多条连接后，连接页按「等你处理」「错误未读」「完成未读」「工作中」的顺序显示有任务的类别。实时状态按在线会话计数，未读结果按通知计数。点击类别可定位到对应会话或最新一条匹配结果，多条连接匹配时可重复点击切换连接。跳转不会将结果标为已读。
+
+底部「连接」标签显示未读总数，连接列表显示各自的未读数。详情只列该连接仍未读的完成和错误结果，最新的在前。会话退出或隐藏桌面气泡后仍可逐条「标为已读」。该操作只确认选中的通知，不尝试打开 Agent。读完后列表自动收起，不保留已读历史。
+
+Claude Code 已启用任务反馈、当前等待新会话时，可展开查看该连接最近一次离线会话的反馈。只收到会话信号时显示「未确认任务执行」。收到匹配的工具结果或响应停止信号后显示「已收到任务反馈」，最终结果仍需在原会话确认。这一信息随新会话上线收起，不触发故障、通知或重试。
+
+错误未读项提供下一步操作。Claude Code 只有在任务匹配且错误类别明确时才区分认证、访问权限、计费、限流、服务、请求或模型问题。其他错误提示回到原会话核对。应用不读取错误正文或代用户重发请求。
+
+Codex 和 Antigravity CLI 在新建连接时可从「查找程序」进入定向扫描。若 Agent Pet 数据目录未通过私有目录校验，修正权限后可在详情中「重新检查」。复查只重新核验目录和登记记录，不自动扫描、部署或恢复监听。登记记录本身无效时仍阻止操作。
+
 ### 7.5 Provider 差异
 
 | 项目 | pi | Claude Code | Codex CLI |
 | --- | --- | --- | --- |
-| 连接依据 | pi TUI 的安装包与入口 | macOS npm 程序入口；使用 `skills` 插件时还要支持自动加载 | 独立安装核对 CLI；共享模式另核对宿主；桌面内置入口核验签名 |
+| 连接依据 | pi TUI 的安装包与入口 | macOS npm、官方独立安装或 Homebrew Cask；使用 `skills` 插件时还要支持自动加载 | 独立安装核对 CLI；共享模式另核对宿主；桌面内置入口核验签名 |
 | 常见配置位置 | `~/.pi/agent`，实际位置可能由环境指定 | `~/.claude` 或项目 `.claude` | 实际 CODEX_HOME，通常 `~/.codex`；不是项目 `.codex` |
-| 设置变更 | 新建 `extensions/agent-pet.ts` 及必要目录 | 默认配置新建本地插件；自定义配置在 `settings.json` 中添加观察规则 | 在目标 `hooks.json` 中添加观察规则，并保存私有连接材料 |
+| 设置变更 | 新建 `extensions/agent-pet.ts` 及必要目录 | npm 默认配置新建本地插件；其余新连接在 `settings.json` 中添加观察规则 | 在目标 `hooks.json` 中添加观察规则，并保存私有连接材料 |
 | 预览重点 | 精确目录、扩展文件、创建是否被阻止 | 所选程序、观察范围和配置文件；换绑核对新旧程序，不改 Claude 配置 | 完整程序地址（共享宿主不同时另列）、将新建或追加的文件和观察用途；换绑核对新旧程序，不改 Hooks |
 | 用户后续操作 | 自行启动 pi；已运行时在安全空闲时 `/reload` | 新设置/升级后需新 Claude 会话；不会接管未向新观察器报到的旧进程 | 用户在 Codex `/hooks` 中独立审核，再产生实际活动 |
-| 恢复差异 | 保存连接后存在显式重新连接路径 | 未暂停的正常模式可校验后恢复；显式暂停保持暂停 | 校验已有材料恢复，不能重复追加 hooks |
+| 恢复差异 | 未暂停的常规连接启动时尝试恢复，仍可手动重新连接 | 未暂停的正常模式可校验后恢复；显式暂停保持暂停 | 校验已有材料恢复，不能重复追加 hooks |
 | 特有分支 | 同名文件、入口/忽略规则等可能阻止部署 | 旧陪伴模式、启用任务反馈升级、旧启动命令复制分支 | 安装扫描证据失效需重新扫描；不提供任意程序文件选择 |
+
+[Antigravity CLI](../integrations/antigravity-hooks/README.md) 核对 `agy` 程序，在所选配置目录预览 `hooks.json` 变更，默认目录为 `~/.gemini/config`。未暂停连接启动时校验并尝试恢复。CLI 与桌面宿主分别核对。
 
 **不能统一掉的边界：**
 
 - Agent Pet 不自动启动、重载、信任或审批这些 Agent。连接确认是授权本应用的设置变更，不是同意它代用户执行任务。
 - 部署成功不保证扩展已经加载，更不保证立即出现宠物。
 - 新建 Codex 空会话不保证立刻产生启动反馈；不能用等待几秒就强行显示在线。
+- 支持模型请求观察的 Codex 连接按会话显示工作中及最近一次请求结果。根轮次中断后显示「本轮已中断」。回到等待活动时，若本次运行已有会话反馈，显示该连接最近退出的会话结果，避免重复引导审核。失败或结果未确认时，提醒先核对最终结果，以免重复提交。
 - Claude 的旧陪伴模式只有存在性观察；任务反馈升级必须显式预览与确认。旧终端启动命令分支仍需可呈现，但不是新用户的主流程。
 - Codex 首次确认只核对程序、文件和用途。可写时用途紧接标题，程序与写入目标成组呈现：保留可选取的完整路径，允许沿目录换行，突出末级文件名。按实际计划区分仅会话起止与含任务活动的观察；不列事件清单、脱敏命令占位或固定超时，也不转移到折叠区。Codex `/hooks` 的独立审核不变，不暴露私有命令或已有 hooks。
 - pi 可写时列出真正要新建的扩展和缺少的目录；受阻时只展示相关位置和原因。Claude 按实际计划说明安装插件或新建／追加规则，不按目录名猜。
@@ -350,6 +384,7 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 | 错误未读 | 会话名 + 错误状态 | 确认已读、移除气泡，并尝试打开原会话 |
 
 - 每个 Session 最多一个气泡，多 Session 独立，不做跨会话合并或去重。
+- 同一连接同时出现同名气泡时，后出现的名称附加序号。重复事件、改名、断线和原结果恢复不调整气泡顺序。桌面和连接页确认同一条通知，旧通知上的点击不能清掉后续轮次的新结果。
 - 多个气泡紧凑堆叠，悬停或键盘聚焦展开；布局可在宠物上方/下方适配空间。
 - 名称来自 Agent 原生名称、项目名称或生成名称，不能拿对话正文冒充标题。
 - 不显示 prompt、回答、工具参数/输出、transcript、凭据、token 或精确进度。
@@ -366,7 +401,7 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 | 扫描 Claude/Codex 安装 | 原生授权框 | 是否允许检查指定安装范围 |
 | 选择配置文件夹 | 原生目录选择器 | 哪个目录是目标 |
 | 路径读取授权能力 | 原生授权框；当前手动流程主要用选择器 | 是否读取这个明确目标；不是写入许可 |
-| 自动发现后的读取预览 | 应用弹窗 | 对候选配置进行检查并生成变更预览 |
+| 自动发现后的读取预览 | 扫描结果卡片 | 对候选配置进行检查并生成变更预览 |
 | Claude 手动程序选择分支 | 原生文件选择器 | 哪个受支持的 Claude 安装；Codex 不沿用此设计 |
 | 连接写入预览 | Provider 对应应用弹窗 | 是否应用这次精确变更 |
 | 移除连接 | 应用确认弹窗 | 是否撤回这条连接，接受对应后果 |
@@ -393,7 +428,7 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 
 | 能力 | pi | Claude 任务反馈模式 | Codex |
 | --- | --- | --- | --- |
-| 持续工作、思考、输出 | 有对应可靠事实时展示 | 不从 submit/前置 hook 推断持续工作 | 同 Claude |
+| 持续工作、思考、输出 | 有对应可靠事实时展示 | 不从 submit/前置 hook 推断持续工作 | 当前根轮次的模型采样请求期间显示工作中，不细分思考与输出 |
 | 读/写/搜索/命令 | 对应工具执行区间 | 已知工具结果后的短反馈 | Bash / apply_patch 结果后的短反馈，不从正文猜读取/搜索 |
 | 整轮完成未读 | 有终态且确认空闲时 | Stop 不足以证明完成 | Stop/工具返回不足以证明完成 |
 | 整轮错误未读 | 支持的终态错误 | 已知当前请求的 StopFailure | 当前无统一可靠来源，不承诺 |
@@ -404,7 +439,7 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 
 多会话气泡独立，但一只连接宠物同一时刻只有一个选中的视觉状态。快速事件可能相互覆盖，不承诺排队播完。拖动优先于本地悬停/选择反馈，结束后恢复最新业务状态。连接动作不是每次页面打开都重播。
 
-原型基线之后，`7c47b9c` 加入了分阶段播放。版本 3 的宠物包可为 `idle`、`working` 和 `dragging` 配置 `in / loop / out`。界面按实际映射展示，旧包仍可使用单片段。
+原型基线之后，`7c47b9c` 加入了分阶段播放。`schemaVersion: 3` 的宠物包可为 `idle`、`working`、`dragging` 配置 `in / loop / out`。入场和退场可省略，旧包保持原有映射。
 
 ## 12. 空态、错误和忙碌状态的设计要求
 
@@ -519,13 +554,13 @@ Agent Pet 是本机 macOS 桌面陪伴应用：被动观察用户已安装的 Ag
 | 正式入口、导航、资产选择、恢复默认 | [ManagementApp.tsx](../apps/desktop/src/renderer/management/ManagementApp.tsx) |
 | 首页可见条件、状态、聚焦 | [home-projection.ts](../apps/desktop/src/renderer/management/home-projection.ts)、[CompanionScene.tsx](../apps/desktop/src/renderer/management/CompanionScene.tsx) |
 | 宠物、收藏、绑定、试播、导入 | [PetsView.tsx](../apps/desktop/src/renderer/management/PetsView.tsx)、[PetImportControl.tsx](../apps/desktop/src/renderer/management/PetImportControl.tsx) |
-| 连接、扫描、手动添加 | [ConnectionsView.tsx](../apps/desktop/src/renderer/management/ConnectionsView.tsx)、[ManualConnectionDialog.tsx](../apps/desktop/src/renderer/management/ManualConnectionDialog.tsx)、[DetectedSetupDialog.tsx](../apps/desktop/src/renderer/management/DetectedSetupDialog.tsx) |
+| 连接、扫描、手动添加 | [ConnectionsView.tsx](../apps/desktop/src/renderer/management/ConnectionsView.tsx)、[ManualConnectionDialog.tsx](../apps/desktop/src/renderer/management/ManualConnectionDialog.tsx)、[DetectedCliResult.tsx](../apps/desktop/src/renderer/management/DetectedCliResult.tsx)、[useDetectedSetup.ts](../apps/desktop/src/renderer/management/useDetectedSetup.ts) |
 | Provider 预览与维护 | [DeploymentControls.tsx](../apps/desktop/src/renderer/management/DeploymentControls.tsx)、[ClaudeConnectionControls.tsx](../apps/desktop/src/renderer/management/ClaudeConnectionControls.tsx)、[CodexConnectionControls.tsx](../apps/desktop/src/renderer/management/CodexConnectionControls.tsx)、[RemoveConnectionDialog.tsx](../apps/desktop/src/renderer/management/RemoveConnectionDialog.tsx) |
 | 设置选项、默认值、范围 | [SettingsView.tsx](../apps/desktop/src/renderer/management/SettingsView.tsx)、[preferences.ts](../apps/desktop/src/shared/preferences.ts) |
 | 桌面实例、工具栏、气泡 | [desktop-pets.ts](../apps/desktop/src/main/desktop-pets.ts)、[App.tsx](../apps/desktop/src/renderer/app/App.tsx)、[Toolbar.tsx](../apps/desktop/src/renderer/features/pet-controls/Toolbar.tsx)、[BubbleStack.tsx](../apps/desktop/src/renderer/features/session-bubbles/BubbleStack.tsx) |
 | 原生权限、菜单、删除限制 | [management.ts](../apps/desktop/src/main/management.ts)、[configuration-ipc.ts](../apps/desktop/src/main/configuration-ipc.ts)、[configurations.ts](../apps/desktop/src/main/configurations.ts) |
-| Provider 版本与事实能力 | [pi](../integrations/pi-extension/README.md)、[Claude](../integrations/claude-hooks/README.md)、[Codex](../integrations/codex-hooks/README.md)、[动画触发能力](../packages/pet-runtime/TRIGGER-MAPPING.md) |
-| 资产作者契约与动画播放 | [作者指南](../packages/pet-runtime/ARTIST-GUIDE.md)、[动作目录](../packages/pet-runtime/src/actions.ts)、[分阶段动画](../apps/desktop/src/renderer/shared/ANIMATION-TRANSITIONS.md) |
+| Provider 版本与事实能力 | [pi](../integrations/pi-extension/README.md)、[Claude](../integrations/claude-hooks/README.md)、[Codex](../integrations/codex-hooks/README.md)、[Antigravity CLI](../integrations/antigravity-hooks/README.md)、[动画触发能力](../packages/pet-runtime/TRIGGER-MAPPING.md) |
+| 资产作者契约与阶段动画 | [作者指南](../packages/pet-runtime/ARTIST-GUIDE.md)、[动作目录](../packages/pet-runtime/src/actions.ts)、[分阶段动画](../apps/desktop/src/renderer/shared/ANIMATION-TRANSITIONS.md) |
 
 仓库内 `test-support` 展示入口、原型和截图仅是设计/观察辅助，不是额外的产品功能。`PiConnectionPanel`、`PiPreflightPanel`、`PetSizeControl` 在此基线未被正式管理入口引用，不应把它们再画成必须保留的页面。
 

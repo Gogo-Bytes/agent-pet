@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import type { Readable } from 'node:stream';
+import { readScalarFields } from '../hook-runtime/fields.js';
 import { MAX_CLAUDE_HOOK_BYTES, normalizeClaudeHook } from './normalize.js';
 
 const pathValue = (value: unknown): value is string => typeof value === 'string' && isAbsolute(value) &&
@@ -47,7 +48,7 @@ function activation(path: unknown): { url: string; token: string } {
       url.username || url.password || url.search || url.hash || url.href !== v.url) throw new Error();
   return { url: v.url, token: v.token };
 }
-function readMessage(input: Readable): Promise<string | undefined> {
+function readMessage(input: Readable): Promise<Buffer | undefined> {
   return new Promise(resolve => {
     const chunks: Buffer[] = []; let size = 0, settled = false;
     const finish = (accept: boolean) => {
@@ -58,7 +59,7 @@ function readMessage(input: Readable): Promise<string | undefined> {
       const closed = () => { clearImmediate(pending); input.off('error', ignore); input.off('close', closed); };
       const pending = setImmediate(() => { if (input.closed) closed(); });
       input.on('error', ignore); input.once('close', closed); input.destroy();
-      const message = accept ? Buffer.concat(chunks).toString('utf8') : undefined;
+      const message = accept ? Buffer.concat(chunks) : undefined;
       chunks.length = 0; resolve(message);
     };
     const data = (chunk: unknown) => {
@@ -75,7 +76,15 @@ function readMessage(input: Readable): Promise<string | undefined> {
 async function main(): Promise<void> {
   const message = await readMessage(process.stdin);
   if (message === undefined) return;
-  const parsed = normalizeClaudeHook(message);
+  // Skip streamed text and batch results at byte level. Expose only the first
+  // non-final display signal per message to Main. Never return display content.
+  let input: string;
+  if (process.argv[3] === 'metadata') {
+    const fields = readScalarFields(message, new Set(['hook_event_name', 'session_id', 'prompt_id', 'agent_id', 'index', 'final']));
+    if (fields.hook_event_name !== 'MessageDisplay' && fields.hook_event_name !== 'PostToolBatch') return;
+    input = JSON.stringify(fields);
+  } else input = message.toString('utf8');
+  const parsed = normalizeClaudeHook(input);
   if (parsed.status !== 'accepted' || parsed.fact.childId !== undefined) return;
   const configured = activation(process.argv[2]);
   const body = JSON.stringify({ schemaVersion: 2, hookPid: process.pid, eventId: randomUUID(), fact: parsed.fact });

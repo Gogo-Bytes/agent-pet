@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { AntigravityConnectionState } from '../../shared/antigravity-connection.js';
+import { connectedTitle, dataDirectoryNotice } from './connection-copy.js';
 import { Modal, ModalButton, ModalCard } from './components/Modal.js';
 import { Icon, type IconName } from './components/icons.js';
 
@@ -13,8 +14,8 @@ export function antigravityConnectionSummary(
   state: AntigravityConnectionState | undefined,
 ): { title: string; tone: 'online' | 'waiting' | 'quiet' | 'error' } {
   switch (state?.status) {
-    case 'observing': return { title: '已连接', tone: 'online' };
-    case 'waiting': return { title: '等待活动', tone: 'waiting' };
+    case 'observing': return { title: connectedTitle(state.observedSessions), tone: 'online' };
+    case 'waiting': return { title: state.canResume ? '等待重新连接' : '等待活动', tone: 'waiting' };
     case 'disabled': return { title: '已暂停', tone: 'quiet' };
     case 'failed': return { title: '连接需要处理', tone: 'error' };
     default: return { title: '还未连接', tone: 'quiet' };
@@ -23,6 +24,7 @@ export function antigravityConnectionSummary(
 
 const notices: Record<AntigravityConnectionState['notice'], string> = {
   none: '',
+  'data-directory': dataDirectoryNotice, 'scan-required': '',
   'rescan-required': '需要重新查找 Antigravity CLI 程序。',
   'unsupported-installation': '无法确认这个 Antigravity CLI 程序。',
   'preview-failed': '无法检查连接设置。',
@@ -48,7 +50,7 @@ export function AntigravityConnectionControls({ record, api, run, busy, visible,
   const preview = state?.preview;
   const summary = antigravityConnectionSummary(state);
   const disabled = busy || !!state?.busy;
-  const needsScan = state?.notice === 'rescan-required' || state?.notice === 'unsupported-installation';
+  const needsScan = state?.notice === 'scan-required' || state?.notice === 'rescan-required' || state?.notice === 'unsupported-installation';
   const cancelButton = useRef<HTMLButtonElement>(null);
   const configureButton = useRef<HTMLButtonElement>(null);
   const previousPreview = useRef<string | null>(null);
@@ -96,9 +98,12 @@ export function AntigravityConnectionControls({ record, api, run, busy, visible,
         {state?.canRebind && (
           <button className="cfg-secondary" disabled={disabled} onClick={onScan}>更换 Antigravity 程序</button>
         )}
+        {state?.notice === 'data-directory' && (
+          <button className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.inspect(record.id))}>重新检查</button>
+        )}
         {state?.canConfigure && !preview && (
           <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={needsScan ? onScan : openPreview}>
-            {needsScan ? '重新扫描' : '设置连接'}
+            {needsScan ? '查找程序' : '设置连接'}
           </button>
         )}
         {state?.canResume && (

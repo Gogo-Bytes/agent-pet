@@ -7,7 +7,8 @@ export const hooksDisabledNotice = '这个配置关闭了 Hooks。开启后才�
 const MAX_BYTES = 64 * 1024, MATCHER = 'startup|resume|clear|compact';
 export const CLAUDE_USER_HOOK_EVENTS = Object.freeze(['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse',
   'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PreCompact', 'PostCompact'] as const);
-export type ClaudeUserHookEvent = typeof CLAUDE_USER_HOOK_EVENTS[number];
+export const CLAUDE_ACTIVITY_EVENTS = Object.freeze([...CLAUDE_USER_HOOK_EVENTS, 'Interrupt', 'PostToolBatch', 'MessageDisplay'] as const);
+export type ClaudeUserHookEvent = typeof CLAUDE_ACTIVITY_EVENTS[number];
 type HookEntry = { matcher: typeof MATCHER; hooks: [{ type: 'command'; command: string; timeout: 2 }] };
 type HookOwnershipBase = {
   directory: string; path: string; command: string; entry: HookEntry;
@@ -40,6 +41,7 @@ function entry(command: string): HookEntry { return { matcher: MATCHER, hooks: [
 export function eventEntry(command: string, event: ClaudeUserHookEvent): { matcher?: string; hooks: HookEntry['hooks'] } {
   const matcher = event === 'SessionStart' ? MATCHER : event === 'Notification' ? 'permission_prompt' :
     ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest'].includes(event) ? '.*' : undefined;
+  if (event === 'MessageDisplay' || event === 'PostToolBatch') command += ' metadata';
   return { ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: 'command', command, timeout: 2 }] };
 }
 function exactEntry(node: Node, command: string, event: ClaudeUserHookEvent = 'SessionStart'): boolean {
@@ -48,7 +50,7 @@ function exactEntry(node: Node, command: string, event: ClaudeUserHookEvent = 'S
   return node.kind === 'object' && node.members.length === (matcher === undefined ? 1 : 2) &&
     (matcher === undefined ? !member(node, 'matcher') : property(node, 'matcher')?.value === matcher) &&
     hooks?.kind === 'array' && hooks.items.length === 1 && child?.kind === 'object' && child.members.length === 3 &&
-    property(child, 'type')?.value === 'command' && property(child, 'command')?.value === command && property(child, 'timeout')?.value === 2;
+    property(child, 'type')?.value === 'command' && property(child, 'command')?.value === eventEntry(command, event).hooks[0].command && property(child, 'timeout')?.value === 2;
 }
 function structure(root: Node): { hooks?: Node; session?: Node; disabled: boolean } {
   const disable = property(root, 'disableAllHooks');
@@ -95,8 +97,8 @@ function matchesOwned(hooks: Node | undefined, ownership: HookOwnership): boolea
     property(hooks, event)?.items.filter(item => exactEntry(item, ownership.command, event)).length === 1);
 }
 function completeEvents(events: unknown): events is readonly ClaudeUserHookEvent[] {
-  return Array.isArray(events) && events.length === CLAUDE_USER_HOOK_EVENTS.length &&
-    CLAUDE_USER_HOOK_EVENTS.every(event => events.filter(item => item === event).length === 1);
+  return Array.isArray(events) && [CLAUDE_USER_HOOK_EVENTS, CLAUDE_ACTIVITY_EVENTS].some(plan =>
+    events.length === plan.length && plan.every((event, index) => event === events[index]));
 }
 function appendEvents(text: string, events: readonly ClaudeUserHookEvent[], command: string): { text: string; createdEvents: ClaudeUserHookEvent[] } {
   const createdEvents: ClaudeUserHookEvent[] = [];
@@ -123,10 +125,10 @@ export function isClaudeUserHookOwnership(value: unknown): value is HookOwnershi
         !Array.isArray(value.directories)) return false;
     if (version === 2) {
       const events = value.events, created = value.createdEvents;
-      if (!completeEvents(events) || !events.every((event, index) => event === CLAUDE_USER_HOOK_EVENTS[index]) ||
+      if (!completeEvents(events) ||
           !Array.isArray(created) || created.some(event => !events.includes(event)) ||
           created.length !== new Set(created).size ||
-          created.some((event, index) => index > 0 && CLAUDE_USER_HOOK_EVENTS.indexOf(event) <= CLAUDE_USER_HOOK_EVENTS.indexOf(created[index - 1])) ||
+          created.some((event, index) => index > 0 && events.indexOf(event) <= events.indexOf(created[index - 1])) ||
           created.includes('SessionStart') !== value.createdFields.sessionStart) return false;
     }
     const paths = directoryPaths(value.directory);
@@ -167,11 +169,11 @@ export function prepareClaudeUserHook(options: { directory: string; command: str
     exists = !absent(path); const source = readSource(context), text = source.text ?? '{}', root = scan(text), shape = structure(root);
     if (shape.disabled) return makePlan({ path, exists, canApply: false, notice: hooksDisabledNotice }, null, null);
     if (referenceCount(shape.hooks, options.command) !== 0) throw new Error();
-    const patched = appendEvents(text, options.events === undefined ? ['SessionStart'] : CLAUDE_USER_HOOK_EVENTS, options.command);
+    const patched = appendEvents(text, options.events ?? ['SessionStart'], options.command);
     const base: HookOwnershipBase = { directory: options.directory, path, command: options.command, entry: entry(options.command),
       createdFields: { hooks: !shape.hooks, sessionStart: !shape.session }, directories: context.directories.map(([path, stat]) => [path, withVolumeIdentity(path, stat)]) };
     const ownership: HookOwnership = options.events === undefined ? { ...base, schemaVersion: 1 } :
-      { ...base, schemaVersion: 2, events: [...CLAUDE_USER_HOOK_EVENTS], createdEvents: patched.createdEvents };
+      { ...base, schemaVersion: 2, events: [...options.events], createdEvents: patched.createdEvents };
     const plan = makePlan({ path, exists, canApply: true, notice: options.events === undefined ?
       '仅追加一个 SessionStart hook，保留原设置与 hooks。' : '仅追加所列观察 hooks，保留原设置与 hooks。' },
       source.text, structuredClone(ownership));
@@ -183,18 +185,18 @@ export function prepareClaudeUserHook(options: { directory: string; command: str
 /** Explicit preview only: a legacy registration must still be exact and enabled.
  * The original SessionStart group and every unrelated JSON token remain untouched.
  */
-export function prepareClaudeUserHookUpgrade(ownership: HookOwnership): HookPlan {
+export function prepareClaudeUserHookUpgrade(ownership: HookOwnership, events: readonly ClaudeUserHookEvent[] = CLAUDE_USER_HOOK_EVENTS): HookPlan {
   let path = '', exists = false;
   try {
     const context = contextFromOwnership(ownership); path = context.path;
-    if (ownership.schemaVersion !== 1) throw new Error();
+    if (ownership.schemaVersion !== 1 || !completeEvents(events)) throw new Error();
     const source = readSource(context); exists = source.text !== null;
     if (source.text === null) throw new Error();
     const shape = structure(scan(source.text));
     if (shape.disabled) return makePlan({ path, exists, canApply: false, notice: hooksDisabledNotice }, null, null);
     if (!matchesOwned(shape.hooks, ownership)) throw new Error();
-    const patched = appendEvents(source.text, CLAUDE_USER_HOOK_EVENTS.slice(1), ownership.command);
-    const upgraded: HookOwnership = { ...structuredClone(ownership), schemaVersion: 2, events: [...CLAUDE_USER_HOOK_EVENTS],
+    const patched = appendEvents(source.text, events.slice(1), ownership.command);
+    const upgraded: HookOwnership = { ...structuredClone(ownership), schemaVersion: 2, events: [...events],
       createdEvents: [...(ownership.createdFields.sessionStart ? ['SessionStart' as const] : []), ...patched.createdEvents] };
     const plan = makePlan({ path, exists, canApply: true, notice: '保留原 SessionStart，仅追加任务观察 hooks；确认后才生效。' },
       source.text, structuredClone(upgraded));

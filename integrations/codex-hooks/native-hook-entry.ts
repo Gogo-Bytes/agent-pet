@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
-import { readHookInput } from '../hook-runtime/input.js';
+import { readHookBytes } from '../hook-runtime/input.js';
 import { privatePath, readPrivateActivation } from '../hook-runtime/private-activation.js';
 import { validHookEndpoint } from '../hook-runtime/transport.js';
 import { normalizeCodexHook, MAX_CODEX_HOOK_BYTES } from './normalize.js';
 async function main(): Promise<void> {
   if (process.argv.length !== 3) return;
-  const input = await readHookInput(process.stdin, MAX_CODEX_HOOK_BYTES);
+  const input = await readHookBytes(process.stdin, MAX_CODEX_HOOK_BYTES);
   if (input === undefined) return;
   const normalized = normalizeCodexHook(input);
   if (normalized.status !== 'accepted' || normalized.fact.childId !== undefined) return;

@@ -10,7 +10,7 @@ import type { PreflightState } from '../shared/pi-preflight.js';
 import type { PiConnectionState } from '../shared/pi-connection.js';
 import { PiTemporaryDeployment, type TemporaryDeploymentPreview, type TemporaryDeploymentReceipt } from './pi-temp-deployment.js';
 
-import { recheckPiInstallation, type DetectedPiInstallation } from './pi-preflight-files.js';
+import { ReadBudget, recheckPiInstallation, type DetectedPiInstallation } from './pi-preflight-files.js';
 import { PiConnectionStore, sameIdentity, type SavedConnection } from './pi-connection-store.js';
 import { saveStat, type SavedStat } from './pi-temp-deployment.js';
 
@@ -82,9 +82,10 @@ export class PiConnection {
     for (const listener of this.listeners) listener(state);
     return state;
   }
-  // The legacy receiver aggregates validated live peers; this is not managed auth/ack evidence.
-  connectionChanged(state: 'connected' | 'degraded' | 'disconnected'): void {
+  // Only the adapter knows which validated session currently owns each stream.
+  connectionChanged(state: 'connected' | 'degraded' | 'disconnected', count = 0): void {
     if (this.closed || (!this.options.developmentEnvironment && this.state.receiving !== 'active')) return;
+    this.state.observedSessions = count;
     this.state.status = state === 'degraded' ? 'failed' : state;
     this.emit();
   }
@@ -202,9 +203,10 @@ export class PiConnection {
     }
     this.saved = next; this.state.saved = disabled ? 'disabled' : 'ready'; return true;
   }
-  private async startAdapter(config: PiBridgeConfig): Promise<void> {
+  private async startAdapter(config: PiBridgeConfig, restoring = false): Promise<void> {
     const epoch = ++this.callbackEpoch;
-    this.state.canResume = false; this.state.receiving = 'active'; this.state.status = 'configured-waiting';
+    this.state.canResume = false; this.state.receiving = 'active';
+    this.state.status = restoring ? 'disconnected' : 'configured-waiting';
     try {
       this.handle = await this.options.adapter.start(config, {
         publish: value => {
@@ -225,21 +227,35 @@ export class PiConnection {
           }
           if (this.acceptedObservations.get(value.sessionId) === value) this.rememberObservation(value);
         },
-        connectionChanged: state => { if (epoch === this.callbackEpoch) this.connectionChanged(state); },
+        connectionChanged: (state, count) => { if (epoch === this.callbackEpoch) this.connectionChanged(state, count); },
       });
     } catch {
       // The legacy adapter rejects before returning a listening handle; it never adopts an existing endpoint.
       this.callbackEpoch++; this.state.receiving = 'stopped';
+      this.state.canResume = !!this.saved && this.state.saved === 'ready';
       this.state.status = 'failed'; this.state.notice = 'start-failed';
     }
   }
   resume(): Promise<PiConnectionState> {
     return this.run(async () => {
       if (!this.state.canResume || !this.saved || !this.runtime || !this.owned) return;
+      const refuse = (notice: PiConnectionState['notice']) => {
+        this.state.status = 'failed';
+        this.state.notice = notice;
+      };
       try {
         // Revalidate the owned extension before recreating a lost temporary
         // directory. The endpoint and credential embedded in it stay unchanged.
-        if (!await this.owned.deployment.matches(this.owned.receipt) || this.closed) throw new Error();
+        if (!await this.owned.deployment.matches(this.owned.receipt)) {
+          // Only refine the reason for refusal. A directory check cannot authorize recovery.
+          const budget = new ReadBudget();
+          try {
+            await budget.ancestors(this.saved.target, true);
+            if (!await budget.stat(this.saved.target)) return refuse('resume-missing-target');
+          } catch { /* An unsafe or unreadable path is not evidence of a missing folder. */ }
+          return refuse('resume-extension');
+        }
+        if (this.closed) return;
         let now;
         try { now = await lstat(this.runtime.path); }
         catch (error) {
@@ -249,18 +265,19 @@ export class PiConnection {
           if (!now.isDirectory() || (now.mode & 0o7777) !== 0o700 || now.uid !== process.getuid?.()) throw new Error();
           this.runtime.stat = saveStat(now);
         }
-        if (!now.isDirectory() || !samePersistedIdentity(this.runtime.stat, now, this.runtime.path) ||
-            (now.mode & 0o7777) !== 0o700 || now.uid !== process.getuid?.()) throw new Error();
+        if (!now.isDirectory() || now.uid !== process.getuid?.()) return refuse('resume-refused');
+        if ((now.mode & 0o7777) !== 0o700) return refuse('resume-permissions');
+        if (!samePersistedIdentity(this.runtime.stat, now, this.runtime.path)) return refuse('resume-refused');
         const current = saveStat(now);
-        try { await lstat(this.saved.config.endpoint); throw new Error('Existing socket'); }
+        try { await lstat(this.saved.config.endpoint); return refuse('resume-occupied'); }
         catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
         const runtime = withVolumeIdentity(this.runtime.path, current);
         if (!sameIdentity(current, await lstat(this.runtime.path))) throw new Error();
         this.runtime.stat = current;
         this.saved = { ...this.saved, runtime, ownership: this.owned.deployment.exportOwnership(this.owned.receipt) };
-      } catch { this.state.status = 'failed'; this.state.notice = 'resume-refused'; return; }
+      } catch { return refuse('resume-refused'); }
       if (!this.persist(false) || this.closed) return;
-      await this.startAdapter(this.saved.config);
+      await this.startAdapter(this.saved.config, true);
     });
   }
   async restore(): Promise<void> {
@@ -306,6 +323,7 @@ export class PiConnection {
     });
   }
   private async stopHandle(): Promise<void> {
+    this.state.observedSessions = 0;
     this.callbackEpoch++; // Invalidate callbacks BEFORE awaiting stop, including late socket close/hello.
     // The epoch guard deliberately rejects Adapter callbacks during stop. Clear
     // only our previously accepted activity locally, without admitting late data.

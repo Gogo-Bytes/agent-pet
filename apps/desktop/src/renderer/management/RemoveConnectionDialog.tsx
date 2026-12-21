@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { AgentConfiguration } from '../../shared/configurations.js';
 import { Modal, ModalButton, ModalCard } from './components/Modal.js';
+import { petLabel } from './home-projection.js';
 
 function removalImpact(record: AgentConfiguration): { path: string; text: string } | null {
   const recordOnly = { path: record.targetPath, text: '只移除这条连接记录，不改动本地文件。' };
@@ -51,7 +52,7 @@ export function RemoveConnectionDialog({ record, busy, error, onClose, onRemove 
         </p>
         <code className="ap-modal-code">{impact?.path ?? record.targetPath}</code>
       </ModalCard>
-      {impact && record.pet && <p className="ap-modal-lead">也会解除与「{record.pet.name}」的绑定，不删除宠物。</p>}
+      {impact && record.pet && <p className="ap-modal-lead">也会解除与「{petLabel(record.pet.assetId, record.pet.name)}」的绑定，不删除宠物。</p>}
       {error && <p className="ap-modal-alert" role="alert">{error}</p>}
     </Modal>
   );

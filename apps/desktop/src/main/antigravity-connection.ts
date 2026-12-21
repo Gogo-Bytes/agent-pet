@@ -49,7 +49,7 @@ export class AntigravityConnection {
       ))
     | undefined;
   private status: AntigravityConnectionState['status'] = 'not-configured';
-  private notice: AntigravityConnectionState['notice'] = 'rescan-required';
+  private notice: AntigravityConnectionState['notice'] = 'scan-required';
   private busy = false;
   private closed = false;
   private configured = false;
@@ -63,15 +63,28 @@ export class AntigravityConnection {
       options.configurationId,
       options.targetDirectory,
     );
-    const saved = this.store.read();
+    this.loadRegistration();
+  }
+
+  private loadRegistration(recheckDirectory = false): void {
+    const saved = this.store.read(recheckDirectory);
     this.configured = !!saved;
     if (this.store.error) {
       this.status = 'failed';
-      this.notice = 'saved-invalid';
+      this.notice = this.store.error;
     } else if (saved) {
       this.status = saved.disabled || saved.removed ? 'disabled' : 'waiting';
       this.notice = 'none';
+    } else {
+      this.status = 'not-configured';
+      this.notice = 'scan-required';
     }
+  }
+
+  recheckDirectory(): void {
+    if (this.closed || this.busy || this.notice !== 'data-directory') return;
+    this.loadRegistration(true);
+    this.emit();
   }
 
   snapshot(): AntigravityConnectionState {

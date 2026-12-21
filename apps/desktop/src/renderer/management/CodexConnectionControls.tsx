@@ -1,6 +1,9 @@
 import { Fragment, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { AgentConfiguration, ConfigurationsApi, ConfigurationsState } from '../../shared/configurations.js';
 import type { CodexConnectionState } from '../../shared/codex-connection.js';
+import { connectedTitle, dataDirectoryNotice } from './connection-copy.js';
+import type { SessionRecord } from '@agent-pet/domain';
+import { requestLabels, requestStatus } from './home-projection.js';
 import { Modal, ModalButton, ModalCard } from './components/Modal.js';
 import { Icon, type IconName } from './components/icons.js';
 
@@ -12,15 +15,16 @@ function PreviewLocation({ icon, label, path }: { icon: IconName; label: string;
 
 export function codexConnectionSummary(state: CodexConnectionState | undefined): { title: string; tone: 'online' | 'waiting' | 'quiet' | 'error' } {
   switch (state?.status) {
-    case 'observing': return { title: '已连接', tone: 'online' };
-    case 'waiting': return { title: '等待活动', tone: 'waiting' };
+    case 'observing': return { title: connectedTitle(state.observedSessions), tone: 'online' };
+    case 'waiting': return { title: state.canResume ? '等待重新连接' : '等待活动', tone: 'waiting' };
     case 'disabled': return { title: '已暂停', tone: 'quiet' };
     case 'failed': return { title: '连接需要处理', tone: 'error' };
     default: return { title: '还未连接', tone: 'quiet' };
   }
 }
 const notices: Record<CodexConnectionState['notice'], string> = {
-  none: '', 'rescan-required': '需要重新查找 Codex 程序。', 'unsupported-installation': '无法确认这个 Codex 程序。',
+  none: '', 'data-directory': dataDirectoryNotice, 'scan-required': '',
+  'rescan-required': '需要重新查找 Codex 程序。', 'unsupported-installation': '无法确认这个 Codex 程序。',
   'host-missing': '没有找到共享 app-server。也可以只连接独立安装的 Codex。',
   'host-unverified': '无法确认所选配置的共享 app-server 程序。',
   'hook-profile-changed': '新宿主需要不同的 Hooks。请保留原连接，或移除后重新设置。',
@@ -30,7 +34,8 @@ const notices: Record<CodexConnectionState['notice'], string> = {
   'saved-invalid': '无法核验已登记的程序或 Hooks。请核对配置；如已更换程序，请重新设置连接。',
   retained: '未能完整移除连接。',
 };
-export function CodexConnectionControls({ record, api, run, busy, visible, error, statusHeadingRef, onScan, identity, pauseAction }: {
+export function CodexConnectionControls({ record, latest, api, run, busy, visible, error, statusHeadingRef, onScan, identity, pauseAction }: {
+  latest: SessionRecord | undefined;
   record: AgentConfiguration; api: ConfigurationsApi; run(action: () => Promise<ConfigurationsState>): Promise<boolean>;
   busy: boolean; visible: boolean; error: string; statusHeadingRef: RefObject<HTMLHeadingElement | null>; onScan(): void;
   identity?: ReactNode; pauseAction?: ReactNode;
@@ -38,7 +43,7 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
   const state = record.codex, preview = state?.preview;
   const initialWrite = preview?.canApply && !preview.previous;
   const summary = codexConnectionSummary(state), disabled = busy || !!state?.busy;
-  const needsScan = state?.notice === 'rescan-required' || state?.notice === 'unsupported-installation' || state?.notice === 'host-missing' || state?.notice === 'host-unverified';
+  const needsScan = state?.notice === 'scan-required' || state?.notice === 'rescan-required' || state?.notice === 'unsupported-installation' || state?.notice === 'host-missing' || state?.notice === 'host-unverified';
   const title = preview?.previous ? `更换「${record.name}」的 Codex 程序` : `连接「${record.name}」`;
   const cancelButton = useRef<HTMLButtonElement>(null), configureButton = useRef<HTMLButtonElement>(null);
   const previousPreview = useRef<string | null>(null), pendingFocus = useRef<'preview' | 'return' | null>(null);
@@ -72,12 +77,22 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
       <div className={`cfg-hero-actions cfg-connection-${summary.tone}`}>
         {pauseAction}
         {state?.canRebind && <button className="cfg-secondary" disabled={disabled} onClick={onScan}>更换 Codex 程序</button>}
-        {state?.canConfigure && !preview && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={needsScan ? onScan : openPreview}>{needsScan ? '重新扫描' : '设置连接'}</button>}
+        {state?.notice === 'data-directory' && (
+          <button className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.inspect(record.id))}>重新检查</button>
+        )}
+        {state?.canConfigure && !preview && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={needsScan ? onScan : openPreview}>{needsScan ? '查找程序' : '设置连接'}</button>}
         {state?.canResume && <button ref={configureButton} className="cfg-primary" disabled={disabled} onClick={() => void run(() => api.resume(record.id))}>{state.status === 'disabled' ? '继续连接' : '重新连接'}</button>}
       </div>
     </div>
     {state && notices[state.notice] && <div className="cfg-callout tone-error" role="alert"><Icon name="alert" size={16} /><p>{notices[state.notice]}</p></div>}
-    {state?.status === 'waiting' && <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>如果还没审核连接规则，请在 Codex 中输入 <code>/hooks</code>。</p></div>}
+    {state?.status === 'observing' && state.lastUnconfirmedSession &&
+      <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>
+        会话「{state.lastUnconfirmedSession}」已断开，{requestLabels.unconfirmed}。请在 Codex 中核对最终结果后再重试。
+      </p></div>}
+    {state?.status === 'waiting' && !state.canResume && !latest && <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>如果还没审核连接规则，请在 Codex 中输入 <code>/hooks</code>。</p></div>}
+    {state?.status === 'waiting' && !state.canResume && latest?.connected === false && latest.requestOutcome &&
+      <div className="cfg-callout tone-info" role="status"><Icon name="info" size={16} /><p>上次会话 · {requestStatus(latest)}
+        {['failed', 'unconfirmed'].includes(latest.requestOutcome) && '。请在 Codex 中核对最终结果后再重试。'}</p></div>}
     {visible && preview && (
       <Modal
         size="md"
@@ -114,7 +129,7 @@ export function CodexConnectionControls({ record, api, run, busy, visible, error
               </div>
             )}
             <PreviewLocation icon="command" label={preview.previous ? '新程序' : 'Codex 程序'} path={preview.cli ?? preview.executable} />
-            {preview.cli && preview.cli !== preview.executable && <PreviewLocation icon="link" label="共享 app-server" path={preview.executable} />}
+            {preview.cli && preview.cli !== preview.executable && <PreviewLocation icon="link" label={preview.pairedDesktop ? 'ChatGPT 内置 Codex' : '共享 app-server'} path={preview.executable} />}
             <PreviewLocation
               icon="code"
               label={preview.previous ? '不改动的 Hooks 配置' : preview.exists ? '将向这个文件追加观察规则' : '将新建观察规则文件'}

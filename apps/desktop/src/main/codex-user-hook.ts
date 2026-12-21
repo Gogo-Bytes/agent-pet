@@ -2,10 +2,10 @@ import * as fs from 'node:fs';
 import { join } from 'node:path';
 import type { CodexHookAddition } from '../shared/codex-connection.js';
 import { samePersistedIdentity, withVolumeIdentity } from './durable-file-identity.js';
-import { codexHookEvents, type CodexHookEvents } from '../../../../integrations/codex-hooks/hook-source.js';
+import { codexHookEvents, requestHookEvents, type CodexHookEvents } from '../../../../integrations/codex-hooks/hook-source.js';
 import { exact, validDirectory, directoryPaths, identity, safeDirectory, readSource, scan, append, remove, write,
   sameIdentity, sameFile, type Identity, type Node, type Context } from './protected-json-file.js';
-export type CodexHookOwnership = { schemaVersion: 1; directory: string; command: string;
+export type CodexHookOwnership = { schemaVersion: 1 | 2; directory: string; command: string;
   createdHooks: boolean; createdEvents: string[]; directories: [string, Identity][] };
 /** Main-only. Original hooks may contain private commands; never expose ownership/backup through IPC. */
 export type CodexHookPlan = Readonly<{ path: string; exists: boolean; canApply: boolean; hooksDisabled?: boolean; addition: CodexHookAddition | null;
@@ -50,9 +50,9 @@ function context(directory: string, saved?: CodexHookOwnership): Context {
 }
 export function validCodexHookOwnership(value: unknown): value is CodexHookOwnership {
   return exact(value, ['schemaVersion', 'directory', 'command', 'createdHooks', 'createdEvents', 'directories']) &&
-    value.schemaVersion === 1 && validDirectory(value.directory) && typeof value.command === 'string' &&
+    (value.schemaVersion === 1 || value.schemaVersion === 2) && validDirectory(value.directory) && typeof value.command === 'string' &&
     value.command.length > 0 && value.command.length <= 8192 && typeof value.createdHooks === 'boolean' &&
-    Array.isArray(value.createdEvents) && value.createdEvents.every(event => codexHookEvents.includes(event)) &&
+    Array.isArray(value.createdEvents) && value.createdEvents.every(event => (value.schemaVersion === 2 ? requestHookEvents : codexHookEvents).includes(event)) &&
     new Set(value.createdEvents).size === value.createdEvents.length && Array.isArray(value.directories) &&
     value.directories.length <= 64 && value.directories.every(pair => Array.isArray(pair) && pair.length === 2 &&
       typeof pair[0] === 'string' && pair[1] && typeof pair[1] === 'object' &&
@@ -78,7 +78,7 @@ export function prepareCodexUserHook(directory: string, document: string, events
         !groups ? append(text, holder, `${JSON.stringify(event)}:[${raw}]`) : append(text, groups, raw);
     }
     if (Buffer.byteLength(text) > 65536) throw new Error('Too large');
-    const ownership: CodexHookOwnership = { schemaVersion: 1, directory, command, createdHooks: !hooks, createdEvents,
+    const ownership: CodexHookOwnership = { schemaVersion: events === requestHookEvents ? 2 : 1, directory, command, createdHooks: !hooks, createdEvents,
       directories: ctx.directories.map(([path, stat]) => [path, withVolumeIdentity(path, stat)]) };
     const planned = (parsed.hooks as Record<string, CodexHookAddition[]>).SessionStart![0]!;
     const addition = { hooks: planned.hooks.map(hook => ({ ...hook, command: '[已脱敏，不可执行]' })) };

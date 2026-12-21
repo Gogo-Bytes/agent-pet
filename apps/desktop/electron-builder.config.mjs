@@ -1,4 +1,8 @@
 import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { version: electronVersion } = require('electron/package.json');
 
 /**
  * Local MVP packaging only. The output directory is supplied by the package
@@ -8,7 +12,8 @@ export default {
   appId: 'com.agentpet.desktop',
   productName: 'Agent Pet',
   asar: true,
-  electronVersion: '36.9.5',
+  electronVersion,
+  electronDownload: { force: false, checksums: require('electron/checksums.json') },
   directories: {
     app: resolve('apps/desktop'),
     output: process.env.AGENT_PET_BUILD_DIR ?? resolve('dist/agent-pet-local'),
@@ -29,7 +34,7 @@ export default {
   ],
   mac: {
     target: [{ target: 'dir', arch: ['arm64', 'x64'] }],
-    minimumSystemVersion: '11.0',
+    minimumSystemVersion: '12.0',
     identity: null,
     category: 'public.app-category.utilities',
     hardenedRuntime: false,

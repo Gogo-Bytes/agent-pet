@@ -19,7 +19,12 @@ const isVisible = () => !document.hidden;
 export function App({ store }: { store: PetStore }) {
   const { sessions, layout, error, preferences } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const visible = useSyncExternalStore(subscribeVisibility, isVisible);
-  const [hidden, setHidden] = useState(false);
+  const [localHidden, setLocalHidden] = useState(false);
+  const hidden = sessions.bubblesHidden ?? localHidden;
+  function toggleBubbles() {
+    if (store.bridge.toggleBubbles) void store.bridge.toggleBubbles().catch(() => {});
+    else setLocalHidden(value => !value);
+  }
   const [controlsHovered, setControlsHovered] = useState(false);
   const [modelNotice, setModelNotice] = useState('');
   useEffect(() => { if (!visible) setControlsHovered(false); }, [visible]);
@@ -38,13 +43,17 @@ export function App({ store }: { store: PetStore }) {
     top: above ? 'auto' : layout.bubbles.y + 4,
     bottom: above ? layout.bounds.height - layout.bubbles.y - layout.bubbles.height + 4 : 'auto',
   } : {};
+  const showBubble = {
+    submitted: true, working: true, approval_requested: true, waiting_input: true, 'reply-unread': preferences.reply,
+    'completed-unread': preferences.completed, 'error-unread': preferences.error,
+  };
   const notice = message ?? (error || modelNotice);
   return <>
-    <BubbleStack bridge={store.bridge} state={{ ...sessions, bubbles: sessions.bubbles.filter(bubble => bubble.status === 'working' || (bubble.status === 'completed-unread' ? preferences.completed : preferences.error)) }} layout={layout} hidden={hidden || !preferences.bubbles} reducedMotion={preferences.reduced} onOpen={openSession} />
+    <BubbleStack bridge={store.bridge} state={{ ...sessions, bubbles: sessions.bubbles.filter(bubble => showBubble[bubble.status]) }} layout={layout} hidden={hidden || !preferences.bubbles} reducedMotion={preferences.reduced} onOpen={openSession} />
     <div data-pet-controls-region style={{ position: 'absolute', ...rectStyle(groupRect) }}
       onPointerEnter={() => setControlsHovered(true)} onPointerLeave={() => setControlsHovered(false)}>
       <PetCanvas visible={visible} store={store} rect={insideGroup(layout?.pet)} onNotice={setModelNotice} />
-      <Toolbar pageVisible={visible} bridge={store.bridge} layout={layout} rect={insideGroup(layout?.toolbar)} engaged={controlsHovered || !!modelNotice} bubblesEnabled={preferences.bubbles} hidden={hidden} onToggle={() => setHidden(value => !value)} />
+      <Toolbar pageVisible={visible} bridge={store.bridge} layout={layout} rect={insideGroup(layout?.toolbar)} engaged={controlsHovered || !!modelNotice} bubblesEnabled={preferences.bubbles} hidden={hidden} onToggle={toggleBubbles} />
     </div>
 
     <p className={`pet-notice ${noticeStyles.notice}`} role="status" style={noticeStyle}>{notice && <GlassSurface as="span" material="panel" data-contrast="high">{notice}</GlassSurface>}</p>

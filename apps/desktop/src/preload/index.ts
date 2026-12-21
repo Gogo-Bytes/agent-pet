@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { SessionRef, OpenSessionResult } from '@agent-pet/adapter-core';
+import type { OpenSessionResult } from '@agent-pet/adapter-core';
+import type { BubbleRef } from '@agent-pet/application';
 import type { PetSnapshot } from '../shared/pet-snapshot.js';
 
 const channels = {
@@ -29,7 +30,7 @@ const petApi = {
     ipcRenderer.on('pet:layout', handler);
     return () => { ipcRenderer.removeListener('pet:layout', handler); };
   },
-  acknowledgeAndOpen(session: SessionRef): Promise<OpenSessionResult> {
+  acknowledgeAndOpen(session: BubbleRef): Promise<OpenSessionResult> {
     return ipcRenderer.invoke(channels.acknowledgeAndOpen, session);
   },
   getAsset(id: string): Promise<{ bytes: Uint8Array; animations?: PetAnimations } | null> { return ipcRenderer.invoke('pet:asset', id); },
@@ -51,10 +52,11 @@ const petApi = {
   },
 };
 
-contextBridge.exposeInMainWorld('pet', petApi);
+function toggleBubbles(): Promise<void> { return ipcRenderer.invoke('pet:toggle-bubbles'); }
+contextBridge.exposeInMainWorld('pet', { ...petApi, toggleBubbles });
 
 declare global {
   interface Window {
-    pet: typeof petApi;
+    pet: typeof petApi & { toggleBubbles?: typeof toggleBubbles };
   }
 }

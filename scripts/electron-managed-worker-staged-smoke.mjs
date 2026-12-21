@@ -10,7 +10,7 @@ const addon = join(root, 'packages/adapter-pi/native/managed-darwin/out/managed-
 const harness = join(root, 'apps/desktop/src/main/managed-worker-electron-staged-smoke.mjs');
 const electronLauncher = join(root, 'node_modules/.bin/electron');
 if (process.platform !== 'darwin' || process.arch !== 'arm64') { console.log(`B4.4a SKIP: Darwin arm64 required (platform=${process.platform}, arch=${process.arch})`); process.exit(2); }
-try { await access(addon); await access(harness); await access(electronLauncher); const info = JSON.parse(await readFile(require.resolve('electron/package.json'), 'utf8')); if (info.version !== '36.9.5') throw new Error('unexpected Electron version'); } catch { console.error('B4.4a FAIL: fixed Electron/native prerequisite unavailable'); process.exit(1); }
+try { await access(addon); await access(harness); await access(electronLauncher); const info = JSON.parse(await readFile(require.resolve('electron/package.json'), 'utf8')); if (info.version !== '43.10.1') throw new Error('unexpected Electron version'); } catch { console.error('B4.4a FAIL: fixed Electron/native prerequisite unavailable'); process.exit(1); }
 const disposableHome = await mkdtemp('/tmp/agent-pet-b44-home-');
 const env = { ...process.env, HOME: disposableHome, XDG_CONFIG_HOME: join(disposableHome, 'config'), XDG_CACHE_HOME: join(disposableHome, 'cache'), XDG_DATA_HOME: join(disposableHome, 'data') };
 delete env.ELECTRON_OVERRIDE_DIST_PATH; delete env.ELECTRON_RUN_AS_NODE;

@@ -22,6 +22,10 @@ type Entry = { connectionCue?: string; metadata: ConfigurationMetadata; inspecti
   antigravity?: AntigravityConnection;
   claudeObservations?: ReturnType<typeof createClaudeObservations>; unsubscribe?: () => void; controller?: AbortController };
 
+function matchingInspection(record: ConfigurationMetadata, inspection: Inspection | null): Inspection | null {
+  return record.provider === 'pi' && inspection?.target.path === record.targetPath ? inspection : null;
+}
+
 /** Main owns persistence, inspection and PiConnection capabilities. Renderer selection is observational.
  * IPC accepts only explicitly approved native selections or Main-resolved detected defaults.
  */
@@ -62,8 +66,8 @@ export class Configurations {
       }
     }
   }
-  private attach(metadata: ConfigurationMetadata): void {
-    const entry: Entry = { metadata, inspection: null, revision: 0, connection: null };
+  private attach(metadata: ConfigurationMetadata, inspection: Inspection | null = null): void {
+    const entry: Entry = { metadata, inspection: matchingInspection(metadata, inspection), revision: 0, connection: null };
     this.entries.set(metadata.id, entry);
     if (metadata.id === 'legacy-pi' && this.options.legacy) entry.connection = this.options.legacy.connection;
     else if (metadata.provider === 'pi') {
@@ -149,7 +153,8 @@ export class Configurations {
         if (claude.status === 'failed' || checked === false || claude.notice === 'hooks-disabled' || claude.notice === 'saved-invalid') availability = 'attention';
         else if (checked || (claude.mode === 'normal-start' && (claude.status === 'waiting' || claude.status === 'observing'))) availability = 'available';
       } else if (entry.metadata.provider !== 'pi') availability = 'unsupported';
-      else if (connection?.saved === 'invalid' || entry.inspection?.findings.length) availability = 'attention';
+      else if (connection?.saved === 'invalid' || connection?.notice === 'resume-extension' ||
+        connection?.notice === 'resume-missing-target' || entry.inspection?.findings.length) availability = 'attention';
       else if (entry.inspection) availability = 'available';
       return { ...structuredClone(entry.metadata), ...(entry.connectionCue ? { connectionCue: entry.connectionCue } : {}),
         inspection: structuredClone(entry.inspection), connection, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}), ...(antigravity ? { antigravity } : {}), availability };
@@ -164,6 +169,12 @@ export class Configurations {
   registerLegacySession(sessionId: string): void {
     if (this.closed || !this.entries.has('legacy-pi') || typeof sessionId !== 'string' || sessionId.length > 8192) return;
     this.sessionConfigurations[sessionId] = 'legacy-pi'; this.emit();
+  }
+  /** Follow the domain's retention policy, including unread results of disconnected sessions. */
+  retainSessionBindings(sessions: Readonly<Record<string, unknown>>): void {
+    for (const id of Object.keys(this.sessionConfigurations)) {
+      if (!Object.hasOwn(sessions, id)) delete this.sessionConfigurations[id];
+    }
   }
   /** Window/navigation teardown revokes transient deployment consent; it does not stop active agents. */
   invalidateAll(): void {
@@ -194,7 +205,7 @@ export class Configurations {
   }
   private available(): boolean { return !this.closed && !this.busy && !this.store.error; }
   private blockedNotice(): ConfigurationNotice { return this.store.error ? 'saved-invalid' : 'busy'; }
-  async create(input: CreateConfiguration): Promise<ConfigurationsState> {
+  async create(input: CreateConfiguration, inspection: Inspection | null = null): Promise<ConfigurationsState> {
     if (!this.available()) return this.result(this.blockedNotice());
     if (!input || typeof input !== 'object') return this.result('invalid');
     const name = configurationName(input.name), targetPath = configurationPath(input.targetPath);
@@ -210,7 +221,7 @@ export class Configurations {
       catch { return this.result('save-failed'); }
     }
     if (!this.persist([...this.metadata(), metadata])) return this.emit();
-    this.attach(metadata); return this.result('none');
+    this.attach(metadata, inspection); return this.result('none');
   }
   private update(id: string, change: (record: ConfigurationMetadata) => ConfigurationMetadata | ConfigurationNotice): ConfigurationsState {
     if (!this.available()) return this.result(this.blockedNotice());
@@ -235,7 +246,7 @@ export class Configurations {
       return name && typeof pet.assetId === 'string' && PET_ASSET_ID.test(pet.assetId) ? { ...record, pet: { assetId: pet.assetId, name } } : 'invalid';
     });
   }
-  async changeTarget(id: string, value: string): Promise<ConfigurationsState> {
+  async changeTarget(id: string, value: string, inspection: Inspection | null = null): Promise<ConfigurationsState> {
     const result = this.update(id, record => {
       const connection = this.entry(id)?.connection?.snapshot();
       const codex = this.entry(id)?.codex?.snapshot();
@@ -250,7 +261,8 @@ export class Configurations {
       return { ...record, targetPath };
     });
     if (result.notice === 'none') {
-      const entry = this.entry(id)!; entry.controller?.abort(); entry.inspection = null;
+      const entry = this.entry(id)!; entry.controller?.abort();
+      entry.inspection = matchingInspection(entry.metadata, inspection);
       entry.connection?.invalidate(); entry.claude?.invalidate(); entry.codex?.invalidate(); entry.antigravity?.invalidate();
       if (entry.claude instanceof ClaudeNormalPresence) {
         entry.unsubscribe?.(); await entry.claude.stop(); entry.claudeObservations?.stop();
@@ -271,6 +283,12 @@ export class Configurations {
   async inspect(id: string): Promise<ConfigurationsState> {
     if (!this.available()) return this.result(this.blockedNotice());
     const entry = this.entry(id); if (!entry) return this.result('not-found');
+    const hooks = entry.codex ?? entry.antigravity;
+    if (hooks?.snapshot().notice === 'data-directory') {
+      this.notice = 'none';
+      hooks.recheckDirectory();
+      return this.snapshot();
+    }
     if (entry.connection?.snapshot().busy) return this.result('busy');
     if (entry.metadata.provider !== 'pi') return this.result('unsupported');
     this.busy = true; this.notice = 'none'; this.emit();
@@ -311,7 +329,7 @@ export class Configurations {
   previewDetectedClaude(id: string, entryPath: string, executable: string): Promise<ConfigurationsState> {
     return this.operation(id, connection => connection instanceof ClaudeNormalPresence ? connection.preview(entryPath, executable) : undefined);
   }
-  previewDetectedCodex(id: string, discover: () => Promise<string | null>, shared: boolean): Promise<ConfigurationsState> {
+  previewDetectedCodex(id: string, discover: () => Promise<string | null>, shared: boolean | 'desktop'): Promise<ConfigurationsState> {
     return this.operation(id, connection => connection instanceof CodexConnection ? connection.preview(discover, shared) : undefined);
   }
   previewDetectedAntigravity(id: string, discover: () => Promise<string | null>): Promise<ConfigurationsState> {
@@ -319,7 +337,16 @@ export class Configurations {
   }
   cancel(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.invalidate()); }
   confirm(id: string, planId: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.confirm(planId)); }
-  resume(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.resume()); }
+  resume(id: string): Promise<ConfigurationsState> {
+    return this.operation(id, async connection => {
+      if (!(connection instanceof PiConnection)) return connection.resume();
+      const result = await connection.resume();
+      if (result.receiving !== 'active' || result.notice === 'busy') return;
+      const entry = this.entry(id);
+      // Verifying the owned file proves the target exists, not that all preflight checks passed.
+      if (entry?.connection === connection && entry.inspection?.findings.includes('missing-target')) entry.inspection = null;
+    });
+  }
   disable(id: string): Promise<ConfigurationsState> { return this.operation(id, connection => connection.disable()); }
   async remove(id: string): Promise<ConfigurationsState> {
     if (!this.available()) return this.result(this.blockedNotice());

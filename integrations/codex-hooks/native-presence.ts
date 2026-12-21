@@ -16,11 +16,13 @@ function parse(text: string): Delivery | null {
     nativePid(v.hookPid) && typeof v.eventId === 'string' && uuid.test(v.eventId) && validCodexHookFact(v.fact) &&
     v.fact.childId === undefined ? v as Delivery : null;
 }
-type Host = { identity: NativeHostIdentity; runId: string; sessions: Map<string, boolean>; seen: Set<string> };
+type Host = { identity: NativeHostIdentity; runId: string; sessions: Map<string, boolean>; hiddenForks: Set<string>; seen: Set<string> };
 /** Normal-start ingress. A verified native event proves observation, not CLI-window lifetime or task success. */
 export async function startCodexNativePresence(options: {
+  desktopTaskHooks?: boolean;
   token: string; executable: string; standaloneExecutable?: string | undefined; observerExecutable: string; probePath: string;
-  onFact(delivery: { runId: string; fact: CodexHookFact }): void;
+  resumeDesktopSession?(runId: string, fact: CodexHookFact): boolean;
+  onFact(delivery: { runId: string; fact: CodexHookFact; bundled: boolean }): void;
   onRetire(runId: string): void;
   onChange?(state: { observedHosts: number; observedSessions: number }): void;
   /** Self-owned fixture boundary; application callers omit it. */
@@ -55,37 +57,64 @@ export async function startCodexNativePresence(options: {
     }
     call(() => options.onRetire(host.runId));
   };
+  const deliver = (identity: NativeHostIdentity, delivery: Delivery) => {
+    let host = hosts.get(identity.pid);
+    if (host && !sameHost(identity, host.identity)) { retire(host); publish(); return false; }
+    if (!host) {
+      if (delivery.fact.kind === 'session-ended' || hosts.size >= MAX_ACTIVE_HOSTS) return false;
+      host = { identity, runId: randomUUID(), sessions: new Map(), hiddenForks: new Set(), seen: new Set() }; hosts.set(identity.pid, host);
+    }
+    const id = delivery.fact.providerSessionId;
+    // A bundled fork without a transcript can submit, sample and interrupt
+    // independently. Suppress its whole stream, including late deliveries,
+    // without consuming a visible session slot or a label.
+    if (host.hiddenForks.has(id)) return true;
+    if (host.seen.has(delivery.eventId)) return true;
+    if (host.seen.size >= 1024) { retire(host); publish(); return false; } // Saturation disconnects; no stale online baseline.
+    if (host.sessions.get(id) === false) {
+      // Only the verified desktop host may reopen an archived conversation.
+      // Let its mapper check the turn history before counting it as online.
+      if (identity.executable !== desktopExecutable || !options.resumeDesktopSession?.(host.runId, delivery.fact)) return false;
+    } else if (!host.sessions.has(id)) {
+      if (identity.executable === desktopExecutable && delivery.fact.kind === 'session-started' &&
+          delivery.fact.source === 'fork' && delivery.fact.hasTranscript === false) {
+        host.seen.add(delivery.eventId);
+        host.hiddenForks.add(id);
+        return true;
+      }
+      if (delivery.fact.kind === 'session-ended' || host.sessions.size >= 32) return false;
+    }
+    host.seen.add(delivery.eventId);
+    host.sessions.set(id, delivery.fact.kind !== 'session-ended');
+    call(() => options.onFact({ runId: host!.runId, fact: { ...delivery.fact }, bundled: identity.executable === desktopExecutable }));
+    if (closed) return false;
+    publish(); return !closed;
+  };
+  // A live signature check can outlast the short-lived hook. Acknowledge
+  // queueing only after both ancestry checks, then verify each signed host
+  // independently. Commit in receipt order even when checks finish out of order.
+  let pending = 0, ordered = Promise.resolve();
+  const queueDesktop = (identity: NativeHostIdentity, delivery: Delivery) => {
+    if (pending >= 16) return false;
+    pending++;
+    const signed = verifyDesktopSignature(identity.pid).then(() => true, () => false);
+    ordered = ordered.then(async () => {
+      if (!await signed || closed) return;
+      const checked = await checkedNativeProbe(probe, identity.pid);
+      if (closed || !checked || !sameHost(identity, checked) || retired.has(identityKey(identity))) return;
+      deliver(identity, delivery);
+    }).catch(() => { void stop(); }).finally(() => { pending--; });
+    return true;
+  };
   receiver = await startNativeReceiver<Delivery>({ token: options.token, route: '/codex-native-presence', parse,
     accept: async (delivery, active) => {
       const available = () => active() && !closed;
       const identity = await verifyNativeHost({ hookPid: delivery.hookPid, executable: options.executable,
         alternateExecutable: options.standaloneExecutable, observerExecutable: options.observerExecutable, probe, active: available });
       if (!identity || !available() || retired.has(identityKey(identity))) return false;
-      if (identity.executable === desktopExecutable) {
-        try { await verifyDesktopSignature(identity.pid); } catch { return false; }
-        const checked = await checkedNativeProbe(probe, identity.pid);
-        if (!available() || !checked || !sameHost(identity, checked) || retired.has(identityKey(identity))) return false;
-        if (delivery.fact.kind !== 'session-started' && delivery.fact.kind !== 'session-ended') return false;
-      }
-      let host = hosts.get(identity.pid);
-      if (host && !sameHost(identity, host.identity)) { retire(host); publish(); return false; }
-      if (!host) {
-        if (delivery.fact.kind === 'session-ended' || hosts.size >= MAX_ACTIVE_HOSTS) return false;
-        host = { identity, runId: randomUUID(), sessions: new Map(), seen: new Set() }; hosts.set(identity.pid, host);
-      }
-      const id = delivery.fact.providerSessionId;
-      if (host.sessions.get(id) === false) return false;
-      if (!host.sessions.has(id)) {
-        if (delivery.fact.kind === 'session-ended' || host.sessions.size >= 32) return false;
-        host.sessions.set(id, true);
-      }
-      if (host.seen.has(delivery.eventId)) return true;
-      if (host.seen.size >= 1024) { retire(host); publish(); return false; } // Saturation disconnects; no stale online baseline.
-      host.seen.add(delivery.eventId);
-      if (delivery.fact.kind === 'session-ended') host.sessions.set(id, false);
-      call(() => options.onFact({ runId: host!.runId, fact: { ...delivery.fact } }));
-      if (!available()) return false;
-      publish(); return available();
+      if (options.executable === desktopExecutable && !options.desktopTaskHooks &&
+          delivery.fact.kind !== 'session-started' && delivery.fact.kind !== 'session-ended') return false;
+      return identity.executable === desktopExecutable ? queueDesktop(identity, delivery) : deliver(identity, delivery);
     } });
   const interval = setInterval(() => {
     if (closed || polling) return; polling = true;
@@ -102,7 +131,7 @@ export async function startCodexNativePresence(options: {
     // Promise precedes callbacks so consumer reentry cannot start duplicate shutdown.
     let done!: () => void; stopping = new Promise<void>(resolve => { done = resolve; });
     for (const host of [...hosts.values()]) retire(host);
-    publish(); void receiver.stop().then(done, done); return stopping;
+    publish(); void Promise.allSettled([receiver.stop(), ordered]).then(done); return stopping;
   }
   return { url: receiver.url, stop };
 }

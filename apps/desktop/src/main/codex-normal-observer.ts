@@ -2,8 +2,8 @@ import * as fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { startCodexNormalBridge } from '../../../../integrations/codex-hooks/normal-bridge.js';
-import { eventsForCodexHost } from '../../../../integrations/codex-hooks/desktop-signature.js';
-import { createCodexNormalHookDocument } from '../../../../integrations/codex-hooks/hook-source.js';
+import { desktopExecutable, eventsForCodexHost } from '../../../../integrations/codex-hooks/desktop-signature.js';
+import { createCodexNormalHookDocument, type CodexHookEvents } from '../../../../integrations/codex-hooks/hook-source.js';
 import { privatePath, readPrivateFile, verifyPrivateDirectory } from '../../../../integrations/hook-runtime/private-activation.js';
 type BridgeOptions = Parameters<typeof startCodexNormalBridge>[0];
 type Receipt = { schemaVersion: 1; configurationId: string; executable: string; observerExecutable: string; files: Record<string, string> };
@@ -20,8 +20,10 @@ export class CodexNormalObserver {
   private closed = false;
   private status: 'not-configured' | 'waiting-for-event' | 'observing' | 'stopped' | 'failed' = 'not-configured';
   private sessions = 0;
-  constructor(private readonly options: Omit<BridgeOptions, 'onChange'> & {
-    directory: string; nodeExecutable: string; runAsNode: boolean;
+  private lastUnconfirmedSession: string | undefined;
+  constructor(private readonly options: Omit<BridgeOptions, 'onChange' | 'publish'> & {
+    publish(observation: Parameters<BridgeOptions['publish']>[0]): void;
+    directory: string; nodeExecutable: string; runAsNode: boolean; events?: CodexHookEvents;
     onChange?(): void;
     /** Self-owned cancellation fixture only; production callers use the native bridge. */
     startBridge?: typeof startCodexNormalBridge;
@@ -30,7 +32,10 @@ export class CodexNormalObserver {
         !privatePath(options.directory) || basename(options.directory) !== `codex-normal-${options.configurationId}` ||
         !privatePath(options.nodeExecutable)) throw new Error('Invalid Codex runtime directory');
   }
-  snapshot() { return { status: this.status, busy: this.opening, observedSessions: this.sessions }; }
+  snapshot() {
+    return { status: this.status, busy: this.opening, observedSessions: this.sessions,
+      ...(this.sessions && this.lastUnconfirmedSession && { lastUnconfirmedSession: this.lastUnconfirmedSession }) };
+  }
   private material(name: string) { return readPrivateFile(join(this.options.directory, name), name === 'observer.cjs' ? 512 * 1024 : name === 'hook.json' ? 256 * 1024 : 16384); }
   private read(executable = this.options.executable): Receipt {
     verifyPrivateDirectory(this.options.directory);
@@ -47,13 +52,35 @@ export class CodexNormalObserver {
         v.executable !== executable || v.observerExecutable !== this.options.observerExecutable ||
         !v.files || typeof v.files !== 'object' || Array.isArray(v.files) || Object.keys(v.files).sort().join(',') !== [...files].sort().join(',') ||
         files.some(name => v.files[name] !== hash(this.material(name)))) throw new Error('Changed Codex runtime');
-    const expected = createCodexNormalHookDocument(this.options.nodeExecutable, join(this.options.directory, 'observer.cjs'), join(this.options.directory, 'activation.json'), this.options.runAsNode, eventsForCodexHost(this.options.executable));
+    const expected = createCodexNormalHookDocument(this.options.nodeExecutable, join(this.options.directory, 'observer.cjs'), join(this.options.directory, 'activation.json'), this.options.runAsNode, this.options.events ?? eventsForCodexHost(this.options.executable));
     if (this.material('hook.json').toString('utf8') !== expected) throw new Error('Hook command changed');
     return v;
   }
   private async open() {
     const generation = this.generation;
-    const pending = (this.options.startBridge ?? startCodexNormalBridge)({ ...this.options, onChange: state => {
+    // A short-lived bundled session must not consume the independent CLI's label.
+    const paired = this.options.executable === desktopExecutable && !!this.options.standaloneExecutable;
+    const group = (suffix: string) => ({ suffix, numbers: new Map<string, number>(), next: 1 });
+    const primary = group(paired ? ' · 内置' : '');
+    const standalone = paired ? group(' · 独立 CLI') : primary;
+    const publish: BridgeOptions['publish'] = (observation, bundled) => {
+      const { sessionId, connected, requestOutcome } = observation;
+      const labels = bundled ? primary : standalone;
+      const { numbers } = labels;
+      const number = numbers.get(sessionId) ?? labels.next++;
+      const name = (observation.agentName ?? this.options.name()) + labels.suffix;
+      const agentName = number === 1 ? name : `${name} · ${number}`;
+      if (connected === false) {
+        numbers.delete(sessionId);
+        if (requestOutcome === 'unconfirmed') this.lastUnconfirmedSession = agentName;
+        if (!numbers.size) {
+          labels.next = 1;
+          if (!primary.numbers.size && !standalone.numbers.size) this.lastUnconfirmedSession = undefined;
+        }
+      } else numbers.set(sessionId, number);
+      this.options.publish({ ...observation, agentName });
+    };
+    const pending = (this.options.startBridge ?? startCodexNormalBridge)({ ...this.options, publish, onChange: state => {
       if (this.closed || generation !== this.generation) return;
       this.sessions = state.observedSessions;
       this.status = this.sessions ? 'observing' : 'waiting-for-event'; this.options.onChange?.();
@@ -75,7 +102,7 @@ export class CodexNormalObserver {
       verifyPrivateDirectory(this.options.directory);
       const bridge = await this.open();
       const materials = { 'observer.cjs': observerSource, 'activation.json': bridge.activation,
-        'hook.json': createCodexNormalHookDocument(this.options.nodeExecutable, join(this.options.directory, 'observer.cjs'), join(this.options.directory, 'activation.json'), this.options.runAsNode, eventsForCodexHost(this.options.executable)) };
+        'hook.json': createCodexNormalHookDocument(this.options.nodeExecutable, join(this.options.directory, 'observer.cjs'), join(this.options.directory, 'activation.json'), this.options.runAsNode, this.options.events ?? eventsForCodexHost(this.options.executable)) };
       for (const [name, text] of Object.entries(materials)) fs.writeFileSync(join(this.options.directory, name), text, { flag: 'wx', mode: 0o600 });
       const receipt: Receipt = { schemaVersion: 1, configurationId: this.options.configurationId,
         executable: this.options.executable, observerExecutable: this.options.observerExecutable,

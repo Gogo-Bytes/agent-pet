@@ -11,11 +11,14 @@ import type {
   SessionRef,
 } from '@agent-pet/adapter-core';
 
+export type BubbleRef = SessionRef & { notificationId: number };
+
 export type AgentPetApplication = {
   observe(observation: SessionObservation): void;
   snapshot(): SessionState;
   subscribe(listener: (snapshot: SessionState) => void): () => void;
-  acknowledgeAndOpen(session: SessionRef): Promise<OpenSessionResult>;
+  acknowledgeResult(notificationId: number): void;
+  acknowledgeAndOpen(session: BubbleRef): Promise<OpenSessionResult>;
 };
 
 export function createApplication(
@@ -26,6 +29,12 @@ export function createApplication(
   const listeners = new Set<(snapshot: SessionState) => void>();
   function publish(): void {
     for (const listener of listeners) listener(state);
+  }
+  function acknowledgeResult(notificationId: number): void {
+    const bubble = state.bubbles.find(item => item.notificationId === notificationId && item.unread);
+    if (!bubble) return;
+    state = acknowledgeBubble(state, bubble.sessionId);
+    publish();
   }
 
   return {
@@ -43,11 +52,14 @@ export function createApplication(
       return () => { listeners.delete(listener); };
     },
 
-    async acknowledgeAndOpen(session) {
+    acknowledgeResult,
+    async acknowledgeAndOpen({ notificationId, ...session }) {
       const record = state.sessions[session.sessionId];
-      if (!record || record.provider !== session.provider) return { status: 'not-found' };
-      state = acknowledgeBubble(state, session.sessionId);
-      publish();
+      if (!record || record.provider !== session.provider ||
+          !state.bubbles.some(item => item.sessionId === session.sessionId && item.notificationId === notificationId)) {
+        return { status: 'not-found' };
+      }
+      acknowledgeResult(notificationId);
       const adapter = adaptersByProvider.get(session.provider);
 
       if (!adapter?.openSession) {

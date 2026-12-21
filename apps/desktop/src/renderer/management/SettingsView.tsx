@@ -215,6 +215,7 @@ export function SettingsView({ visible, state, busy, onChange, onLogin, onReadSt
             }}>开启气泡<Icon name="right" size={15} /></button>
           </div>}
           <MenuGroup title="任务结果" icon="bell" muted={!values.bubbles}>
+            {toggle('reply', '有新回复', !values.bubbles)}
             {toggle('completed', '任务完成', !values.bubbles)}
             {toggle('error', '任务出错', !values.bubbles)}
           </MenuGroup>

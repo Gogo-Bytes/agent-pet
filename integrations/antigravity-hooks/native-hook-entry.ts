@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
-import { readHookInput } from '../hook-runtime/input.js';
+import { readHookBytes } from '../hook-runtime/input.js';
 import { privatePath, readPrivateActivation } from '../hook-runtime/private-activation.js';
 import { validHookEndpoint } from '../hook-runtime/transport.js';
 import { normalizeAntigravityHook, MAX_ANTIGRAVITY_HOOK_BYTES } from './normalize.js';
 
 async function main(): Promise<void> {
   if (process.argv.length !== 3) return;
-  const input = await readHookInput(process.stdin, MAX_ANTIGRAVITY_HOOK_BYTES);
+  const input = await readHookBytes(process.stdin, MAX_ANTIGRAVITY_HOOK_BYTES);
   if (input === undefined) return;
   const normalized = normalizeAntigravityHook(input);
+  input.fill(0);
   if (normalized.status !== 'accepted') return;
   const value = readPrivateActivation(process.argv[2]);
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;

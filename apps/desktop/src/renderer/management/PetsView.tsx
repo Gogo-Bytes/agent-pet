@@ -8,7 +8,7 @@ import { Modal, ModalButton } from './components/Modal.js';
 import { GlassDrawer } from './components/GlassDrawer.js';
 import { petActions } from './ScenePet.js';
 import { normalizePetAction } from '@agent-pet/pet-runtime';
-import { providerSubtitle } from './home-projection.js';
+import { petLabel, providerSubtitle } from './home-projection.js';
 
 export function PetsView({ visible, records, assets, importApi, avatarUrls, selectedAssetId, onSelectAsset, name, clips, action, busy, onName, onBind, onAction, onRemoveAsset, onOpenConnections, error, reduced }: {
   visible: boolean; records: AgentConfiguration[] | null; assets: PetAssetsState; importApi: PetAssetsApi; avatarUrls: Record<string, string>; selectedAssetId: string; onSelectAsset: (id: string) => void; name: string; clips: string[]; action: string; busy: boolean;
@@ -53,7 +53,7 @@ export function PetsView({ visible, records, assets, importApi, avatarUrls, sele
   const matchingPets = assets.records.filter(asset => (asset.id === 'starter' ? name : asset.manifest.id).toLowerCase().includes(normalizedPetQuery));
   const normalizedAction = normalizePetAction(action);
   const bindingId = blockedAssetId ?? selectedAssetId;
-  const bindingName = bindingId === 'starter' ? name : bindingId;
+  const bindingName = petLabel(bindingId, name);
   const blockers = blockedAssetId ? records?.filter(record => record.pet?.assetId === blockedAssetId) : null;
   const boundRecords = records?.filter(record => record.pet?.assetId === selectedAssetId) ?? [];
   const selectedIndex = Math.max(0, assets.records.findIndex(asset => asset.id === selectedAssetId));
@@ -93,7 +93,7 @@ export function PetsView({ visible, records, assets, importApi, avatarUrls, sele
         <label htmlFor="default-pet-name">默认宠物名</label>
         <input autoFocus id="default-pet-name" value={draft} disabled={busy} maxLength={40} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); endNameEdit(); } }} />
         <button disabled={busy || !draft.trim()}>保存</button><button type="button" onClick={endNameEdit}>取消</button>
-      </form> : <div className="pet-title-row"><h1 className="pet-asset-name">{selectedAssetId === 'starter' ? name : selectedAssetId}</h1>
+      </form> : <div className="pet-title-row"><h1 className="pet-asset-name">{petLabel(selectedAssetId, name)}</h1>
         {selectedAssetId === 'starter' && <button ref={nameTrigger} className="pet-name-edit" aria-label="修改宠物名称" title="修改宠物名称" disabled={busy}
           onClick={() => { setDraft(name); setNotice(''); setEditing(true); }}><Icon name="edit" size={16} /></button>}</div>}
       <div className={`pet-binding-tags${boundRecords.length > 5 ? ' is-collapsed' : ''}`} aria-label="使用这个宠物的 Agent">
@@ -142,7 +142,7 @@ export function PetsView({ visible, records, assets, importApi, avatarUrls, sele
           const selected = record.pet?.assetId === bindingId, subtitle = providerSubtitle(record);
           return <button key={record.id} disabled={busy} aria-pressed={selected} onClick={() => onBind(record.id, selected ? null : { assetId: bindingId, name })}>
             <Icon name="link" /><span>{record.name}{subtitle && <><br /><small>{subtitle}</small></>}
-              {record.pet && !selected && <><br /><small>正在用：{record.pet.assetId === 'starter' ? record.pet.name : record.pet.assetId}</small></>}</span>
+              {record.pet && !selected && <><br /><small>正在用：{petLabel(record.pet.assetId, record.pet.name)}</small></>}</span>
             <small className="pet-agent-action">{selected ? '解除绑定' : record.pet ? '改用这只' : '绑定'}</small></button>;
         })}</div>
         {!records?.length && <ModalButton variant="ghost" onClick={onOpenConnections}>{records ? '去添加连接' : '查看连接'}</ModalButton>}

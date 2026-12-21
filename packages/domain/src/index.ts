@@ -5,19 +5,29 @@ export type Provider = 'codex' | 'pi' | 'claude' | 'antigravity';
 export type SessionStatus =
   | 'working'
   | 'completed'
+  | 'replied'
   | 'error'
   | 'idle'
+  | 'approval_requested'
   | 'waiting_input'
   | 'unknown'
   | 'offline';
 
-export type DisplayStatus = 'working' | 'completed-unread' | 'error-unread';
+export type DisplayStatus = 'submitted' | 'approval_requested' | 'waiting_input' | 'working' | 'reply-unread' | 'completed-unread' | 'error-unread';
+export type TaskFailure = 'authentication' | 'access' | 'billing' | 'rate-limit' | 'service' | 'request' | 'model';
 
 export type SessionObservation = {
   sessionId: string;
   provider: Provider;
   configurationId?: string;
   status: SessionStatus;
+  /** Transient submission notice. A previous result may still be unread. */
+  submitted?: true;
+  /** Last model request or explicit turn interrupt. Never inferred success. */
+  requestOutcome?: 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'unconfirmed';
+  /** One-based provider attempt within a model request, including fallback. */
+  requestAttempt?: number;
+  failure?: TaskFailure;
   agentName?: string;
   projectName?: string;
   observedAt: string;
@@ -47,17 +57,21 @@ type SessionMeta = {
   lastRevision?: number;
   lastObservedAt?: string;
   acknowledgedTerminal?: string;
+  suspended?: { behavior: 'working' | 'waiting_input'; order: number; workId: string | undefined };
 };
 
 export type SessionBubble = {
+  notificationId: number;
   sessionId: string;
   name: string;
   status: DisplayStatus;
+  failure?: TaskFailure;
   unread: boolean;
 };
 
 export type SessionState = {
   behaviorSequence?: number;
+  notificationSequence?: number;
   sessions: Readonly<Record<string, SessionRecord>>;
   bubbles: readonly SessionBubble[];
   sessionMeta?: Readonly<Record<string, SessionMeta>>;
@@ -79,18 +93,28 @@ export function applyObservation(
   // A reconnect baseline cannot invent history or erase an unread result already
   // held by this Application. A fresh process with no result stays idle.
   const previous = state.sessions[observation.sessionId];
-  if (((observation.baseline && observation.status === 'idle') ||
+  const disconnected = observation.connected === false || observation.status === 'offline';
+  const existing = state.bubbles.find(bubble => bubble.sessionId === observation.sessionId);
+  const unread = existing?.unread ? existing : undefined;
+  if ((disconnected || (observation.baseline && observation.status === 'idle') ||
       (observation.status === 'unknown' && observation.workId === previous?.workId)) && previous &&
-    state.bubbles.some(bubble => bubble.sessionId === observation.sessionId && bubble.unread)) {
-    observation = { ...observation, status: previous.status, ...(previous.workId ? { workId: previous.workId } : {}) };
+      unread) {
+    const { workId: _current, ...update } = observation;
+    observation = { ...update, status: previous.status, ...(previous.workId ? { workId: previous.workId } : {}),
+      ...(disconnected ? { connected: false } : {}) };
   }
-  const name = getSessionName(observation);
+  const name = disconnected && previous ? previous.name : getSessionName(observation);
   const behavior = standardBehavior(observation);
   const previousBehavior = previous && standardBehavior(previous);
   const terminal = behavior === 'completed' || behavior === 'error';
   // Closing a prompt can expose an old unread result; that is not a new completion.
   const retainedResult = terminal && previous?.status === behavior && previous.workId === observation.workId;
-  const changed = behavior !== 'idle' && !retainedResult && !(terminal && isAcknowledgedTerminal(previousMeta, observation)) &&
+  // Reconnecting peers can arrive in either order. A matching baseline restores
+  // the old turn's priority without overtaking a later action in another session.
+  const suspended = previousMeta?.suspended;
+  const restoredOrder = observation.baseline && suspended && suspended.behavior === behavior &&
+    suspended.workId === observation.workId ? suspended.order : undefined;
+  const changed = behavior !== 'idle' && !restoredOrder && !retainedResult && !(terminal && isAcknowledgedTerminal(previousMeta, observation)) &&
     (previousBehavior !== behavior || previous?.workId !== observation.workId);
   const behaviorSequence = (state.behaviorSequence ?? 0) + Number(changed);
   const sessions = { ...state.sessions };
@@ -104,28 +128,48 @@ export function applyObservation(
       }
     }
   }
-  sessions[observation.sessionId] = { ...observation, name,
-    behaviorOrder: changed ? behaviorSequence : behavior === previousBehavior ? previous?.behaviorOrder ?? 0 : 0 };
-  const displayStatus = observation.connected === false && observation.status === 'working'
-    ? undefined : toDisplayStatus(observation.status);
+  const behaviorOrder = restoredOrder ?? (changed ? behaviorSequence : behavior === previousBehavior ? previous?.behaviorOrder ?? 0 : 0);
+  sessions[observation.sessionId] = { ...observation, name, behaviorOrder };
+  const noticeOnly = observation.submitted && !disconnected && !unread;
+  const displayStatus = disconnected ? unread?.status : noticeOnly ? 'submitted' : toDisplayStatus(observation.status);
+  const metadata = nextMeta(previousMeta, observation);
+  if (disconnected) {
+    if (previous?.behaviorOrder && (previousBehavior === 'working' || previousBehavior === 'waiting_input')) {
+      metadata.suspended = { behavior: previousBehavior, order: previous.behaviorOrder, workId: previous.workId };
+    } else if (suspended) metadata.suspended = suspended;
+  }
   const meta = {
     ...state.sessionMeta,
-    [observation.sessionId]: nextMeta(previousMeta, observation),
+    [observation.sessionId]: metadata,
   };
-  const bubbles = state.bubbles.filter(
-    (bubble) => bubble.sessionId !== observation.sessionId,
-  );
-  const nextBubbles = !displayStatus || isAcknowledgedTerminal(previousMeta, observation) ? bubbles : [
-    ...bubbles,
-    {
-      sessionId: observation.sessionId,
-      name,
-      status: displayStatus,
-      unread: displayStatus !== 'working',
-    },
-  ];
-  const retained = retainSessions(sessions, meta, nextBubbles);
-  return { behaviorSequence, sessions: retained.sessions, bubbles: nextBubbles, sessionMeta: retained.meta };
+  let notificationSequence = state.notificationSequence ?? 0;
+  let bubbles = state.bubbles;
+  if (!displayStatus || (!noticeOnly && isAcknowledgedTerminal(previousMeta, observation))) {
+    if (existing) bubbles = bubbles.filter(bubble => bubble !== existing);
+  } else {
+    // Metadata, disconnects and duplicate results keep the same place in the stack.
+    const same = existing?.status === displayStatus && previous?.workId === observation.workId;
+    const label = existing && previous?.name === name ? existing.name : bubbleName(name, observation, state);
+    if (!same) {
+      bubbles = [...bubbles.filter(bubble => bubble !== existing), {
+        notificationId: ++notificationSequence, sessionId: observation.sessionId,
+        name: label, status: displayStatus, unread: displayStatus.endsWith('-unread'),
+        ...(displayStatus === 'error-unread' && observation.failure && { failure: observation.failure }),
+      }];
+    } else if (existing.name !== label) {
+      bubbles = bubbles.map(bubble => bubble === existing ? { ...bubble, name: label } : bubble);
+    }
+  }
+  const retained = retainSessions(sessions, meta, bubbles);
+  return { behaviorSequence, notificationSequence, sessions: retained.sessions, bubbles, sessionMeta: retained.meta };
+}
+
+function bubbleName(name: string, observation: SessionObservation, state: SessionState): string {
+  const taken = new Set(state.bubbles.filter(bubble => bubble.sessionId !== observation.sessionId &&
+    state.sessions[bubble.sessionId]?.configurationId === observation.configurationId).map(bubble => bubble.name));
+  let label = name;
+  for (let n = 2; taken.has(label); n++) label = `${name} · ${n}`;
+  return label;
 }
 
 export function acknowledgeBubble(
@@ -135,15 +179,21 @@ export function acknowledgeBubble(
   const bubble = state.bubbles.find((candidate) => candidate.sessionId === sessionId);
   const session = state.sessions[sessionId];
   const sessionMeta = state.sessionMeta ?? {};
-  const acknowledgedTerminal = bubble && session && bubble.status !== 'working'
+  const acknowledgedTerminal = bubble?.unread && session
     ? terminalKey(session)
     : sessionMeta[sessionId]?.acknowledgedTerminal;
 
   const bubbles = state.bubbles.filter(
-    (candidate) => candidate.sessionId !== sessionId || candidate.status === 'working',
+    (candidate) => candidate.sessionId !== sessionId || !candidate.unread,
   );
   const sessions = { ...state.sessions };
-  if (bubble && bubble.status !== 'working' && session && standardBehavior(session) !== 'waiting_input') delete sessions[sessionId];
+  if (bubble?.unread && session && standardBehavior(session) !== 'waiting_input') {
+    if (session.connected === false) delete sessions[sessionId];
+    else if (session.status === 'completed' || session.status === 'error') {
+      // Acknowledging a result ends its presentation, not the live session.
+      sessions[sessionId] = { ...session, status: 'idle', behaviorOrder: 0 };
+    }
+  }
   const meta = {
     ...sessionMeta,
     [sessionId]: {
@@ -162,7 +212,7 @@ function retainSessions(
 ): { sessions: Record<string, SessionRecord>; meta: Record<string, SessionMeta> } {
   const ids = Object.keys(sessions);
   const protectedIds = new Set(bubbles.map(bubble => bubble.sessionId));
-  const removable = ids.filter(id => !protectedIds.has(id) && sessions[id]?.status !== 'working' && standardBehavior(sessions[id]!) !== 'waiting_input');
+  const removable = ids.filter(id => !protectedIds.has(id) && standardBehavior(sessions[id]!) === 'idle');
   const removeCount = Math.min(removable.length, Math.max(0, ids.length - MAX_RETAINED_SESSIONS));
   const removed = new Set(removable.slice(0, removeCount));
   const metaIds = Object.keys(meta);
@@ -185,8 +235,12 @@ function getSessionName(observation: SessionObservation): string {
 
 function toDisplayStatus(status: SessionStatus): DisplayStatus | undefined {
   switch (status) {
+    case 'approval_requested':
+    case 'waiting_input':
     case 'working':
-      return 'working';
+      return status;
+    case 'replied':
+      return 'reply-unread';
     case 'completed':
       return 'completed-unread';
     case 'error':
@@ -205,7 +259,7 @@ function isAcknowledgedTerminal(
   observation: SessionObservation,
 ): boolean {
   return (
-    observation.status === 'completed' || observation.status === 'error'
+    observation.status === 'completed' || observation.status === 'error' || observation.status === 'replied'
   ) && previousMeta?.acknowledgedTerminal === terminalKey(observation);
 }
 

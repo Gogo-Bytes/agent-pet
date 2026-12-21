@@ -27,7 +27,7 @@ try {
   // Resolve through the local workspace package, not a global/runtime install.
   const electronPackage = require.resolve('electron/package.json');
   const packageInfo = JSON.parse(await readFile(electronPackage, 'utf8'));
-  if (packageInfo.version !== '36.9.5') throw new Error(`unexpected local Electron version: ${packageInfo.version}`);
+  if (packageInfo.version !== '43.10.1') throw new Error(`unexpected local Electron version: ${packageInfo.version}`);
 } catch {
   console.error('B4.3 FAIL: local Electron resource unavailable');
   process.exit(1);

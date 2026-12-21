@@ -11,11 +11,12 @@ export type ClaudeHookFact = { providerSessionId: string; promptId?: string; chi
   | { kind: 'session-started'; source: 'startup' | 'resume' | 'clear' | 'compact' }
   | { kind: 'session-ended' }
   | { kind: 'turn-submitted' }
+  | { kind: 'turn-interrupted' | 'response-streaming' | 'batch-finished' }
   | { kind: 'tool-requested' | 'tool-succeeded'; toolCallId: string; activity: ClaudeToolActivity }
   | { kind: 'approval-check'; activity: ClaudeToolActivity }
   | { kind: 'tool-failed'; toolCallId: string; activity: ClaudeToolActivity; interrupted: boolean | null }
   | { kind: 'permission-prompt' }
-  | { kind: 'response-stopped'; continuedByHook: boolean; backgroundWork: boolean | null }
+  | { kind: 'response-stopped'; continuedByHook: boolean; hasReply?: boolean; backgroundWork: boolean | null }
   | { kind: 'turn-failed'; failure: ClaudeFailureKind }
   | { kind: 'compact-started' | 'compact-finished' }
 );
@@ -25,7 +26,7 @@ export type ClaudeHookResult =
   | { status: 'invalid'; reason: 'size' | 'json' | 'shape' | 'identity' | 'fields' };
 
 const events = new Set(['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse',
-  'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PreCompact', 'PostCompact']);
+  'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'PreCompact', 'PostCompact', 'Interrupt', 'MessageDisplay', 'PostToolBatch']);
 // Keep the existing wire shape; new senders do not classify tool names.
 const invalidFields = { status: 'invalid', reason: 'fields' } as const;
 function identifier(value: unknown): value is string {
@@ -73,6 +74,15 @@ export function normalizeClaudeHook(input: string): ClaudeHookResult {
     case 'UserPromptSubmit':
       // Another hook may still reject submission; this is not proof that the model started.
       return accepted({ providerSessionId, kind: 'turn-submitted' });
+    case 'Interrupt':
+      if (typeof value.source !== 'string' || !['user', 'session', 'system'].includes(value.source) ||
+          typeof value.reason !== 'string' || !['stop', 'permission_denied', 'rewind', 'other'].includes(value.reason)) return invalidFields;
+      return accepted({ providerSessionId, kind: 'turn-interrupted' });
+    case 'MessageDisplay':
+      return value.index === 0 && value.final === false ? accepted({ providerSessionId, kind: 'response-streaming' }) :
+        { status: 'ignored', reason: 'event' };
+    case 'PostToolBatch':
+      return accepted({ providerSessionId, kind: 'batch-finished' });
     case 'PreToolUse':
     case 'PostToolUse':
     case 'PostToolUseFailure': {
@@ -104,6 +114,7 @@ export function normalizeClaudeHook(input: string): ClaudeHookResult {
       const hasWork = (Array.isArray(tasks) && tasks.length > 0) || (Array.isArray(crons) && crons.length > 0);
       // Other Stop hooks can continue the turn. No completed-unread claim here.
       return accepted({ providerSessionId, kind: 'response-stopped', continuedByHook: value.stop_hook_active,
+        hasReply: typeof value.last_assistant_message === 'string' && value.last_assistant_message.length > 0,
         backgroundWork: hasWork ? true : Array.isArray(tasks) && Array.isArray(crons) ? false : null });
     }
     case 'StopFailure': {

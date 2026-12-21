@@ -2,7 +2,40 @@
 
 Current path: native command hooks → protected activation → independently verified
 macOS host identity → private mapper → Configurations/Application/Home/desktop.
-Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Requesting ten hook events does not establish that any optional event will arrive. For the observed macOS desktop bundle layout, setup instead offers only `SessionStart` and `SessionEnd`. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Real desktop delivery has not been confirmed. Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
+Standalone setup pins the selected CLI. Selecting shared app-server delivery also pins the managed host resolved from the selected configuration. No CLI/daemon version pair is required. Preview lists the actual programs; restore uses only recorded paths (a legacy daemon-only receipt does not authorize a guessed standalone sibling). Live ancestry must match a pinned executable. A rejected sender is not evidence about any claimed session: no card state, command text or process path is published. Registering an optional hook does not guarantee delivery. New connections to the macOS desktop bundle use the expanded task profile. Discovery checks the signed file; the receiver checks the live host PID against the OpenAI signing requirement and rechecks process identity before accepting the event. Neither profile infers the client UI from the payload. Local desktop delivery was observed with project hooks in [#45](https://github.com/Gogo-Bytes/agent-pet/issues/45). Task priorities are in the [MVP entry](../../docs/MVP-EXECUTION-PLAN.md).
+
+## Model requests
+
+New CLI connections use the resolved host release to choose optional hooks.
+[0.170](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/hooks/src/events/model_request.rs)
+lacks the request and attempt identity in
+[0.171](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/hooks/src/events/model_request.rs#L109-L134).
+From 0.171 the plan adds `PreModelRequest` and `PostModelRequest` to the ten CLI events.
+This does not change CLI admission. Ownership v1 keeps the reviewed event set across
+restore and rebind. Ownership v2 records the expanded plan. To opt in on an old
+connection, remove it, preview a new connection, then review the hooks in Codex.
+
+Only root `sampling` can signal working. A verified request start with a new
+turn ID can open that turn if no submit was delivered. An end cannot open a
+turn in an existing session. Previous turn IDs stay retired. The mapper tracks
+the highest attempt per request (up to 1024 request IDs per turn) and ignores stale
+ends from earlier attempts. A matching end clears working. The connection shows
+the request outcome, never a task verdict or an unread result. Root Interrupt takes
+precedence. Stop or disconnect during an outstanding request leaves its result
+unconfirmed. A missing end alone cannot establish failure. Native IDs, error details
+and response content stay out of shared observations.
+
+## Reply notifications
+
+A [root Stop](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/events/stop.rs#L21-L35)
+for the current turn can produce a reply notification. The observer checks only whether
+`last_assistant_message` is a nonempty string and sends a boolean. No text is forwarded.
+The [turn can still continue](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/src/session/turn.rs#L832-L889).
+A new sampling request, tool result or matching interrupt clears the notification.
+A submission alone preserves it. Repeated Stop events without observed intervening
+activity share one notification. The 64 KiB input ceiling applies to the entire hook.
+Older observers without the flag retain their prior behavior. To enable replies, remove
+and re-add the connection after preview, review the rules in Codex and start a fresh session.
 
 ## Connection setup: scan once, never pick a program file
 
@@ -28,7 +61,26 @@ rechecks the selected entry, host and owned hooks before replacing private bindi
 activation records. It does not edit `hooks.json`. If the replacement needs different
 hook registrations, remove the old connection and preview a fresh setup instead.
 
-The selected target is actual CODEX_HOME (normally `~/.codex`, not a project's `.codex`).
+Automatic discovery targets CODEX_HOME (normally `~/.codex`). For a
+[trusted project](https://learn.chatgpt.com/docs/hooks), manually select
+the project's `.codex` directory to scope the rules to that project.
+The shared app-server option requires a managed host in the selected configuration.
+
+With a verified standalone CLI and the signed ChatGPT bundle, a single connection
+can pin both paths and install one set of twelve task and lifecycle hooks.
+Older session-only registrations keep their original scope. Each verified
+program has independent session labels and numbering. The bundle can also run
+from a terminal, so its signature alone cannot identify the client UI.
+
+A signed bundled `SessionStart` with `source: fork` and no nonempty
+`transcript_path` can generate a separate sequence of submits, sampling and
+interrupts. The receiver excludes that ID for the verified host run before
+counting sessions or publishing activity. This rule depends on receiving
+the start first. A user fork with the same signals would also be excluded.
+A fork with a transcript remains independent, regardless of duration. The
+observer checks only the presence of a nonempty string, never decodes the
+path and never opens the transcript.
+
 Read consent permits only bounded target hooks.json (64KiB) and ancestor/program metadata;
 separate confirmation appends only the planned event groups. The confirmation shows the selected program, the file to create or append to, and what the pet can observe with this host. The event list, redacted command placeholder and fixed timeout are not shown in this dialog; the underlying hook plan and its validation do not change. Neither existing
 private hooks nor activation/token paths are sent to Renderer. Existing JSON values/unrelated bytes,
@@ -67,7 +119,14 @@ entry and bounded legacy layout metadata, never background log bodies. Upgrade/p
 mismatch requires revalidation, not accepting an arbitrary “codex” process.
 
 `native-receiver.ts` authenticates loopback route/headers/authority and bounded input,
-with16 peers/queued checks and a1500ms absolute deadline; stop fences late validation.
+with 16 peers/queued checks and a 1500 ms socket deadline. For the signed
+desktop executable, a receipt acknowledges queueing after the ancestry check.
+The hook can exit while Main verifies the live signature, which can take
+longer than the hook’s one-second wait. Main allows at most 16 pending desktop
+events. It checks signatures independently with a five-second timeout, rechecks
+each host identity in receipt order and only then publishes. Checks that fail,
+expire or finish after shutdown cannot update the pet.
+
 `native-presence.ts` admits up to 32 concurrent host runs per configuration. Each has
 its own observation state, up to 32 sessions and 1024 event IDs. Retiring a host stops
 its timers and releases its slot; the native receiver separately remembers the last
@@ -84,6 +143,19 @@ Waiting longer at an empty thread is not a valid startup-hook test. SessionEnd c
 archival/deletion or idle-session cleanup, not necessarily terminal closure; see
 [official lifecycle](https://learn.chatgpt.com/docs/hooks#sessionend). Shared-daemon sessions
 and host lifetimes are distinct.
+
+The signed desktop host can reuse a conversation ID after archival. Within
+the same verified host run, a fresh `SessionStart` with source `resume` reopens
+that conversation. If this signal is missing, a root sampling `PreModelRequest`
+can reopen it directly into working on attempt 1 of a previously unseen turn.
+The fallback requires room in the session's turn history. Submissions, retries,
+late results and known turns cannot reopen an ended session.
+A successful hook receipt alone does not prove that signature verification
+and the final host check succeeded.
+
+The mapper keeps the session alias, revision, unread reply and turn history,
+but detaches the old turn and request outcome. Archiving an active turn counts
+as an interruption only if a matching `Interrupt` arrives. See [#45](https://github.com/Gogo-Bytes/agent-pet/issues/45).
 
 ## Facts and privacy
 
@@ -110,6 +182,9 @@ The following are adapter facts, not automatic pet actions. The desktop and home
   for B is dropped, not buffered: turn IDs establish identity, not chronology. After
   switching to B, a late PreCompact, PostCompact or submit for A cannot revive A.
 - Explicit root Interrupt produces a cancellation occurrence; session exit does not.
+- A root PermissionRequest shows one “已请求确认” indicator until subsequent sampling,
+  tool return, Stop, Interrupt, turn replacement or disconnect. It does not count
+  as unread and cannot confirm a visible approval dialog.
 - Submission, PreToolUse, approval checks, compaction requests and Stop do not establish
   sustained working/waiting/compacting or completed-unread. Tool return is not task success.
 - No reliable general command/model error, read/search, thinking/responding or retry fact

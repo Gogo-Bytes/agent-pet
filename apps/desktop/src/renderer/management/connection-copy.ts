@@ -1,5 +1,6 @@
 import type { Finding } from '../../shared/pi-preflight.js';
 import type { PiConnectionState } from '../../shared/pi-connection.js';
+export const dataDirectoryNotice = '无法验证 Agent Pet 数据目录。请确认只有当前用户可读写该目录，再重新检查。';
 export const connectionNoticeText: Record<PiConnectionState['notice'], string> = {
   none: '', 'choose-target': '请先选择 pi 使用的配置文件夹。', busy: '还有一项操作正在进行，请稍候。',
   'installation-changed': '预览中的 pi 程序已变化。请重新扫描并核对程序。',
@@ -18,7 +19,11 @@ export const connectionNoticeText: Record<PiConnectionState['notice'], string> =
   'saved-invalid': '保存的连接信息有问题，暂时无法使用。',
   'save-failed': '未能确认连接信息是否保存成功。',
   'resume-required': '之前的连接已保存，点击下方按钮即可重新连接。',
-  'resume-refused': '暂时无法重新连接：需要的文件可能已移动、改动，或连接地址仍被占用。',
+  'resume-missing-target': '请将原来的 pi 配置文件夹放回下方位置，再重试连接。',
+  'resume-extension': '无法核验原来的 pi 扩展。请确认配置文件夹和 extensions/agent-pet.ts 已恢复原状，再重试。',
+  'resume-permissions': 'pi 监听目录权限异常。请确认原监听目录的权限为 0700 后重试。',
+  'resume-occupied': 'pi 监听地址已被占用。请确认其他 Agent Pet 实例已退出后重试。',
+  'resume-refused': '无法核验 pi 监听目录或连接记录，已停止恢复。',
   disabled: '连接已暂停，连接文件会保留。',
   'stop-failed': '未能确认连接是否暂停，请重新打开应用后检查。',
   'stop-save-failed': '未能确认连接是否暂停，也未能确认是否保存成功。',
@@ -26,12 +31,17 @@ export const connectionNoticeText: Record<PiConnectionState['notice'], string> =
   stopped: '连接已暂停，配置文件会保留。',
 };
 
+export function connectedTitle(count: number | undefined): string {
+  return count ? `已连接 · ${count} 个会话` : '已连接';
+}
+
 export function connectionSummary(state: PiConnectionState | null): { title: string; tone: 'online' | 'waiting' | 'quiet' | 'error' } {
   if (!state) return { title: '暂不支持连接', tone: 'quiet' };
+  if (state.notice === 'resume-missing-target') return { title: '找不到配置文件夹', tone: 'error' };
   if (state.receiving === 'unknown' || state.status === 'failed' || state.saved === 'invalid' || state.saved === 'uncertain') {
     return { title: '连接需要处理', tone: 'error' };
   }
-  if (state.status === 'connected' && state.receiving === 'active') return { title: '已连接', tone: 'online' };
+  if (state.status === 'connected' && state.receiving === 'active') return { title: connectedTitle(state.observedSessions), tone: 'online' };
   if (state.canResume) return state.saved === 'disabled'
     ? { title: '已暂停', tone: 'quiet' }
     : { title: '等待重新连接', tone: 'waiting' };
